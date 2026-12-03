@@ -1,0 +1,59 @@
+/* C0 rules: what each buyer owns, from the Baserow purchase and refund events
+   (docs/002-ccf-course-in-app.md, sections 3 and 4). Run: node tests/c0-products.test.js */
+const L = require("../tools/n8n/c0-owned-products.js");
+let fails = 0;
+function eq(name, got, want) { const ok = JSON.stringify(got) === JSON.stringify(want); if (!ok) fails++; console.log((ok ? "pass " : "FAIL ") + name + (ok ? "" : "  got " + JSON.stringify(got) + " want " + JSON.stringify(want))); }
+
+// every order name sold so far in Baserow Events (table 858), and what it gives
+eq("1. the front end alone", L.c0ProductKeys("Core Chord Formula"), ["core-chord-formula"]);
+eq("2. both bumps, @ prices", L.c0ProductKeys("Core Chord Formula + Rhythm Range System @ $12 + Finger Autopilot @ $32"), ["core-chord-formula", "rhythm-range-system", "finger-autopilot"]);
+eq("3. both bumps, $ prices", L.c0ProductKeys("Core Chord Formula + Finger Autopilot $34 + Rhythm Range System $15"), ["core-chord-formula", "finger-autopilot", "rhythm-range-system"]);
+eq("4. one bump", L.c0ProductKeys("Core Chord Formula + Finger Autopilot $47"), ["core-chord-formula", "finger-autopilot"]);
+eq("5. the other bump", L.c0ProductKeys("Core Chord Formula + Rhythm Range System @ $12"), ["core-chord-formula", "rhythm-range-system"]);
+eq("6. no prices", L.c0ProductKeys("Core Chord Formula + Finger Autopilot + Rhythm Range System"), ["core-chord-formula", "finger-autopilot", "rhythm-range-system"]);
+eq("7. coaching, price without $", L.c0ProductKeys("1 on 1 Coaching @ 47"), ["1-on-1-coaching"]);
+eq("8. Same Day Guitarist also gives the course", L.c0ProductKeys("Same Day Guitarist"), ["same-day-guitarist", "core-chord-formula"]);
+eq("9. the refund's product name", L.c0ProductKeys("CCF - Core Chord Formula ($9FE)"), ["core-chord-formula"]);
+eq("10. a new product gets its own key", L.c0ProductKeys("Song-a-Week Club Starter Pack $19"), ["song-a-week-club-starter-pack"]);
+eq("11. the club is not a product", L.c0ProductKeys("Lean Guitarist Club"), []);
+eq("12. empty", L.c0ProductKeys(""), []);
+eq("13. case and spaces", L.c0ProductKeys("  core chord FORMULA  +finger autopilot  @  $32 "), ["core-chord-formula", "finger-autopilot"]);
+eq("14. a decimal price", L.c0ProductKeys("Finger Autopilot $31.50"), ["finger-autopilot"]);
+
+eq("15. order id from a purchase", L.c0OrderId("GHL order 6a4aa64ebf95415d7e39d3b7; CCF - Core Chord Formula ($9FE); paid by stripe"), "6a4aa64ebf95415d7e39d3b7");
+eq("16. order id from a refund", L.c0OrderId("Refund of GHL transaction 6ad14af63e933e1e8acf29be; order 6ad14ad46068d7675d15151b"), "6ad14ad46068d7675d15151b");
+eq("17. no order id", L.c0OrderId("nothing here"), null);
+
+const P = (email, product, amount, order) => ({ email, kind: "Purchase", product, amount, order });
+const R = (email, amount, order) => ({ email, kind: "Refund", product: "x", amount, order });
+const r = L.c0OwnedProducts([
+  P("Front@x.com", "Core Chord Formula", "9.00", "o1"),
+  P("both@x.com", "Core Chord Formula + Finger Autopilot $34 + Rhythm Range System $15", "41.00", "o2"),
+  P("later@x.com", "Core Chord Formula", "9.00", "o3"),
+  P("later@x.com", "Core Chord Formula + Finger Autopilot $34", "26.00", "o4"),
+  P("back@x.com", "Core Chord Formula + Finger Autopilot @ $32", "41.00", "o5"), R("back@x.com", "-41.00", "o5"),
+  P("twice@x.com", "Core Chord Formula", "9.00", "o6"), P("twice@x.com", "Core Chord Formula", "9.00", "o7"), R("twice@x.com", "-9.00", "o6"),
+  P("part@x.com", "Core Chord Formula + Rhythm Range System $15", "24.00", "o8"), R("part@x.com", "-15.00", "o8"),
+  P("noorder@x.com", "Core Chord Formula", "9.00", null), R("noorder@x.com", "-9.00", null),
+  P("", "Core Chord Formula", "9.00", "o9"),
+  { email: "lead@x.com", kind: "Checkout started", product: "Core Chord Formula", amount: "9", order: "o10" },
+]);
+const own = e => r.owned.get(e) || null;
+eq("18. front end only: no bump (email case ignored)", own("front@x.com"), ["core-chord-formula"]);
+eq("19. both bumps", own("both@x.com"), ["core-chord-formula", "finger-autopilot", "rhythm-range-system"]);
+eq("20. two orders add up", own("later@x.com"), ["core-chord-formula", "finger-autopilot"]);
+eq("21. an order refunded in full owns nothing", own("back@x.com"), null);
+eq("22. one of two orders refunded: the other still owns", own("twice@x.com"), ["core-chord-formula"]);
+eq("23. a part refund keeps the order and is listed", [own("part@x.com"), r.partial.map(x => x.email)], [["core-chord-formula", "rhythm-range-system"], ["part@x.com"]]);
+eq("24. a refund with no order id cannot cancel a purchase", own("noorder@x.com"), ["core-chord-formula"]);
+eq("25. no email, no row; other kinds ignored", [own(""), own("lead@x.com")], [null, null]);
+eq("26. refunded orders are listed", r.refunded.map(x => x.email + ":" + x.order), ["back@x.com:o5", "twice@x.com:o6"]);
+
+const m = new Map([["order@x.com", ["core-chord-formula", "finger-autopilot"]], ["app@x.com", ["rhythm-range-system"]]]);
+L.c0AddSameBuyer(m, { "App@x.com": "order@x.com", "new@x.com": "Order@x.com", "none@x.com": "nobody@x.com" });
+eq("27. the app email owns what its order email owns, added to its own", m.get("app@x.com"), ["core-chord-formula", "finger-autopilot", "rhythm-range-system"]);
+eq("28. an app email with no purchases of its own", m.get("new@x.com"), ["core-chord-formula", "finger-autopilot"]);
+eq("29. no purchases anywhere: no entry", m.has("none@x.com"), false);
+eq("30. the order email keeps its own", m.get("order@x.com"), ["core-chord-formula", "finger-autopilot"]);
+
+console.log(fails ? `\n${fails} FAILED` : "\nALL PASSED"); process.exit(fails ? 1 : 0);
