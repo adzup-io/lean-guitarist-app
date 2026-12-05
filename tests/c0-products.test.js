@@ -19,6 +19,8 @@ eq("11. the club is not a product", L.c0ProductKeys("Lean Guitarist Club"), []);
 eq("12. empty", L.c0ProductKeys(""), []);
 eq("13. case and spaces", L.c0ProductKeys("  core chord FORMULA  +finger autopilot  @  $32 "), ["core-chord-formula", "finger-autopilot"]);
 eq("14. a decimal price", L.c0ProductKeys("Finger Autopilot $31.50"), ["finger-autopilot"]);
+eq("14b. numbered products keep their number", [L.c0ProductKeys("Guitar Level 1"), L.c0ProductKeys("Guitar Level 2 @ $19")], [["guitar-level-1"], ["guitar-level-2"]]);
+eq("14c. US$ and a currency word", [L.c0ProductKeys("Finger Autopilot US$32"), L.c0ProductKeys("Rhythm Range System 15 USD")], [["finger-autopilot"], ["rhythm-range-system"]]);
 
 eq("15. order id from a purchase", L.c0OrderId("GHL order 6a4aa64ebf95415d7e39d3b7; CCF - Core Chord Formula ($9FE); paid by stripe"), "6a4aa64ebf95415d7e39d3b7");
 eq("16. order id from a refund", L.c0OrderId("Refund of GHL transaction 6ad14af63e933e1e8acf29be; order 6ad14ad46068d7675d15151b"), "6ad14ad46068d7675d15151b");
