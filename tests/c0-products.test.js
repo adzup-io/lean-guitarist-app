@@ -22,6 +22,9 @@ eq("14. a decimal price", L.c0ProductKeys("Finger Autopilot $31.50"), ["finger-a
 eq("14b. numbered products keep their number", [L.c0ProductKeys("Guitar Level 1"), L.c0ProductKeys("Guitar Level 2 @ $19")], [["guitar-level-1"], ["guitar-level-2"]]);
 eq("14c. US$ and a currency word", [L.c0ProductKeys("Finger Autopilot US$32"), L.c0ProductKeys("Rhythm Range System 15 USD")], [["finger-autopilot"], ["rhythm-range-system"]]);
 
+eq("14d. a name with a dash keeps both sides", [L.c0ProductKeys("Jazz - Guitar"), L.c0ProductKeys("Blues - Guitar")], [["jazz-guitar"], ["blues-guitar"]]);
+eq("14e. a bracket that is not a price stays", L.c0ProductKeys("Chord Pack (Volume 2)"), ["chord-pack-volume-2"]);
+eq("14f. a name like an object property", [L.c0ProductKeys("Constructor"), L.c0ProductKeys("toString")], [["constructor"], ["tostring"]]);
 eq("15. order id from a purchase", L.c0OrderId("GHL order 6a4aa64ebf95415d7e39d3b7; CCF - Core Chord Formula ($9FE); paid by stripe"), "6a4aa64ebf95415d7e39d3b7");
 eq("16. order id from a refund", L.c0OrderId("Refund of GHL transaction 6ad14af63e933e1e8acf29be; order 6ad14ad46068d7675d15151b"), "6ad14ad46068d7675d15151b");
 eq("17. no order id", L.c0OrderId("nothing here"), null);

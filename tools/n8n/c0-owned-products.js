@@ -19,16 +19,16 @@
      public repository. */
 
 // ---- shared (pasted into n8n) ----
-const C0_ALIASES = { 'ccf': 'core-chord-formula', 'ccf - core chord formula': 'core-chord-formula' };
+const C0_ALIASES = new Map([['ccf', 'core-chord-formula'], ['ccf - core chord formula', 'core-chord-formula']]);
 const C0_NOT_PRODUCTS = new Set(['lean-guitarist-club']);
-const C0_ALSO_GIVES = { 'same-day-guitarist': ['core-chord-formula'] };
+const C0_ALSO_GIVES = new Map([['same-day-guitarist', ['core-chord-formula']]]);
 function c0ProductKey(part) {
-  let p = String(part || '').toLowerCase().replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim();
+  // only a bracket holding a price or price code is dropped ("($9FE)"); other brackets are part of the name
+  let p = String(part || '').toLowerCase().replace(/\(\s*(?:us|a)?\$[^)]*\)/g, ' ').replace(/\s+/g, ' ').trim();
   // a price needs a marker: "@ 47", "@ $12", "$34", "us$31.50", "47 usd". A bare number is part of
   // the name ("Guitar Level 2" stays guitar-level-2).
   p = p.replace(/\s*(?:@\s*(?:us|a)?\$?\s*\d+(?:\.\d+)?|(?:us|a)?\$\s*\d+(?:\.\d+)?|\d+(?:\.\d+)?\s*(?:usd|aud))\s*(?:usd|aud)?$/, '').trim();
-  if (C0_ALIASES[p]) return C0_ALIASES[p];
-  p = p.replace(/^[a-z0-9]{2,5}\s+-\s+/, '');
+  if (C0_ALIASES.has(p)) return C0_ALIASES.get(p);
   const key = p.replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
   return key || null;
 }
@@ -37,7 +37,7 @@ function c0ProductKeys(name) {
   for (const part of String(name || '').split('+')) {
     const k = c0ProductKey(part);
     if (!k || C0_NOT_PRODUCTS.has(k)) continue;
-    for (const x of [k, ...(C0_ALSO_GIVES[k] || [])]) if (!keys.includes(x)) keys.push(x);
+    for (const x of [k, ...(C0_ALSO_GIVES.get(k) || [])]) if (!keys.includes(x)) keys.push(x);
   }
   return keys;
 }

@@ -39,6 +39,10 @@ let err = null; try { await q(`update public.access set product_keys = '{Core Ch
 ok(!!err, 'a key that is not lower case with dashes is refused', err);
 err = null; try { await q(`update public.access set product_keys = '{core-chord-formula,}' where email = 'ccf@x.com'`); } catch (x) { err = x.message; }
 ok(!!err, 'an empty key is refused', err);
+for (const [bad, what] of [[`'{"finger-autopilot,rhythm-range-system"}'`, 'two keys in one element'], [`array['core-chord-formula', null]`, 'a null key'], [`array['core-chord-formula', '']`, 'a blank key'], [`'{"core chord formula"}'`, 'a key with spaces']]) {
+  err = null; try { await q(`update public.access set product_keys = ${bad} where email = 'ccf@x.com'`); } catch (x) { err = x.message; }
+  ok(!!err, what + ' is refused', err);
+}
 
 const as = async (claims, s, p) => { await db.exec(`set role ${claims.role || 'anon'}`); await db.query(`select set_config('request.jwt.claims', $1, false)`, [JSON.stringify(claims)]); try { return (await db.query(s, p)).rows; } finally { await db.exec('reset role'); } };
 const user = (email, n) => ({ role: 'authenticated', sub: '00000000-0000-0000-0000-00000000000' + n, email });

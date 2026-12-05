@@ -12,11 +12,13 @@
 
 alter table public.access add column if not exists product_keys text[] not null default '{}';
 
-do $$ begin
-  alter table public.access add constraint access_product_keys_ok
-    check (array_to_string(product_keys, ',') ~ '^([a-z0-9]+(-[a-z0-9]+)*(,|$))*$');
-exception when duplicate_object then null;
-end $$;
+-- every key on its own: lower case words joined by dashes; no blank, no null, no comma inside a key
+create or replace function public.c0_product_keys_ok(p_keys text[])
+returns boolean language sql immutable set search_path = public as $$
+  select coalesce(bool_and(k is not null and k ~ '^[a-z0-9]+(-[a-z0-9]+)*$'), true) from unnest(p_keys) as k;
+$$;
+alter table public.access drop constraint if exists access_product_keys_ok;
+alter table public.access add constraint access_product_keys_ok check (public.c0_product_keys_ok(product_keys));
 
 create or replace function public.owns_product(p_product text)
 returns boolean
