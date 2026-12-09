@@ -58,6 +58,7 @@ function renderHome(){
     ${ob?LGOnboard.lesson1Html("home"):""}
     ${ob?LGOnboard.tcHtml():""}
     ${typeof rtHomeCard==="function"?rtHomeCard():""}
+    ${typeof msHomeHtml==="function"?msHomeHtml(S):""}
     <div class="hm-stats">
       <button class="hm-stat" onclick="switchTab('ready')"><b>${S.streak.days}</b><span>day streak</span><small>${hmStreakLine(S.streak)}</small></button>
       <button class="hm-stat" onclick="switchTab('ready')"><b>${S.score.total}</b><span>campfire-ready score</span><small>out of 100</small></button>
@@ -133,6 +134,7 @@ function renderProgressCard(S){
       <div class="hm-legend"><span><i class="l2"></i>practised</span><span><i class="rest"></i>rest day, streak kept</span><span><i></i>no practice</span></div>
       <p class="hm-note">A day counts when you practise at least 1 minute on the timer or tick a day of the 21-day plan. Each week, Monday to Sunday, up to 2 days off are rest days and keep your streak going; a third day off ends it.</p>
     </div>`;
+  if(typeof msAfterRender==="function") msAfterRender(S);
 }
 
 /* js/core.js switchTab() calls this after a tab is shown. */

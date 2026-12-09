@@ -149,3 +149,303 @@ function msToGo(c,s){
 if(typeof module!=="undefined" && module.exports){
   module.exports={MS_LIST,MS_CODES,msInfo,msGoalOk,msFromLog,msFromProgress,msPoints,msToGo,MS_GOAL_DEFAULT,MS_GOAL_MIN,MS_GOAL_MAX};
 }
+
+/* ============ ON THIS DEVICE ============ */
+/* "lg_ms:<account id>" ("lg_ms:" while signed out) holds
+   {codes:{<code>:{d: day earned, sh: pop-up shown, st: 1 when the server has the row,
+    shs: 1 when the server has it as shown}}, set:{goal, pts (show my points), dirty}}.
+   Milestones earned while signed out join the account of the next player who signs in on
+   this device, as the practice log does. */
+const MS_KEY="lg_ms:";
+function msStore(){ return (typeof LS!=="undefined") ? LS : {get:(k,d)=>d,set:()=>{}}; }
+function msSignedIn(){ return !!(typeof sb!=="undefined" && sb && typeof sbUser!=="undefined" && sbUser && typeof accessOk!=="undefined" && accessOk); }
+function msOwner(){ return msSignedIn()?sbUser.id:""; }
+function msLoad(owner){
+  const o=msStore().get(MS_KEY+owner,null)||{};
+  if(!o.codes||typeof o.codes!=="object") o.codes={};
+  if(!o.set||typeof o.set!=="object") o.set={};
+  o.set.goal=msGoalOk(o.set.goal==null?MS_GOAL_DEFAULT:o.set.goal); o.set.pts=!!o.set.pts;
+  return o;
+}
+function msSave(owner,o){ msStore().set(MS_KEY+owner,o); }
+function msErr(task,e){ try{ if(window.LGOps) LGOps.logError(task,e); }catch(_){} }
+function msCost(task){ try{ if(window.LGOps) LGOps.logCost(task,"supabase:call",1); }catch(_){} }
+function msMissing(e){ const c=String((e&&e.code)||""); return c==="42P01"||c==="PGRST205"||c==="PGRST202"||c==="42883"||/does not exist|schema cache/i.test(String((e&&e.message)||"")); }
+
+/* ============ WHAT THE PLAYER HAS DONE ============ */
+let msTempo={}, msBefore={}, msPulled={}, msNoTable=false;
+/* the days each lesson was done (club library, js/lessons.js) */
+function msLessonDays(){
+  if(!msSignedIn() || typeof LGLessons==="undefined") return [];
+  try{ return LGLessons.list().map(l=>LGLessons.progress(l.id).done_at).filter(Boolean); }catch(_){ return []; }
+}
+/* the first day each exercise reached its lesson's target tempo (js/tempoladder.js) */
+function msTempoDays(today){
+  if(!msSignedIn() || typeof LGLessons==="undefined" || typeof LGLadder==="undefined") return [];
+  const out=[];
+  try{
+    (msTempo[sbUser.id]||[]).forEach(r=>{ const l=LGLessons.byId(r.lesson), t=l&&LGLadder.target(l); if(t!=null && r.bpm>=t) out.push(r.at||today); });
+    const rows=LGLadder._rows()||{};
+    Object.keys(rows).forEach(k=>{ const r=rows[k], l=LGLessons.byId(Number(k.split(":")[0])), t=l&&LGLadder.target(l);
+      const b=r&&(r.reset?r.pend:Math.max(Number(r.best)||0,Number(r.pend)||0));
+      if(t!=null && b!=null && b>=t) out.push(today); });
+  }catch(_){}
+  return out;
+}
+/* What the rules need, worked out once per change (the streak walk is not free). */
+let msMemo={key:"",val:null};
+function msEntries(today){
+  const all=plViewEntries();
+  if(!msSignedIn()) return all;
+  const from=plAddDays(today,-400); return all.filter(e=>e.d>=from); /* older days come from the server's total */
+}
+function msState(S){
+  S=S||plSummary();
+  const owner=msOwner(), o=msLoad(owner), goal=o.set.goal, entries=msEntries(S.today);
+  const lessonDays=msLessonDays(), tempoDays=msTempoDays(S.today);
+  const key=[owner,S.today,goal,entries.length,entries.reduce((a,e)=>a+(e.s||0),0),S.plan,S.score.total,lessonDays.join(),tempoDays.join()].join("|");
+  if(msMemo.key!==key){
+    const log=msFromLog(entries,S.today,goal);
+    const prog=msFromProgress({today:S.today, planDone:S.plan, score:S.score.total, lessonDays, tempoDays});
+    /* progress towards the ones still to come */
+    const P=msPL(), totals=P.plDayTotals(entries); let secs=0; Object.keys(totals).forEach(d=>{ if(d<=S.today) secs+=totals[d].secs; });
+    const runOf=test=>{ let n=0; for(let wk=P.plWeekStart(S.today), first=true; ; wk=P.plAddDays(wk,-7), first=false){ const ok=test(wk); if(ok) n++; else if(!first) break; if(n>60) break; } return n; };
+    const daysIn=wk=>{ let n=0; for(let i=0;i<7;i++){ const d=P.plAddDays(wk,i); if(d<=S.today && P.plPractised(totals,d)) n++; } return n; };
+    const minIn=wk=>{ let s=0; for(let i=0;i<7;i++) s+=((totals[P.plAddDays(wk,i)]||{}).secs||0); return Math.round(s/60); };
+    msMemo={key, val:{earned:Object.assign({},prog,log), progress:{streak:S.streak.days, minutes:Math.floor(secs/60),
+      weeksRun:runOf(wk=>daysIn(wk)>=3), goalRun:runOf(wk=>minIn(wk)>=goal), planDone:S.plan, score:S.score.total,
+      lessons:lessonDays.length, weekMin:S.weekMin, goal}}};
+  }
+  return Object.assign({owner,o,goal,entries},msMemo.val);
+}
+
+/* ============ EARNING, AND THE POP-UP ============ */
+let msSyncTimer=null;
+function msSoon(){ if(msSyncTimer) return; msSyncTimer=setTimeout(()=>{ msSyncTimer=null; msSync(); },1500); }
+/* The activity record (js/activity.js, F13) hears of each milestone once: signed out when it is earned,
+   signed in when the account first stores it. */
+function msEvent(c){ try{ if(window.LGActivity) LGActivity.milestone(c); }catch(_){} }
+/* Called after Home or Progress is drawn (js/home.js). */
+function msAfterRender(S){
+  try{
+    const st=msState(S), o=st.o; let added=false;
+    Object.keys(st.earned).forEach(c=>{
+      const d=st.earned[c], have=o.codes[c];
+      if(!have){ o.codes[c]={d, sh:false, st:0, shs:0, ev:st.owner?0:1}; added=true; if(!st.owner) msEvent(c); }
+      else if(d<have.d && !have.st){ have.d=d; added=true; }
+    });
+    if(added){ msSave(st.owner,o); if(st.owner) msSoon(); }
+    if(st.owner && !msPulled[st.owner]) msSync();
+    msRenderProgress(S,st);
+    msMaybePop();
+  }catch(e){ msErr("milestones: check",e); }
+}
+/* A pop-up waits while the player is playing (the timer runs) or another screen is open,
+   and, signed in, until this device has read the account's milestones, so a milestone
+   already shown on another device never pops up again. */
+function msBusy(){
+  if(typeof timerOn!=="undefined" && timerOn) return true;
+  if(document.visibilityState==="hidden") return true;
+  const g=document.getElementById("loginGate"); if(g && g.style.display==="flex") return true;
+  return Array.prototype.some.call(document.querySelectorAll('[aria-modal="true"]'),el=>el.offsetParent!==null && !el.closest("#msPop"));
+}
+function msMaybePop(){
+  const owner=msOwner(); if(owner && !msPulled[owner]) return;
+  if(document.getElementById("msPop") || msBusy()) return;
+  const o=msLoad(owner), fresh=MS_CODES.filter(c=>o.codes[c] && !o.codes[c].sh);
+  if(!fresh.length) return;
+  fresh.forEach(c=>{ o.codes[c].sh=true; }); msSave(owner,o); if(owner) msSoon();
+  const one=fresh.length===1?msInfo(fresh[0]):null;
+  const el=document.createElement("div"); el.id="msPop"; el.className="mspop";
+  el.setAttribute("role","dialog"); el.setAttribute("aria-labelledby","msPopTitle");
+  el.innerHTML='<div class="mspop-card">'+
+    (one?'<div class="ms-medal">'+esc(one.face)+'</div>'+
+         '<div class="mspop-txt"><b id="msPopTitle">New milestone: '+esc(one.t)+'</b><span>'+esc(one.say)+'</span></div>'
+        :'<div class="ms-medal">'+fresh.length+'</div>'+
+         '<div class="mspop-txt"><b id="msPopTitle">'+fresh.length+' new milestones</b><span>'+esc(fresh.map(c=>msInfo(c).t).join(", "))+'</span></div>')+
+    '<div class="mspop-btns"><button type="button" class="btn" onclick="msSeeAll()">See your milestones</button>'+
+    '<button type="button" class="btn ghost" onclick="msClosePop()">Close</button></div></div>';
+  document.body.appendChild(el);
+}
+function msClosePop(){ const el=document.getElementById("msPop"); if(el) el.remove(); setTimeout(msMaybePop,300); }
+function msSeeAll(){ msClosePop(); switchTab("ready"); setTimeout(()=>{ const b=document.getElementById("msBox"); if(b&&b.scrollIntoView) b.scrollIntoView({block:"start"}); },50); }
+
+/* ============ HOME: THE WEEKLY GOAL RING AND POINTS ============ */
+function msFmt(n){ return String(n).replace(/\B(?=(\d{3})+(?!\d))/g,","); }
+function msRing(min,goal){
+  const r=34, c=2*Math.PI*r, f=Math.min(1,min/goal);
+  return '<svg class="ms-ring" viewBox="0 0 84 84" role="img" aria-label="Weekly goal: '+min+' of '+goal+' minutes">'+
+    '<circle cx="42" cy="42" r="'+r+'" fill="none" stroke="#efebe6" stroke-width="10"/>'+
+    (min>0?'<circle cx="42" cy="42" r="'+r+'" fill="none" stroke="'+(f>=1?'#048c0d':'#d30e0f')+'" stroke-width="10" stroke-linecap="round" stroke-dasharray="'+c.toFixed(1)+'" stroke-dashoffset="'+(c*(1-f)).toFixed(1)+'" transform="rotate(-90 42 42)"/>':'')+
+    '<text x="42" y="41" text-anchor="middle" font-family="DM Serif Display, Georgia, serif" font-size="21" fill="#141414">'+min+'</text>'+
+    '<text x="42" y="56" text-anchor="middle" font-family="Open Sans, sans-serif" font-size="9" fill="#6b6258">of '+goal+' min</text></svg>';
+}
+function msPointsNow(st){
+  const owner=st.owner, before=owner?msBefore[owner]:null;
+  return msPoints(st.entries, Object.keys(st.o.codes).length, before&&before.ok?before:null);
+}
+function msHomeHtml(S){
+  try{
+    const st=msState(S), min=S.weekMin, goal=st.goal, left=Math.max(0,goal-min);
+    const pts=st.o.set.pts?msPointsNow(st):null;
+    return '<div class="card ms-goal" id="msGoal">'+msRing(min,goal)+
+      '<div class="ms-goaltxt"><div class="k">This week\'s goal</div>'+
+      '<b>'+(left?left+" minute"+(left===1?"":"s")+" to go":"Goal met this week")+'</b>'+
+      '<small>'+min+' of '+goal+' minutes, Monday to Sunday</small>'+
+      '<button type="button" class="ms-change" onclick="msOpenSettings()">Change goal</button></div>'+
+      (pts?'<div class="ms-pts" id="msPts"><b>'+msFmt(pts.total)+'</b><span>points</span><small>Only you see these</small></div>':'')+
+      '</div>';
+  }catch(e){ msErr("milestones: home",e); return ""; }
+}
+
+/* ============ PROGRESS: THE MILESTONE LIST ============ */
+const MS_MON=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+function msDay(d,today){ if(d===today) return "Today"; const p=String(d).split("-").map(Number); return p[2]+" "+MS_MON[p[1]-1]+(String(p[0])!==today.slice(0,4)?" "+p[0]:""); }
+function msRenderProgress(S,st){
+  const ready=document.getElementById("t-ready"); if(!ready) return;
+  let box=document.getElementById("msBox");
+  if(!box){ box=document.createElement("div"); box.id="msBox"; const f3=document.getElementById("f3Progress"), v=document.getElementById("verdict");
+    ready.insertBefore(box, f3&&f3.nextSibling?f3.nextSibling:v); }
+  st=st||msState(S);
+  const n=MS_CODES.filter(c=>st.o.codes[c]).length;
+  let h='<div class="card ms-list"><div class="ms-head"><b>Your milestones</b><span>'+n+' of '+MS_CODES.length+' earned</span></div>'+
+    '<p class="hm-note">Earned for real things you did on the guitar. Nothing to lose, nothing that locks you out.</p>';
+  let group="";
+  MS_LIST.forEach(m=>{
+    if(m.g!==group){ h+=(group?'</div>':'')+'<div class="ms-sect">'+esc(m.g)+'</div><div class="ms-grid">'; group=m.g; }
+    const got=st.o.codes[m.c];
+    h+='<div class="ms-bd'+(got?'':' lock')+'" data-ms="'+m.c+'"><div class="ms-medal">'+esc(m.face)+'</div>'+esc(m.t)+
+      '<small>'+esc(got?msDay(got.d,S.today):msToGo(m.c,st.progress))+'</small></div>';
+  });
+  h+='</div><button type="button" class="btn ghost ms-set" onclick="msOpenSettings()">Weekly goal and points</button></div>';
+  box.innerHTML=h;
+}
+
+/* ============ SETTINGS: WEEKLY GOAL AND SHOW MY POINTS ============ */
+let msDraft=null;
+function msOpenSettings(){
+  const o=msLoad(msOwner()); msDraft={goal:o.set.goal, pts:o.set.pts};
+  msRenderSettings();
+  if(msOwner() && !msPulled[msOwner()]) msSync();
+}
+function msRenderSettings(){
+  const g=document.getElementById("loginGate"), b=document.getElementById("siBody"); if(!g||!b||!msDraft) return;
+  g.dataset.screen="habits";
+  const d=msDraft, signed=msSignedIn();
+  b.innerHTML='<div class="k">Practice settings</div><h2 class="gateh" id="siTitle">Weekly goal and points</h2>'+
+    '<div class="rmlbl">Weekly practice goal</div>'+
+    '<div class="ms-step"><button type="button" class="btn ghost" aria-label="10 minutes less" onclick="msGoalBy(-1)"'+(d.goal<=MS_GOAL_MIN?" disabled":"")+'>&minus;</button>'+
+    '<output id="msGoalOut" aria-live="polite"><b>'+d.goal+'</b> minutes a week</output>'+
+    '<button type="button" class="btn ghost" aria-label="10 minutes more" onclick="msGoalBy(1)"'+(d.goal>=MS_GOAL_MAX?" disabled":"")+'>+</button></div>'+
+    '<p class="sismall ms-left">Monday to Sunday. Pick anything from '+MS_GOAL_MIN+' to '+MS_GOAL_MAX+' minutes; 70 is 10 minutes a day.</p>'+
+    '<div class="rmrow"><span id="msPtsLbl">Show my points</span>'+
+    '<button type="button" class="rmsw" role="switch" id="msPtsSw" aria-checked="'+d.pts+'" aria-labelledby="msPtsLbl" onclick="msTogglePts()"></button></div>'+
+    '<p class="sismall ms-left">Points show on Home, only to you: 1 for each minute you practise (up to 120 a day), 10 for each day of the 21-day plan you tick, and 25 for each milestone. They never show on any board and are never taken away.</p>'+
+    siBtn("Save","msSaveSettings()","","msSaveBtn")+siBtn("Back to the app","closeSignin()","ghost")+
+    (signed?'':'<p class="sismall">Saved on this device. Sign in to keep them on every device.</p>');
+  g.style.display="flex";
+}
+function msGoalBy(n){ if(!msDraft) return; msDraft.goal=Math.min(MS_GOAL_MAX,Math.max(MS_GOAL_MIN,msDraft.goal+n*MS_GOAL_STEP)); msRenderSettings(); }
+function msTogglePts(){ if(!msDraft) return; msDraft.pts=!msDraft.pts; msRenderSettings(); }
+function msSaveSettings(){
+  if(!msDraft) return;
+  const owner=msOwner(), o=msLoad(owner), was=o.set.pts;
+  if(was!==!!msDraft.pts){ try{ if(window.LGActivity) LGActivity.track("points_switched",{on:!!msDraft.pts}); }catch(_){} }
+  o.set.goal=msGoalOk(msDraft.goal); o.set.pts=!!msDraft.pts; o.set.dirty=true; o.set.at=new Date().toISOString();
+  msSave(owner,o); msDraft=null; msMemo.key="";
+  closeSignin(); toast("Saved");
+  if(typeof renderHome==="function") renderHome();
+  if(owner) msSync();
+}
+
+/* ============ SENDING TO THE ACCOUNT ============ */
+let msBusySync=false, msAgain=false, msRetry=null, msRetryWait=0;
+function msStill(uid){ return msSignedIn() && sbUser.id===uid; }
+async function msSync(){
+  if(!msSignedIn()) return;
+  if(msBusySync){ msAgain=true; return; }
+  msBusySync=true; msAgain=false;
+  const uid=sbUser.id;
+  try{
+    /* milestones and settings made while signed out join this account */
+    const anon=msLoad(""), mine=msLoad(uid); let moved=false;
+    Object.keys(anon.codes).forEach(c=>{ const a=anon.codes[c], m=mine.codes[c];
+      if(!m){ mine.codes[c]={d:a.d, sh:!!a.sh, st:0, shs:0, ev:a.ev?1:0}; moved=true; }
+      else{ if(a.d<m.d && !m.st){ m.d=a.d; } if(a.sh && !m.sh){ m.sh=true; m.shs=0; } moved=true; } });
+    if(anon.set.dirty){ mine.set={goal:anon.set.goal, pts:anon.set.pts, dirty:true, at:anon.set.at}; moved=true; }
+    if(moved){ msSave(uid,mine); msSave("",{codes:{},set:{}}); }
+    if(msNoTable){ msPulled[uid]=true; return; }
+
+    /* 1. read the account's milestones and settings */
+    msCost("milestones: read");
+    const [r,s]=await Promise.all([
+      sb.from("milestones").select("code,earned_on,shown_at"),
+      sb.from("player_settings").select("weekly_goal_min,show_points").eq("user_id",uid).maybeSingle()
+    ]);
+    if(r.error) throw r.error;
+    if(s.error) throw s.error;
+    if(!msStill(uid)) return;
+    let o=msLoad(uid);
+    (r.data||[]).forEach(x=>{ if(MS_CODES.indexOf(x.code)<0) return; const m=o.codes[x.code];
+      if(!m) o.codes[x.code]={d:x.earned_on, sh:!!x.shown_at, st:1, shs:x.shown_at?1:0, ev:1};
+      else{ m.st=1; m.d=x.earned_on; if(x.shown_at){ m.sh=true; m.shs=1; } } });
+    if(s.data && !o.set.dirty){ o.set.goal=msGoalOk(s.data.weekly_goal_min); o.set.pts=!!s.data.show_points; }
+    msSave(uid,o);
+
+    /* 2. send what this device earned or showed */
+    const fresh=MS_CODES.filter(c=>o.codes[c] && !o.codes[c].st);
+    if(fresh.length){
+      msCost("milestones: send");
+      const now=new Date().toISOString();
+      const {error}=await sb.from("milestones").upsert(fresh.map(c=>({user_id:uid, code:c, earned_on:o.codes[c].d, shown_at:o.codes[c].sh?now:null})),{onConflict:"user_id,code",ignoreDuplicates:true});
+      if(error) throw error;
+      if(!msStill(uid)) return;
+      o=msLoad(uid); fresh.forEach(c=>{ const m=o.codes[c]; if(m){ m.st=1; if(m.sh) m.shs=1; if(!m.ev){ m.ev=1; msEvent(c); } } }); msSave(uid,o);
+    }
+    const shown=MS_CODES.filter(c=>o.codes[c] && o.codes[c].st && o.codes[c].sh && !o.codes[c].shs);
+    if(shown.length){
+      msCost("milestones: shown");
+      const {error}=await sb.from("milestones").update({shown_at:new Date().toISOString()}).eq("user_id",uid).in("code",shown).is("shown_at",null);
+      if(error) throw error;
+      if(!msStill(uid)) return;
+      o=msLoad(uid); shown.forEach(c=>{ if(o.codes[c]) o.codes[c].shs=1; }); msSave(uid,o);
+    }
+    if(o.set.dirty){
+      const at=o.set.at;
+      msCost("player settings: save");
+      const {error}=await sb.from("player_settings").upsert({user_id:uid, weekly_goal_min:o.set.goal, show_points:o.set.pts},{onConflict:"user_id"});
+      if(error) throw error;
+      if(!msStill(uid)) return;
+      o=msLoad(uid); if(o.set.at===at){ o.set.dirty=false; msSave(uid,o); }
+    }
+
+    /* 3. points from days this device no longer holds (older than 400 days), once a session */
+    if(!msBefore[uid] || !msBefore[uid].ok){
+      msCost("points: older days");
+      const {data,error}=await sb.rpc("practice_points_before",{p_before:plAddDays(plToday(),-400)});
+      if(error){ if(!msMissing(error)) throw error; }
+      else if(msStill(uid)){ const d=Array.isArray(data)?data[0]:data; msBefore[uid]={ok:true, minutes:Number(d&&d.minutes)||0, planDays:(d&&d.plan_days)||[]}; }
+    }
+    /* 4. the best tempos, for the tempo milestone (club library only) */
+    if(typeof LGLessons!=="undefined" && typeof LGLadder!=="undefined"){
+      msCost("milestones: tempos");
+      const {data,error}=await sb.from("exercise_progress").select("lesson_id,best_bpm,best_at").not("best_bpm","is",null);
+      if(error){ if(!msMissing(error)) throw error; }
+      else if(msStill(uid)) msTempo[uid]=(data||[]).map(x=>({lesson:Number(x.lesson_id), bpm:Number(x.best_bpm), at:x.best_at?String(x.best_at).slice(0,10):null}));
+    }
+    msPulled[uid]=true; msMemo.key="";
+    msRetryWait=0; if(msRetry){ clearTimeout(msRetry); msRetry=null; }
+    if(typeof renderHome==="function") renderHome();
+  }catch(e){
+    if(msMissing(e)){ msNoTable=true; msPulled[uid]=true; if(typeof renderHome==="function") renderHome(); return; } /* tables not made yet: this device only */
+    msErr("milestones: sync",e);
+    if(!msRetry){ msRetryWait=Math.min(msRetryWait?msRetryWait*2:30000,600000); msRetry=setTimeout(()=>{ msRetry=null; msSync(); },msRetryWait); }
+  }finally{
+    msBusySync=false;
+    if(msAgain) msSync();
+  }
+}
+if(typeof window!=="undefined" && window.addEventListener && typeof document!=="undefined" && document.getElementById){
+  window.addEventListener("online",()=>msSync());
+  document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="visible" && msSignedIn()){ msPulled[sbUser.id]=false; msSync(); } });
+}
