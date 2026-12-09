@@ -240,11 +240,13 @@ function msAfterRender(S){
     msMaybePop();
   }catch(e){ msErr("milestones: check",e); }
 }
-/* A pop-up waits while the player is playing (the timer runs) or another screen is open,
+/* A pop-up shows only on Home or Progress, and waits while the player is playing (the timer runs) or another screen is open,
    and, signed in, until this device has read the account's milestones, so a milestone
    already shown on another device never pops up again. */
 function mlsBusy(){
   if(typeof timerOn!=="undefined" && timerOn) return true;
+  /* only on Home or Progress: never over a lesson, a song or a tool the player is using */
+  const tab=document.querySelector(".tab.active"); if(tab && tab.id!=="t-home" && tab.id!=="t-ready") return true;
   if(document.visibilityState==="hidden") return true;
   const g=document.getElementById("loginGate"); if(g && g.style.display==="flex") return true;
   return Array.prototype.some.call(document.querySelectorAll('[aria-modal="true"]'),el=>el.offsetParent!==null && !el.closest("#msPop"));
@@ -266,6 +268,12 @@ function msMaybePop(){
     '<div class="mspop-btns"><button type="button" class="btn" onclick="msSeeAll()">See your milestones</button>'+
     '<button type="button" class="btn ghost" onclick="msClosePop()">Close</button></div></div>';
   document.body.appendChild(el);
+  /* leaving Home or Progress takes the card away, so it never sits over a lesson or a tool */
+  const tab=document.querySelector(".tab.active");
+  if(tab && typeof MutationObserver!=="undefined"){
+    const mo=new MutationObserver(()=>{ if(!tab.classList.contains("active") || !document.getElementById("msPop")){ mo.disconnect(); const p=document.getElementById("msPop"); if(p) p.remove(); } });
+    mo.observe(tab,{attributes:true,attributeFilter:["class"]});
+  }
 }
 function msClosePop(){ const el=document.getElementById("msPop"); if(el) el.remove(); setTimeout(msMaybePop,300); }
 function msSeeAll(){ msClosePop(); switchTab("ready"); setTimeout(()=>{ const b=document.getElementById("msBox"); if(b&&b.scrollIntoView) b.scrollIntoView({block:"start"}); },50); }
