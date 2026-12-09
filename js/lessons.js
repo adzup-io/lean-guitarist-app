@@ -152,6 +152,7 @@ const LGLessons=(()=>{
   function setDone(id,on){
     change(id,x=>{ x.mark=on?"done":"undo"; x.done_at=on?new Date().toISOString():null; if(!on) x.seen=""; });
     save(id); redraw(); if(typeof renderHome==="function") renderHome();
+    if(on && window.LGActivity) LGActivity.lessonDone(id,"hand"); /* F13 */
   }
 
   /* ---------- who can play what ---------- */
@@ -193,6 +194,7 @@ const LGLessons=(()=>{
     if(!isDone(id) && share(id,cur.dur)>=FL_DONE_SHARE){
       change(id,x=>{ x.done_at=new Date().toISOString(); x.mark="auto"; });
       save(id); toast("Lesson done. Nice work"); drawMeter(); redraw(); if(typeof renderHome==="function") renderHome();
+      if(window.LGActivity) LGActivity.lessonDone(id,"watched"); /* F13 */
     }
     if(!cur.flushT) cur.flushT=setTimeout(()=>{ if(cur) cur.flushT=null; flush(false); },15000);
     drawMeter();
