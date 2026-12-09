@@ -30,6 +30,11 @@ const LGLessons=(()=>{
   function signedIn(){ return !!(typeof sb!=="undefined" && sb && typeof sbUser!=="undefined" && sbUser && typeof accessOk!=="undefined" && accessOk); }
   function uid(){ return signedIn()?sbUser.id:""; }
   function member(){ return typeof LGClub!=="undefined" && LGClub.isMember(); }
+  /* FD: the library is open (club or granted by hand); a founder without it sees only the free lessons */
+  function library(){ return typeof LGClub!=="undefined" && (LGClub.hasLibrary?LGClub.hasLibrary():LGClub.isMember()); }
+  function founderOnly(){ return typeof LGClub!=="undefined" && !!LGClub.isFounder && LGClub.isFounder() && !library(); }
+  function hidden(l){ return founderOnly() && !l.free; }
+  function lockCard(title){ return founderOnly()&&typeof founderCard==="function"?founderCard():(typeof clubCard==="function"?clubCard({title}):""); }
   function err(task,e){ try{ if(window.LGOps) LGOps.logError(task,e); }catch(_){} }
   function cost(task){ try{ if(window.LGOps) LGOps.logCost(task,"supabase:call",1); }catch(_){} }
   /* The table not being there yet (before the SQL is run) is "no lessons yet", not an error. */
@@ -59,7 +64,7 @@ const LGLessons=(()=>{
     return loading;
   }
   const byId=id=>list.find(l=>l.id===id)||null;
-  const course=()=>list.filter(l=>l.shelf==="course");
+  const course=()=>list.filter(l=>l.shelf==="course"&&!hidden(l));
   function levels(){ return [...new Set(course().map(l=>l.level).filter(Boolean))].sort((a,b)=>a-b); }
 
   /* ---------- progress ---------- */
@@ -155,7 +160,7 @@ const LGLessons=(()=>{
   }
 
   /* ---------- who can play what ---------- */
-  function canPlay(l){ return !!l && signedIn() && (member()||l.free); }
+  function canPlay(l){ return !!l && signedIn() && (library()||l.free); }
   function today(){
     const c=course(); if(!c.length) return null;
     if(signedIn() && progLoadedFor!==uid()) return null; /* never from progress that has not arrived yet */
@@ -260,12 +265,12 @@ const LGLessons=(()=>{
     }
     if(reason==="notbuyer") return '<div class="card fl-lock"><p>This email isn\'t on our buyer list, so lessons can\'t open here. Contact info@leanguitarist.com if you bought with it.</p></div>';
     if(reason==="missing"||reason==="unavailable") return '<div class="card fl-lock"><p>This lesson isn\'t ready to watch yet. Please try again later.</p></div>';
-    return typeof clubCard==="function"?clubCard({title:"Join the Lean Guitarist Club to watch this lesson"}):"";
+    return lockCard("Join the Lean Guitarist Club to watch this lesson");
   }
   /* FE: "3 of 5 exercises" on the row (js/exercises.js), once one is ticked */
   function exNote(l){ const n=typeof LGExercises!=="undefined"?LGExercises.rowNote(l):""; return n?' &middot; <span class="fe-rownote">'+esc(n)+'</span>':""; }
   function row(l){
-    const lock=!canPlay(l), free=l.free&&!member();
+    const lock=!canPlay(l), free=l.free&&!library();
     return '<button class="fl-row'+(isDone(l.id)?" done":"")+'" type="button" onclick="flOpen('+Number(l.id)+')">'+
       '<span class="fl-num">'+(l.shelf==="course"?Number(l.position):"&#9654;")+'</span>'+
       '<span class="fl-txt"><b>'+esc(String(l.title))+'</b><small>'+meta(l)+exNote(l)+'</small></span>'+
@@ -276,7 +281,7 @@ const LGLessons=(()=>{
   function renderList(){
     const box=document.getElementById("t-lessons"); if(!box) return;
     const c=course(), done=c.filter(l=>isDone(l.id)).length;
-    let shown=list.filter(l=>l.shelf===filt.shelf);
+    let shown=list.filter(l=>l.shelf===filt.shelf&&!hidden(l));
     if(filt.shelf==="course"){ if(filt.level) shown=shown.filter(l=>l.level===filt.level); if(filt.skill) shown=shown.filter(l=>l.skill===filt.skill); }
     const sh=FL_SHELVES.find(s=>s.id===filt.shelf)||FL_SHELVES[0];
     const lv=levels(), skills=FL_SKILLS.filter(s=>c.some(l=>l.skill===s));
@@ -284,7 +289,7 @@ const LGLessons=(()=>{
     box.innerHTML=
       '<div class="tabhead"><div class="k">Lean Guitarist Club</div><h2>Lessons</h2>'+
       '<p>Joakim\'s lessons, step by step. Watch one, play along with the exercises, and tick it off.</p></div>'+
-      (member()?"":(typeof clubCard==="function"?clubCard({title:"Join the Lean Guitarist Club to open every lesson"}):"")+
+      (library()?"":lockCard("Join the Lean Guitarist Club to open every lesson")+
         (signedIn()&&c.some(l=>l.free)?'<p class="fl-note">Lesson 1 is free to try.</p>':""))+
       (c.length?'<div class="card fl-sum"><b>'+done+' of '+c.length+' lessons done</b><div class="bar"><i style="width:'+Math.round(100*done/c.length)+'%"></i></div>'+
         (t?'<button class="btn ghost fl-next" type="button" onclick="flOpen('+Number(t.id)+')">Next: '+esc(String(t.title))+'</button>':(signedIn()&&progLoadedFor!==uid())?'<p class="fl-note">Loading your progress...</p>':'<p class="fl-note">Every lesson done. Brilliant.</p>')+'</div>':"")+
@@ -314,7 +319,7 @@ const LGLessons=(()=>{
     const l=byId(id);
     if(!l){ box.innerHTML='<button class="silink fl-back" type="button" onclick="switchTab(\'lessons\')">&larr; All lessons</button><div class="card fl-empty">This lesson isn\'t in the library right now.</div>'; return; }
     const sh=FL_SHELVES.find(s=>s.id===l.shelf)||FL_SHELVES[0];
-    const nextL=list.filter(x=>x.shelf===l.shelf && x.position>l.position)[0];
+    const nextL=list.filter(x=>x.shelf===l.shelf && x.position>l.position && !hidden(x))[0]; /* FD: never a hidden lesson */
     box.innerHTML=
       '<button class="silink fl-back" type="button" onclick="switchTab(\'lessons\')">&larr; All lessons</button>'+
       '<div class="tabhead"><div class="k">'+(l.shelf==="course"?"Level "+Number(l.level)+" &middot; lesson "+Number(l.position):esc(sh.label))+'</div><h2>'+esc(String(l.title))+'</h2>'+
@@ -355,7 +360,7 @@ const LGLessons=(()=>{
   /* Signed in or out, or the club changed: the list, the lesson and Home show it. */
   let seenUser=null, seenMember=null;
   function onAccount(){
-    const u=uid(), m=member();
+    const u=uid(), m=member()+"|"+library()+"|"+founderOnly(); /* FD: founder or granted changes redraw too */
     if(u===seenUser && m===seenMember) return;
     const wasPlaying=cur&&cur.player;
     const userChanged=u!==seenUser;

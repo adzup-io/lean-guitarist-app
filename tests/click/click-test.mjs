@@ -892,8 +892,9 @@ try {
     if (mark === 'undo') { row.done_at = null; row.rev = (row.rev || 0) + 1; } else if (mark === 'done' || mark === 'auto') row.done_at = row.done_at || new Date().toISOString();
     return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(Object.assign({}, row, { rev: row.rev || 0, stale })) });
   });
-  await p.route(/\/rest\/v1\/access\?.*club_until/, r => { const row = member ? { club_until: iso(7 * 864e5), club_status: 'trial' } : { club_until: null, club_status: null }; const one = /vnd\.pgrst\.object/.test(r.request().headers()['accept'] || ''); return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(one ? row : [row]) }); });
-  await p.route(/\/rest\/v1\/rpc\/lesson_play/, r => { held++; let id = 0; try { id = JSON.parse(r.request().postData() || '{}').p_lesson; } catch (_) {} const l = L.find(x => x.id === id); const ok = !!l && (member || l.free); return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(ok ? { ok: true, signed: true, expires: Math.floor(Date.now() / 1000) + 21600, url: 'https://iframe.mediadelivery.net/embed/825533/click-test-video?token=x&expires=1' } : { ok: false, reason: 'club' }) }); });
+  let fd = {}; // FD: { founder, library_granted } on the access row
+  await p.route(/\/rest\/v1\/access\?.*club_until/, r => { const row = Object.assign(member ? { club_until: iso(7 * 864e5), club_status: 'trial' } : { club_until: null, club_status: null }, fd); const one = /vnd\.pgrst\.object/.test(r.request().headers()['accept'] || ''); return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(one ? row : [row]) }); });
+  await p.route(/\/rest\/v1\/rpc\/lesson_play/, r => { held++; let id = 0; try { id = JSON.parse(r.request().postData() || '{}').p_lesson; } catch (_) {} const l = L.find(x => x.id === id); const ok = !!l && (member || fd.library_granted === true || l.free); return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(ok ? { ok: true, signed: true, expires: Math.floor(Date.now() / 1000) + 21600, url: 'https://iframe.mediadelivery.net/embed/825533/click-test-video?token=x&expires=1' } : { ok: false, reason: 'club' }) }); });
   await p.route(/iframe\.mediadelivery\.net\//, r => r.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>test player</title>' }));
   await p.route(/assets\.mediadelivery\.net\/playerjs\//, r => r.fulfill({ status: 200, contentType: 'text/javascript', body: 'window.playerjs={Player:function(){var h={};return {on:function(e,f){h[e]=f;if(e==="ready")setTimeout(f,0);},off:function(){},setCurrentTime:function(t){window.__flSeek=t;}};}};' }));
   const signIn = () => p.evaluate(async () => { sbUser = { id: 'click-test-user', email: 'click-test@example.com' }; accessOk = true; await LGClub.refresh(); await LGLessons.load(true); await LGLessons.loadProg(true); renderHome(); });
@@ -997,6 +998,56 @@ try {
   // the membership ends while the lesson screen is open: the player goes, the card comes
   member = false; await p.evaluate(() => LGClub.refresh()); await sleep(400);
   row(!(await p.$('#flFrame')) && /Join the Lean Guitarist Club/.test(await txt('#t-lesson')), 'Lessons: membership ends while watching, the lesson locks', (await txt('#t-lesson')).slice(0, 70));
+  // FD (9 Dec 2026): founding members. A founder outside the club sees the founders' card (not the club
+  // card) on Home, the Lessons tab and the account screen, and only the free lessons; a founder with
+  // "library granted" plays every lesson and is still not a club member; a buyer who is neither keeps
+  // today's club card.
+  await p.evaluate(() => { LGClub.JOIN_URL = LGClub.JOIN_URL || 'https://offers.leanguitarist.com/club/'; });
+  member = false; fd = { founder: true, library_granted: false }; await signIn();
+  await p.evaluate(() => switchTab('home')); await sleep(200);
+  let fh = await txt('#t-home .fc-card');
+  row(/Founding member/i.test(fh) && /Your app stays free/.test(fh) && /100\+ songs/.test(fh) && /paid upgrade/.test(fh) && /\$1 for 7 days, then \$19 a month/.test(fh) && /info@leanguitarist\.com/.test(fh) && !/Join the Lean Guitarist Club/.test(fh), "Founders: Home shows the founders' card, not the club card", fh.slice(0, 120));
+  await p.evaluate(() => { switchTab('lessons'); flShelf('course'); flLevel(0); flSkill(''); }); await sleep(300);
+  t = await txt('#t-lessons');
+  row(/lesson one/.test(t) && !/lesson two/.test(t) && !/lesson three/.test(t) && /Founding member/i.test(t) && !/Join the Lean Guitarist Club/.test(t), "Founders: Lessons tab lists only the free lesson, with the founders' card", t.slice(0, 120));
+  await p.evaluate(() => flOpen(9001)); await sleep(800);
+  row(!!(await p.$('#flFrame')), 'Founders: the free lesson plays', String(!!(await p.$('#flFrame'))));
+  await p.evaluate(() => flOpen(9002)); await sleep(500);
+  t = await txt('#t-lesson');
+  row(!(await p.$('#flFrame')) && /Founding member/i.test(t) && !/Join the Lean Guitarist Club/.test(t), "Founders: a club lesson opened by its address shows the founders' card, no player", t.slice(0, 100));
+  await p.evaluate(() => switchTab('home')); await sleep(200);
+  t = await txt('#t-home .fl-today');
+  row(!/lesson two|lesson three/.test(t), "Founders: Today's lesson never points at a hidden lesson", t.slice(0, 80) || '(no card)');
+  await p.evaluate(() => showSignin('account')); await sleep(200);
+  let fa = await p.evaluate(() => (document.getElementById('fcAcct') || {}).innerText || '');
+  row(/founding member/.test(fa) && /See the upgrade/.test(fa) && !/Manage my membership/.test(fa), 'Founders: account screen says founding member, offers the upgrade', fa.replace(/\s+/g, ' ').slice(0, 110));
+  await p.evaluate(() => closeSignin());
+  await p.tap('#t-home .fd-card .fc-btn'); await sleep(300);
+  const fs = await p.evaluate(() => ({ shown: getComputedStyle(document.getElementById('loginGate')).display !== 'none', join: !!document.getElementById('fcJoin') }));
+  row(fs.shown && fs.join, "Founders: See the upgrade opens the club sheet with the $1 checkout", `sheet ${fs.shown ? 'open' : 'closed'}, join ${fs.join}`);
+  await p.evaluate(() => closeSignin());
+  const fm = await p.evaluate(() => LGClub.isMember());
+  row(!fm, 'Founders: a founder is never a club member', String(fm));
+  // library granted by hand
+  fd = { founder: true, library_granted: true }; await signIn();
+  await p.evaluate(() => switchTab('home')); await sleep(200);
+  fh = await txt('#t-home .fc-card');
+  await p.evaluate(() => switchTab('lessons')); await sleep(300); t = await txt('#t-lessons');
+  row(/library is open for you/.test(fh) && /lesson two/.test(t) && /lesson three/.test(t) && !/Founding member/i.test(t) && !/Join the Lean Guitarist Club/.test(t), 'Founders: library granted, every lesson listed, no lock card', `${fh.slice(0, 60)} | ${t.slice(0, 60)}`);
+  await p.evaluate(() => flOpen(9003)); await sleep(800);
+  const gm = await p.evaluate(() => LGClub.isMember());
+  row(!!(await p.$('#flFrame')) && !gm, 'Founders: library granted plays a club lesson and is still not a club member', `player ${!!(await p.$('#flFrame'))}, member ${gm}`);
+  // the granted tag removed while the lesson is open: it locks again
+  fd = { founder: true, library_granted: false }; await p.evaluate(() => LGClub.refresh()); await sleep(400);
+  row(!(await p.$('#flFrame')) && /Founding member/i.test(await txt('#t-lesson')), 'Founders: library taken away while watching, the lesson locks with the founders\' card', (await txt('#t-lesson')).slice(0, 70));
+  // neither a founder nor granted: today's club card
+  fd = { founder: false, library_granted: false }; await signIn();
+  await p.evaluate(() => { switchTab('lessons'); }); await sleep(300); t = await txt('#t-lessons');
+  row(/lesson two/.test(t) && /Join the Lean Guitarist Club/.test(t) && !/Founding member/i.test(t), 'Founders: a buyer who is not a founder keeps the club card and sees every lesson title', t.slice(0, 100));
+  // the columns not added yet (before docs/sql/006-fd-founders.sql runs): the app still reads the club
+  fd = {}; member = true; await signIn(); const pre = await p.evaluate(() => LGClub.isMember());
+  row(pre, 'Founders: club members unaffected', String(pre));
+  member = false; fd = {};
   await p.evaluate(() => { sbUser = null; accessOk = false; LGClub.refresh(); renderHome(); switchTab('home'); });
   for (const re of [/\/rest\/v1\/rpc\/lesson_progress_save/, /\/rest\/v1\/practice_log/, /\/rest\/v1\/lessons\?/, /\/rest\/v1\/lesson_progress/, /\/rest\/v1\/access\?.*club_until/, /\/rest\/v1\/rpc\/lesson_play/, /iframe\.mediadelivery\.net\//, /assets\.mediadelivery\.net\/playerjs\//]) await p.unroute(re);
 } catch (e) { row(false, 'Lesson library checks', String(e.message || e).split('\n')[0]); }
