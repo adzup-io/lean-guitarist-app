@@ -893,7 +893,7 @@ try {
     return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(Object.assign({}, row, { rev: row.rev || 0, stale })) });
   });
   let fd = {}; // FD: { founder, library_granted } on the access row
-  await p.route(/\/rest\/v1\/access\?.*club_until/, r => { const row = Object.assign(member ? { club_until: iso(7 * 864e5), club_status: 'trial' } : { club_until: null, club_status: null }, fd); const one = /vnd\.pgrst\.object/.test(r.request().headers()['accept'] || ''); return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(one ? row : [row]) }); });
+  await p.route(/\/rest\/v1\/access\?.*club_until/, r => { if (fd === 'nocolumn' && /founder|library_granted/.test(r.request().url())) return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: '42703', message: 'column access.founder does not exist' }) }); const row = Object.assign(member ? { club_until: iso(7 * 864e5), club_status: 'trial' } : { club_until: null, club_status: null }, fd === 'nocolumn' ? {} : fd); const one = /vnd\.pgrst\.object/.test(r.request().headers()['accept'] || ''); return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(one ? row : [row]) }); });
   await p.route(/\/rest\/v1\/rpc\/lesson_play/, r => { held++; let id = 0; try { id = JSON.parse(r.request().postData() || '{}').p_lesson; } catch (_) {} const l = L.find(x => x.id === id); const ok = !!l && (member || fd.library_granted === true || l.free); return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(ok ? { ok: true, signed: true, expires: Math.floor(Date.now() / 1000) + 21600, url: 'https://iframe.mediadelivery.net/embed/825533/click-test-video?token=x&expires=1' } : { ok: false, reason: 'club' }) }); });
   await p.route(/iframe\.mediadelivery\.net\//, r => r.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>test player</title>' }));
   await p.route(/assets\.mediadelivery\.net\/playerjs\//, r => r.fulfill({ status: 200, contentType: 'text/javascript', body: 'window.playerjs={Player:function(){var h={};return {on:function(e,f){h[e]=f;if(e==="ready")setTimeout(f,0);},off:function(){},setCurrentTime:function(t){window.__flSeek=t;}};}};' }));
@@ -1047,6 +1047,14 @@ try {
   // the columns not added yet (before docs/sql/006-fd-founders.sql runs): the app still reads the club
   fd = {}; member = true; await signIn(); const pre = await p.evaluate(() => LGClub.isMember());
   row(pre, 'Founders: club members unaffected', String(pre));
+  // FD: before docs/sql/006 runs the two columns are missing (42703); the app reads the club columns alone
+  fd = 'nocolumn'; member = true; await signIn();
+  let nc = await p.evaluate(() => ({ m: LGClub.isMember(), f: LGClub.isFounder(), g: LGClub.isGranted() }));
+  row(nc.m && !nc.f && !nc.g, 'Founders: columns missing (42703), a club member is still a member, not a founder', JSON.stringify(nc));
+  member = false; await signIn(); await p.evaluate(() => switchTab('home')); await sleep(200);
+  nc = await p.evaluate(() => ({ m: LGClub.isMember(), f: LGClub.isFounder(), h: ((document.querySelector('#t-home .fc-card') || {}).innerText || '') }));
+  row(!nc.m && !nc.f && /Join the Lean Guitarist Club/.test(nc.h) && !/Founding member/i.test(nc.h), 'Founders: columns missing (42703), a buyer gets today\'s club card', nc.h.replace(/\s+/g, ' ').slice(0, 60));
+  fd = {};
   member = false; fd = {};
   await p.evaluate(() => { sbUser = null; accessOk = false; LGClub.refresh(); renderHome(); switchTab('home'); });
   for (const re of [/\/rest\/v1\/rpc\/lesson_progress_save/, /\/rest\/v1\/practice_log/, /\/rest\/v1\/lessons\?/, /\/rest\/v1\/lesson_progress/, /\/rest\/v1\/access\?.*club_until/, /\/rest\/v1\/rpc\/lesson_play/, /iframe\.mediadelivery\.net\//, /assets\.mediadelivery\.net\/playerjs\//]) await p.unroute(re);

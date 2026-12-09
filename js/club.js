@@ -77,6 +77,7 @@ const LGClub=(()=>{
       /* FD: founder and library_granted. Until docs/sql/006-fd-founders.sql has run they are not
          on the table (42703): read the club columns alone, neither a founder nor granted. */
       if(res.error && String(res.error.code||"")==="42703"){
+        opsCost("club: read access (club columns only)");
         try{ res=await sb.from("access").select("club_until,club_status").eq("email",email).maybeSingle(); }catch(e){ res={error:e}; }
         if(!signedIn()||sbUser.id!==uid) return false;
       }

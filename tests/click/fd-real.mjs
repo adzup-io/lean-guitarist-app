@@ -34,9 +34,9 @@ const txt = (p, s) => p.evaluate(s => (document.querySelector(s) || {}).innerTex
 async function lessonsTab(p) { await p.evaluate(() => { switchTab('lessons'); try { flShelf('course'); flLevel(0); flSkill(''); } catch (e) {} }); await sleep(800); return txt(p, '#t-lessons'); }
 async function db(p) { return p.evaluate(async () => {
   const L = LGLessons.list(); const free = L.filter(l => l.free).map(l => l.id); const club = L.filter(l => !l.free).map(l => l.id);
-  const play = async id => { const r = await sb.rpc('lesson_play', { p_lesson: id }); return !r.error && r.data && (r.data.url || r.data.embed) ? 'ok' : 'no'; };
-  const open = async id => { const r = await sb.rpc('lesson_open', { p_lesson: id }); return r.data === true; };
-  const pr = async n => { const r = await sb.rpc('printable_allowed', { p_name: n }); return r.data === true; };
+  const play = async id => { const r = await sb.rpc('lesson_play', { p_lesson: id }); if (r.error) return 'error ' + r.error.code; return r.data && (r.data.url || r.data.embed) ? 'ok' : (r.data && r.data.ok === false ? 'no' : 'other'); };
+  const open = async id => { const r = await sb.rpc('lesson_open', { p_lesson: id }); if (r.error) throw new Error('lesson_open error ' + r.error.code); return r.data === true; };
+  const pr = async n => { const r = await sb.rpc('printable_allowed', { p_name: n }); if (r.error) throw new Error('printable_allowed error ' + r.error.code); return r.data === true; };
   const opens = []; for (const id of club) opens.push(await open(id));
   return { n: L.length, free, clubN: club.length, freePlay: free.length ? await play(free[0]) : 'none', freeOpen: free.length ? await open(free[0]) : null,
     clubOpens: opens.filter(Boolean).length, clubPlay: club.length ? await play(club[0]) : 'none', clubPlayLast: club.length ? await play(club[club.length - 1]) : 'none',
