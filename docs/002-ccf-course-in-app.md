@@ -2,7 +2,7 @@
 
 Approved by Cliff on 3 December 2026. The plan and its clickable mock-up are at
 https://claude.ai/artifact/3JiZZNiuv6BznwC6gNT7bA (version 1.1, "Settled by you"). Built under the
-`adzup-app-build` skill (`Adzup-Aus/adzup-framework`, `Framework/App_Build/Feature_Into_Existing_App.md`)
+`adzup-app-build` skill (`adzup-io/adzup-framework`, `Framework/App_Build/Feature_Into_Existing_App.md`)
 with `adzup-product-delivery` for the portal side.
 
 **This document is the memory of this build.** Every build session starts from this file, not from
