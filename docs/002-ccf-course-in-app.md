@@ -83,4 +83,4 @@ Waves: C0 and C1 at once; C2 when both are done; C3, C4 and C5 when C2 is live.
 | C2 | Not started | | | | |
 | C3 | Not started | | | | |
 | C4 | Not started | | | | |
-| C5 | Plan: waiting on Cliff's yes (3 Dec 2026) | c5-cross-sell (worktree c5-cross-sell-impl-d3be54) | | | Plan and mock-up: https://claude.ai/artifact/ESuxVs86kqUwG4P6wVc5jX (v1, 7 decisions). After the yes it waits in the background for C2 "Done" |
+| C5 | Plan: settled by Cliff (9 Dec 2026); waiting in the background for C2 "Done" | c5-cross-sell (worktree c5-cross-sell-impl-d3be54) | | | Plan and mock-up: https://claude.ai/artifact/ESuxVs86kqUwG4P6wVc5jX (v2, his answers). Open: Cliff's in-app prices for Finger Autopilot and Rhythm Range System (above the $32 and $12 bumps); Core Chord Formula at $67 needs a new checkout |
