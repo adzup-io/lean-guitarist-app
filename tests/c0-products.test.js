@@ -25,6 +25,8 @@ eq("14c. US$ and a currency word", [L.c0ProductKeys("Finger Autopilot US$32"), L
 eq("14d. a name with a dash keeps both sides", [L.c0ProductKeys("Jazz - Guitar"), L.c0ProductKeys("Blues - Guitar")], [["jazz-guitar"], ["blues-guitar"]]);
 eq("14e. a bracket that is not a price stays", L.c0ProductKeys("Chord Pack (Volume 2)"), ["chord-pack-volume-2"]);
 eq("14f. a name like an object property", [L.c0ProductKeys("Constructor"), L.c0ProductKeys("toString")], [["constructor"], ["tostring"]]);
+eq("14g. a grouped price is dropped like any other", [L.c0ProductKeys("1 on 1 Coaching @ $1,299.00"), L.c0ProductKeys("1 on 1 Coaching $1,299")], [["1-on-1-coaching"], ["1-on-1-coaching"]]);
+eq("14h. a bracket starting with $ but holding no price stays", [L.c0ProductKeys("Chord Pack ($ Edition)"), L.c0ProductKeys("Chord Pack ($9FE)")], [["chord-pack-edition"], ["chord-pack"]]);
 eq("15. order id from a purchase", L.c0OrderId("GHL order 6a4aa64ebf95415d7e39d3b7; CCF - Core Chord Formula ($9FE); paid by stripe"), "6a4aa64ebf95415d7e39d3b7");
 eq("16. order id from a refund", L.c0OrderId("Refund of GHL transaction 6ad14af63e933e1e8acf29be; order 6ad14ad46068d7675d15151b"), "6ad14ad46068d7675d15151b");
 eq("17. no order id", L.c0OrderId("nothing here"), null);
@@ -40,6 +42,9 @@ const r = L.c0OwnedProducts([
   P("twice@x.com", "Core Chord Formula", "9.00", "o6"), P("twice@x.com", "Core Chord Formula", "9.00", "o7"), R("twice@x.com", "-9.00", "o6"),
   P("part@x.com", "Core Chord Formula + Rhythm Range System $15", "24.00", "o8"), R("part@x.com", "-15.00", "o8"),
   P("noorder@x.com", "Core Chord Formula", "9.00", null), R("noorder@x.com", "-9.00", null),
+  P("free@x.com", "Core Chord Formula", "0.00", "o11"), R("free@x.com", "-9.00", "o11"),
+  P("blank@x.com", "Core Chord Formula + Finger Autopilot $34", "", "o12"), R("blank@x.com", "-5.00", "o12"),
+  P("odd@x.com", "Core Chord Formula", "9.00", "o13"), R("odd@x.com", "n/a", "o13"),
   P("", "Core Chord Formula", "9.00", "o9"),
   { email: "lead@x.com", kind: "Checkout started", product: "Core Chord Formula", amount: "9", order: "o10" },
 ]);
@@ -50,7 +55,8 @@ eq("20. two orders add up", own("later@x.com"), ["core-chord-formula", "finger-a
 eq("21. an order refunded in full owns nothing", own("back@x.com"), null);
 eq("22. one of two orders refunded: the other still owns", own("twice@x.com"), ["core-chord-formula"]);
 eq("23. a part refund keeps the order and is listed", [own("part@x.com"), r.partial.map(x => x.email)], [["core-chord-formula", "rhythm-range-system"], ["part@x.com"]]);
-eq("24. a refund with no order id cannot cancel a purchase", own("noorder@x.com"), ["core-chord-formula"]);
+eq("24. a refund with no order id cannot cancel a purchase: kept and listed for a person", [own("noorder@x.com"), r.unmatched.map(x => x.email)], [["core-chord-formula"], ["noorder@x.com"]]);
+eq("24b. a refund on an order with no usable paid or refunded amount removes nothing and is listed", [own("free@x.com"), own("blank@x.com"), own("odd@x.com"), r.unclear.map(x => x.email)], [["core-chord-formula"], ["core-chord-formula", "finger-autopilot"], ["core-chord-formula"], ["free@x.com", "blank@x.com", "odd@x.com"]]);
 eq("25. no email, no row; other kinds ignored", [own(""), own("lead@x.com")], [null, null]);
 eq("26. refunded orders are listed", r.refunded.map(x => x.email + ":" + x.order), ["back@x.com:o5", "twice@x.com:o6"]);
 

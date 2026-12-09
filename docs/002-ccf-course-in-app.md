@@ -67,11 +67,14 @@ Waves: C0 and C1 at once; C2 when both are done; C3, C4 and C5 when C2 is live.
   `1-on-1-coaching`, and for any product sold later its name in lower case with dashes. Written by the
   copy job `WvxWqs9KksQIG7fd` from Baserow Events (table 858, Kind Purchase and Refund); the rules are in
   `tools/n8n/c0-owned-products.js`. An order refunded in full gives nothing; a Same Day Guitarist order
-  also gives `core-chord-formula`; the club is not a product (club access stays `club_until`). When the
-  purchases cannot be read the job leaves the column as it was.
+  also gives `core-chord-formula`; the club is not a product (club access stays `club_until`). A refund
+  that cannot be tied to an order, or whose order has no usable amount, removes nothing and is listed in
+  the job's output for a person. When the purchases cannot be read the job leaves the column as it was.
 - `public.owns_product(p_product text) returns boolean` (C0): does the signed-in player own this product.
-  False when signed out; refused to anonymous callers.
-- `public.my_products() returns text[]` (C0): every product the signed-in player owns, empty when none.
+  False when a signed-in player does not own it. Anonymous (signed-out) calls are refused with a
+  permission error, so the app asks for sign-in first.
+- `public.my_products() returns text[]` (C0): every product the signed-in player owns, empty when they own
+  none. Anonymous calls are refused the same way.
 - `lessons`: C2 adds the product a lesson belongs to; null means the club library.
 - `lesson_progress`, `exercise_progress`, `practice_log`: unchanged; they carry the course too.
 - Baserow table 876: C1 adds whatever field marks the product, if none exists.
@@ -90,7 +93,7 @@ Waves: C0 and C1 at once; C2 when both are done; C3, C4 and C5 when C2 is live.
 
 | # | Status | Session | Pull request | Preview tested | Notes |
 |---|---|---|---|---|---|
-| C0 | Built, waiting on the outside check and Cliff's yes | c0-buyer-products (worktree c0-buyer-products-impl-1408ef) | #45 | Not app code: database tested in PGlite (`tests/sql/c0-products.test.mjs`), rules 35 of 35 (`tests/c0-products.test.js`), SQL run in Supabase by Cliff 5 Dec 2026 and the per-key check 9 Dec 2026, copy job live; live signed-in check 9 Dec: a Core Chord Formula only buyer owns no bump, a buyer of all three owns all three, signed-out refused | Live run: 1,001 rows, owners Core Chord Formula 990, Finger Autopilot 203, Rhythm Range System 183, Same Day Guitarist 5, 1-on-1 Coaching 3; 12 orders refunded in full give nothing. 5 buyers across products match their GHL orders. GHL tags vs owners (people): `ccf sale` 989 vs 983, `finger autopilot` 201 vs 199, `rhythm range system` 180 vs 179; every difference is a buyer refunded in full who still has the tag, one staff contact tagged without a purchase, or Cliff's test purchase that has no tags. 8 buyers whose app email differs from the order email are paired inside the n8n job only (never in this repo) |
+| C0 | Built, waiting on the outside check and Cliff's yes | c0-buyer-products (worktree c0-buyer-products-impl-1408ef) | #45 | Not app code: database tested in PGlite (`tests/sql/c0-products.test.mjs`), rules 38 of 38 (`tests/c0-products.test.js`), SQL run in Supabase by Cliff 5 Dec 2026 and the per-key check 9 Dec 2026, copy job live; live signed-in check 9 Dec: a Core Chord Formula only buyer owns no bump, a buyer of all three owns all three, signed-out refused | Live run: 1,001 rows, owners Core Chord Formula 990, Finger Autopilot 203, Rhythm Range System 183, Same Day Guitarist 5, 1-on-1 Coaching 3; 12 orders refunded in full give nothing. 5 buyers across products match their GHL orders. GHL tags vs owners (people): `ccf sale` 989 vs 983, `finger autopilot` 201 vs 199, `rhythm range system` 180 vs 179; every difference is a buyer refunded in full who still has the tag, one staff contact tagged without a purchase, or Cliff's test purchase that has no tags. 8 buyers whose app email differs from the order email are paired inside the n8n job only (never in this repo) |
 | C1 | Not started | | | | |
 | C2 | Not started | | | | |
 | C3 | Not started | | | | |

@@ -1,6 +1,7 @@
 -- C0: every purchase on the buyer list (docs/002-ccf-course-in-app.md, sections 3 and 4).
 -- Run once in the Supabase SQL editor (project xoyatbnihfnbovnstewu). Safe to run again.
--- It adds one column and two functions. It changes no row: every buyer keeps the access they have.
+-- It adds one column, a key check (c0_product_keys_ok, used by the column's constraint) and two
+-- ownership functions. It changes no row: every buyer keeps the access they have.
 --
 -- access.product_keys: what this buyer owns, one key per product, written by the n8n copy job
 --   "LEA112 | App - buyer access list from Baserow (every 30 min)" from Baserow Events (table 858):
@@ -8,7 +9,8 @@
 --   and a new key for any product sold later (its name in lower case with dashes). An order
 --   refunded in full gives nothing. The club is not a product: club access stays club_until.
 -- public.owns_product('finger-autopilot'): does the signed-in player own this product?
--- public.my_products(): every product the signed-in player owns (empty when none or signed out).
+-- public.my_products(): every product the signed-in player owns (empty when none).
+-- Both functions are for signed-in players only: an anonymous call is refused with a permission error.
 
 alter table public.access add column if not exists product_keys text[] not null default '{}';
 
