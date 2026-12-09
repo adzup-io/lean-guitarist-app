@@ -32,6 +32,16 @@ async function signIn(as) {
 }
 const txt = (p, s) => p.evaluate(s => (document.querySelector(s) || {}).innerText || '', s);
 async function lessonsTab(p) { await p.evaluate(() => { switchTab('lessons'); try { flShelf('course'); flLevel(0); flSkill(''); } catch (e) {} }); await sleep(800); return txt(p, '#t-lessons'); }
+async function db(p) { return p.evaluate(async () => {
+  const L = LGLessons.list(); const free = L.filter(l => l.free).map(l => l.id); const club = L.filter(l => !l.free).map(l => l.id);
+  const play = async id => { const r = await sb.rpc('lesson_play', { p_lesson: id }); return !r.error && r.data && (r.data.url || r.data.embed) ? 'ok' : 'no'; };
+  const open = async id => { const r = await sb.rpc('lesson_open', { p_lesson: id }); return r.data === true; };
+  const pr = async n => { const r = await sb.rpc('printable_allowed', { p_name: n }); return r.data === true; };
+  const opens = []; for (const id of club) opens.push(await open(id));
+  return { n: L.length, free, clubN: club.length, freePlay: free.length ? await play(free[0]) : 'none', freeOpen: free.length ? await open(free[0]) : null,
+    clubOpens: opens.filter(Boolean).length, clubPlay: club.length ? await play(club[0]) : 'none', clubPlayLast: club.length ? await play(club[club.length - 1]) : 'none',
+    printBook: await pr('g4-s1/p17.pdf'), printStage: await pr('stages/stage-1.pdf') };
+}); }
 async function openClubLesson(p) { const id = await p.evaluate(() => { const l = LGLessons.list().find(l => !l.free); return l ? l.id : null; }); if (id) { await p.evaluate(id => flOpen(id), id); await sleep(2500); } return id; }
 
 // founder
@@ -45,9 +55,13 @@ async function openClubLesson(p) { const id = await p.evaluate(() => { const l =
   const n = await p.evaluate(() => LGLessons.list().filter(l => !(typeof flHidden === 'function' && flHidden(l))).length);
   const t = await lessonsTab(p); await p.screenshot({ path: shots + '/fd-founder-lessons.png', fullPage: true });
   const titles = await p.$$eval('#t-lessons .fl-row, #t-lessons [data-lesson], #t-lessons .fl-card', e => e.length);
-  row(/Founding member/i.test(t) && !/Join the Lean Guitarist Club/.test(t), "Founder: Lessons tab shows the founders' card", `${titles} lesson rows; ${t.replace(/\s+/g, ' ').slice(0, 140)}`);
+  const fdb = await db(p);
+  row(titles === fdb.free.length && /Founding member/i.test(t) && !/Join the Lean Guitarist Club/.test(t), "Founder: Lessons tab lists only the free lesson(s), with the founders' card", `${titles} rows shown, ${fdb.free.length} free of ${fdb.n}`);
+  row(fdb.freePlay === 'ok' && fdb.freeOpen === true, 'Founder: the live database plays and lets them tick the free lesson', JSON.stringify({ play: fdb.freePlay, open: fdb.freeOpen }));
+  row(fdb.clubOpens === 0 && fdb.clubPlay === 'no' && fdb.clubPlayLast === 'no' && !fdb.printBook && !fdb.printStage, 'Founder: the live database refuses every club lesson (tick), club videos and club printables', JSON.stringify({ clubOpens: fdb.clubOpens + ' of ' + fdb.clubN, play: fdb.clubPlay, playLast: fdb.clubPlayLast, book: fdb.printBook, stage: fdb.printStage }));
   const id = await openClubLesson(p); const lt = await txt(p, '#t-lesson');
-  row(id && !(await p.$('#flFrame')) && /Founding member/i.test(lt), "Founder: a club lesson opened directly shows the founders' card and no player", `lesson ${id}; ${lt.replace(/\s+/g, ' ').slice(0, 100)}`);
+  const ttl = await p.evaluate(id => String((LGLessons.list().find(l => l.id === id) || {}).title || ''), id);
+  row(id && !(await p.$('#flFrame')) && /Founding member/i.test(lt) && ttl && !lt.includes(ttl), "Founder: a club lesson opened directly shows the founders' card, no player and not the lesson's title", `lesson ${id}; ${lt.replace(/\s+/g, ' ').slice(0, 100)}`);
   const play = await p.evaluate(async id => { const r = await sb.rpc('lesson_play', { p_lesson: id }); return r.error ? 'refused: ' + r.error.message : JSON.stringify(r.data).slice(0, 80); }, id);
   row(!/"url"|token=/.test(play), 'Founder: the live database refuses to play a club lesson', play);
   await p.evaluate(() => showSignin('account')); await sleep(600); const fa = await p.evaluate(() => (document.getElementById('fcAcct') || {}).innerText || '');
@@ -61,21 +75,26 @@ async function openClubLesson(p) { const id = await p.evaluate(() => { const l =
   row(/library is open for you/.test(fh), 'Library granted: Home says the library is open', '');
   const t = await lessonsTab(p); await p.screenshot({ path: shots + '/fd-granted-lessons.png', fullPage: true });
   row(!/Founding member/i.test(t) && !/Join the Lean Guitarist Club/.test(t), 'Library granted: Lessons tab has no lock card', t.replace(/\s+/g, ' ').slice(0, 120));
-  const id = await openClubLesson(p);
-  const play = await p.evaluate(async id => { const r = await sb.rpc('lesson_play', { p_lesson: id }); return r.error ? 'refused: ' + r.error.message : (r.data && (r.data.url || r.data.embed) ? 'url given' : JSON.stringify(r.data).slice(0, 80)); }, id);
-  row(!!(await p.$('#flFrame')) && /url given/.test(play), 'Library granted: a club lesson plays (live database gives the video)', `lesson ${id}; ${play}`);
+  const id = await openClubLesson(p); const gdb = await db(p);
+  row(!!(await p.$('#flFrame')) && gdb.clubPlay === 'ok' && gdb.clubPlayLast === 'ok', 'Library granted: club lessons play (live database gives the video, first and last)', `lesson ${id}; ${JSON.stringify({ first: gdb.clubPlay, last: gdb.clubPlayLast })}`);
+  row(gdb.clubOpens === gdb.clubN && gdb.clubN > 0 && gdb.printBook && gdb.printStage, 'Library granted: the live database lets them tick every club lesson and opens club printables', JSON.stringify({ opens: gdb.clubOpens + ' of ' + gdb.clubN, book: gdb.printBook, stage: gdb.printStage }));
   row(errs.length === 0, 'Library granted: no script errors', errs.join(' | ').slice(0, 200)); await ctx.close(); }
 // buyer
 { const { p, ctx, errs } = await signIn('buyer');
   const st = await p.evaluate(() => ({ f: LGClub.isFounder(), m: LGClub.isMember(), lib: LGClub.hasLibrary() }));
   const t = await lessonsTab(p);
-  row(!st.f && !st.m && !st.lib && /Join the Lean Guitarist Club/.test(t) && !/Founding member/i.test(t), "Buyer, not a founder: keeps today's club card, no founders' card", JSON.stringify(st));
+  const bdb = await db(p); const titles = await p.$$eval('#t-lessons .fl-row, #t-lessons [data-lesson], #t-lessons .fl-card', e => e.length);
+  await p.evaluate(() => switchTab('home')); await sleep(500); const bh = await txt(p, '#t-home .fc-card');
+  await p.evaluate(() => showSignin('account')); await sleep(600); const ba = await p.evaluate(() => (document.getElementById('fcAcct') || {}).innerText || '');
+  row(!st.f && !st.m && !st.lib && /Join the Lean Guitarist Club/.test(t) && !/Founding member/i.test(t + bh + ba) && /Lean Guitarist Club/.test(bh) && !/founding/i.test(ba), "Buyer, not a founder: Home, Lessons and account keep today's club card; no founders' card", JSON.stringify(st) + ' home: ' + bh.replace(/\s+/g, ' ').slice(0, 60));
+  row(titles > bdb.free.length && bdb.clubOpens === 0 && bdb.clubPlay === 'no' && !bdb.printBook, 'Buyer: sees every lesson title; the live database refuses club lessons and club printables as before', JSON.stringify({ rows: titles, opens: bdb.clubOpens, play: bdb.clubPlay, book: bdb.printBook }));
   row(errs.length === 0, 'Buyer: no script errors', errs.join(' | ').slice(0, 200)); await ctx.close(); }
 // club
 { const { p, ctx, errs } = await signIn('club');
   const st = await p.evaluate(() => ({ f: LGClub.isFounder(), m: LGClub.isMember(), lib: LGClub.hasLibrary() }));
   const id = await openClubLesson(p);
-  row(!st.f && st.m && st.lib && !!(await p.$('#flFrame')), 'Club member: unchanged, a club lesson plays', JSON.stringify(st));
+  const cdb = await db(p);
+  row(!st.f && st.m && st.lib && !!(await p.$('#flFrame')) && cdb.clubOpens === cdb.clubN && cdb.clubPlay === 'ok' && cdb.printBook, 'Club member: unchanged, every club lesson opens, videos and printables allowed', JSON.stringify({ ...st, opens: cdb.clubOpens + ' of ' + cdb.clubN }));
   row(errs.length === 0, 'Club member: no script errors', errs.join(' | ').slice(0, 200)); await ctx.close(); }
 await browser.close(); server.close();
 console.log(out.join('\n')); console.log(out.some(l => l.startsWith('FAIL')) ? '\nSome rows failed.' : '\nEvery row passed.');

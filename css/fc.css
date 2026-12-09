@@ -17,5 +17,3 @@
 .gate .fc-acct .sibtn{margin:10px 0 0}
 .fc-card .fc-soon,.fc-soon{font-weight:700;color:var(--red);font-size:14px;margin:8px 0 0;text-align:center}
 .gate .fc-soon{margin:0 0 14px}
-/* FD: the founders' card (js/club.js founderCard) */
-.fc-card.fd-card .fd-help{font-size:12.5px;margin:10px 0 0;text-align:center}

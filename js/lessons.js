@@ -318,6 +318,14 @@ const LGLessons=(()=>{
     const box=document.getElementById("t-lesson"); if(!box) return;
     const l=byId(id);
     if(!l){ box.innerHTML='<button class="silink fl-back" type="button" onclick="switchTab(\'lessons\')">&larr; All lessons</button><div class="card fl-empty">This lesson isn\'t in the library right now.</div>'; return; }
+    if(hidden(l)){ /* FD: a founder who opens a club lesson by its address sees only the founders' card and the way to the free lesson */
+      const f=list.find(x=>x.free&&!hidden(x));
+      box.innerHTML='<button class="silink fl-back" type="button" onclick="switchTab(\'lessons\')">&larr; All lessons</button>'+
+        '<div class="tabhead"><div class="k">Lean Guitarist Club</div><h2>This lesson is in the Lean Guitarist Club</h2></div>'+
+        '<div id="flPlayer">'+lockCard()+'</div>'+
+        (f?'<button class="btn ghost fl-nextbtn" type="button" onclick="flOpen('+Number(f.id)+')">Watch the free lesson: '+esc(String(f.title))+'</button>':"");
+      return;
+    }
     const sh=FL_SHELVES.find(s=>s.id===l.shelf)||FL_SHELVES[0];
     const nextL=list.filter(x=>x.shelf===l.shelf && x.position>l.position && !hidden(x))[0]; /* FD: never a hidden lesson */
     box.innerHTML=
