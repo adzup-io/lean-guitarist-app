@@ -74,5 +74,17 @@ eq("to go: 3 of 7 streak days, 3 h 40 min to 10 hours, goal minutes",
 eq("every milestone in 5d is in the list, once", M.MS_CODES.slice().sort(),
   ["campfire","first","goal1","goal4","h1","h10","h25","h5","h50","lesson1","lesson10","plan21","streak3","streak30","streak7","tempo","weeks4"]);
 
+/* The app loads every js/ file into one page: a top-level name declared twice stops the page loading
+   (drill.js already uses msLoad, msSave, msSync and MS_KEY for measurements). */
+{
+  const fs=require("fs"), path=require("path"), dir=path.join(__dirname,"..","js");
+  const names=src=>{ const out=new Set(); src.split("\n").forEach(l=>{ const m=l.match(/^(?:async\s+)?(?:function\*?|const|let|var|class)\s+(.*)/); if(!m) return;
+    if(/^(const|let|var)/.test(l)) m[1].split(/,(?![^(\[{]*[)\]}])/).forEach(part=>{ const n=part.trim().match(/^([A-Za-z_$][\w$]*)\s*=/); if(n) out.add(n[1]); });
+    else { const n=m[1].match(/^([A-Za-z_$][\w$]*)/); if(n) out.add(n[1]); } }); return out; };
+  const mine=names(fs.readFileSync(path.join(dir,"milestones.js"),"utf8")), clash=[];
+  fs.readdirSync(dir).filter(f=>f.endsWith(".js") && f!=="milestones.js").forEach(f=>{ names(fs.readFileSync(path.join(dir,f),"utf8")).forEach(n=>{ if(mine.has(n)) clash.push(f+": "+n); }); });
+  eq("no top-level name in milestones.js is also declared by another app file", clash, []);
+}
+
 console.log(fails?fails+" failed":"all passed");
 process.exit(fails?1:0);

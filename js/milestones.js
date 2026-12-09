@@ -156,18 +156,18 @@ if(typeof module!=="undefined" && module.exports){
     shs: 1 when the server has it as shown}}, set:{goal, pts (show my points), dirty}}.
    Milestones earned while signed out join the account of the next player who signs in on
    this device, as the practice log does. */
-const MS_KEY="lg_ms:";
+const MLS_KEY="lg_ms:";
 function msStore(){ return (typeof LS!=="undefined") ? LS : {get:(k,d)=>d,set:()=>{}}; }
 function msSignedIn(){ return !!(typeof sb!=="undefined" && sb && typeof sbUser!=="undefined" && sbUser && typeof accessOk!=="undefined" && accessOk); }
 function msOwner(){ return msSignedIn()?sbUser.id:""; }
-function msLoad(owner){
-  const o=msStore().get(MS_KEY+owner,null)||{};
+function mlsLoad(owner){
+  const o=msStore().get(MLS_KEY+owner,null)||{};
   if(!o.codes||typeof o.codes!=="object") o.codes={};
   if(!o.set||typeof o.set!=="object") o.set={};
   o.set.goal=msGoalOk(o.set.goal==null?MS_GOAL_DEFAULT:o.set.goal); o.set.pts=!!o.set.pts;
   return o;
 }
-function msSave(owner,o){ msStore().set(MS_KEY+owner,o); }
+function mlsSave(owner,o){ msStore().set(MLS_KEY+owner,o); }
 function msErr(task,e){ try{ if(window.LGOps) LGOps.logError(task,e); }catch(_){} }
 function msCost(task){ try{ if(window.LGOps) LGOps.logCost(task,"supabase:call",1); }catch(_){} }
 function msMissing(e){ const c=String((e&&e.code)||""); return c==="42P01"||c==="PGRST205"||c==="PGRST202"||c==="42883"||/does not exist|schema cache/i.test(String((e&&e.message)||"")); }
@@ -201,7 +201,7 @@ function msEntries(today){
 }
 function msState(S){
   S=S||plSummary();
-  const owner=msOwner(), o=msLoad(owner), goal=o.set.goal, entries=msEntries(S.today);
+  const owner=msOwner(), o=mlsLoad(owner), goal=o.set.goal, entries=msEntries(S.today);
   const lessonDays=msLessonDays(), tempoDays=msTempoDays(S.today);
   const key=[owner,S.today,goal,entries.length,entries.reduce((a,e)=>a+(e.s||0),0),S.plan,S.score.total,lessonDays.join(),tempoDays.join()].join("|");
   if(msMemo.key!==key){
@@ -221,7 +221,7 @@ function msState(S){
 
 /* ============ EARNING, AND THE POP-UP ============ */
 let msSyncTimer=null;
-function msSoon(){ if(msSyncTimer) return; msSyncTimer=setTimeout(()=>{ msSyncTimer=null; msSync(); },1500); }
+function msSoon(){ if(msSyncTimer) return; msSyncTimer=setTimeout(()=>{ msSyncTimer=null; mlsSync(); },1500); }
 /* The activity record (js/activity.js, F13) hears of each milestone once: signed out when it is earned,
    signed in when the account first stores it. */
 function msEvent(c){ try{ if(window.LGActivity) LGActivity.milestone(c); }catch(_){} }
@@ -234,8 +234,8 @@ function msAfterRender(S){
       if(!have){ o.codes[c]={d, sh:false, st:0, shs:0, ev:st.owner?0:1}; added=true; if(!st.owner) msEvent(c); }
       else if(d<have.d && !have.st){ have.d=d; added=true; }
     });
-    if(added){ msSave(st.owner,o); if(st.owner) msSoon(); }
-    if(st.owner && !msPulled[st.owner]) msSync();
+    if(added){ mlsSave(st.owner,o); if(st.owner) msSoon(); }
+    if(st.owner && !msPulled[st.owner]) mlsSync();
     msRenderProgress(S,st);
     msMaybePop();
   }catch(e){ msErr("milestones: check",e); }
@@ -243,7 +243,7 @@ function msAfterRender(S){
 /* A pop-up waits while the player is playing (the timer runs) or another screen is open,
    and, signed in, until this device has read the account's milestones, so a milestone
    already shown on another device never pops up again. */
-function msBusy(){
+function mlsBusy(){
   if(typeof timerOn!=="undefined" && timerOn) return true;
   if(document.visibilityState==="hidden") return true;
   const g=document.getElementById("loginGate"); if(g && g.style.display==="flex") return true;
@@ -251,10 +251,10 @@ function msBusy(){
 }
 function msMaybePop(){
   const owner=msOwner(); if(owner && !msPulled[owner]) return;
-  if(document.getElementById("msPop") || msBusy()) return;
-  const o=msLoad(owner), fresh=MS_CODES.filter(c=>o.codes[c] && !o.codes[c].sh);
+  if(document.getElementById("msPop") || mlsBusy()) return;
+  const o=mlsLoad(owner), fresh=MS_CODES.filter(c=>o.codes[c] && !o.codes[c].sh);
   if(!fresh.length) return;
-  fresh.forEach(c=>{ o.codes[c].sh=true; }); msSave(owner,o); if(owner) msSoon();
+  fresh.forEach(c=>{ o.codes[c].sh=true; }); mlsSave(owner,o); if(owner) msSoon();
   const one=fresh.length===1?msInfo(fresh[0]):null;
   const el=document.createElement("div"); el.id="msPop"; el.className="mspop";
   el.setAttribute("role","dialog"); el.setAttribute("aria-labelledby","msPopTitle");
@@ -324,9 +324,9 @@ function msRenderProgress(S,st){
 /* ============ SETTINGS: WEEKLY GOAL AND SHOW MY POINTS ============ */
 let msDraft=null;
 function msOpenSettings(){
-  const o=msLoad(msOwner()); msDraft={goal:o.set.goal, pts:o.set.pts};
+  const o=mlsLoad(msOwner()); msDraft={goal:o.set.goal, pts:o.set.pts};
   msRenderSettings();
-  if(msOwner() && !msPulled[msOwner()]) msSync();
+  if(msOwner() && !msPulled[msOwner()]) mlsSync();
 }
 function msRenderSettings(){
   const g=document.getElementById("loginGate"), b=document.getElementById("siBody"); if(!g||!b||!msDraft) return;
@@ -349,31 +349,31 @@ function msGoalBy(n){ if(!msDraft) return; msDraft.goal=Math.min(MS_GOAL_MAX,Mat
 function msTogglePts(){ if(!msDraft) return; msDraft.pts=!msDraft.pts; msRenderSettings(); }
 function msSaveSettings(){
   if(!msDraft) return;
-  const owner=msOwner(), o=msLoad(owner), was=o.set.pts;
+  const owner=msOwner(), o=mlsLoad(owner), was=o.set.pts;
   if(was!==!!msDraft.pts){ try{ if(window.LGActivity) LGActivity.track("points_switched",{on:!!msDraft.pts}); }catch(_){} }
   o.set.goal=msGoalOk(msDraft.goal); o.set.pts=!!msDraft.pts; o.set.dirty=true; o.set.at=new Date().toISOString();
-  msSave(owner,o); msDraft=null; msMemo.key="";
+  mlsSave(owner,o); msDraft=null; msMemo.key="";
   closeSignin(); toast("Saved");
   if(typeof renderHome==="function") renderHome();
-  if(owner) msSync();
+  if(owner) mlsSync();
 }
 
 /* ============ SENDING TO THE ACCOUNT ============ */
-let msBusySync=false, msAgain=false, msRetry=null, msRetryWait=0;
-function msStill(uid){ return msSignedIn() && sbUser.id===uid; }
-async function msSync(){
+let msBusySync=false, mlsAgain=false, msRetry=null, mlsRetryWait=0;
+function mlsStill(uid){ return msSignedIn() && sbUser.id===uid; }
+async function mlsSync(){
   if(!msSignedIn()) return;
-  if(msBusySync){ msAgain=true; return; }
-  msBusySync=true; msAgain=false;
+  if(msBusySync){ mlsAgain=true; return; }
+  msBusySync=true; mlsAgain=false;
   const uid=sbUser.id;
   try{
     /* milestones and settings made while signed out join this account */
-    const anon=msLoad(""), mine=msLoad(uid); let moved=false;
+    const anon=mlsLoad(""), mine=mlsLoad(uid); let moved=false;
     Object.keys(anon.codes).forEach(c=>{ const a=anon.codes[c], m=mine.codes[c];
       if(!m){ mine.codes[c]={d:a.d, sh:!!a.sh, st:0, shs:0, ev:a.ev?1:0}; moved=true; }
       else{ if(a.d<m.d && !m.st){ m.d=a.d; } if(a.sh && !m.sh){ m.sh=true; m.shs=0; } moved=true; } });
     if(anon.set.dirty){ mine.set={goal:anon.set.goal, pts:anon.set.pts, dirty:true, at:anon.set.at}; moved=true; }
-    if(moved){ msSave(uid,mine); msSave("",{codes:{},set:{}}); }
+    if(moved){ mlsSave(uid,mine); mlsSave("",{codes:{},set:{}}); }
     if(msNoTable){ msPulled[uid]=true; return; }
 
     /* 1. read the account's milestones and settings */
@@ -384,13 +384,13 @@ async function msSync(){
     ]);
     if(r.error) throw r.error;
     if(s.error) throw s.error;
-    if(!msStill(uid)) return;
-    let o=msLoad(uid);
+    if(!mlsStill(uid)) return;
+    let o=mlsLoad(uid);
     (r.data||[]).forEach(x=>{ if(MS_CODES.indexOf(x.code)<0) return; const m=o.codes[x.code];
       if(!m) o.codes[x.code]={d:x.earned_on, sh:!!x.shown_at, st:1, shs:x.shown_at?1:0, ev:1};
       else{ m.st=1; m.d=x.earned_on; if(x.shown_at){ m.sh=true; m.shs=1; } } });
     if(s.data && !o.set.dirty){ o.set.goal=msGoalOk(s.data.weekly_goal_min); o.set.pts=!!s.data.show_points; }
-    msSave(uid,o);
+    mlsSave(uid,o);
 
     /* 2. send what this device earned or showed */
     const fresh=MS_CODES.filter(c=>o.codes[c] && !o.codes[c].st);
@@ -399,24 +399,24 @@ async function msSync(){
       const now=new Date().toISOString();
       const {error}=await sb.from("milestones").upsert(fresh.map(c=>({user_id:uid, code:c, earned_on:o.codes[c].d, shown_at:o.codes[c].sh?now:null})),{onConflict:"user_id,code",ignoreDuplicates:true});
       if(error) throw error;
-      if(!msStill(uid)) return;
-      o=msLoad(uid); fresh.forEach(c=>{ const m=o.codes[c]; if(m){ m.st=1; if(m.sh) m.shs=1; if(!m.ev){ m.ev=1; msEvent(c); } } }); msSave(uid,o);
+      if(!mlsStill(uid)) return;
+      o=mlsLoad(uid); fresh.forEach(c=>{ const m=o.codes[c]; if(m){ m.st=1; if(m.sh) m.shs=1; if(!m.ev){ m.ev=1; msEvent(c); } } }); mlsSave(uid,o);
     }
     const shown=MS_CODES.filter(c=>o.codes[c] && o.codes[c].st && o.codes[c].sh && !o.codes[c].shs);
     if(shown.length){
       msCost("milestones: shown");
       const {error}=await sb.from("milestones").update({shown_at:new Date().toISOString()}).eq("user_id",uid).in("code",shown).is("shown_at",null);
       if(error) throw error;
-      if(!msStill(uid)) return;
-      o=msLoad(uid); shown.forEach(c=>{ if(o.codes[c]) o.codes[c].shs=1; }); msSave(uid,o);
+      if(!mlsStill(uid)) return;
+      o=mlsLoad(uid); shown.forEach(c=>{ if(o.codes[c]) o.codes[c].shs=1; }); mlsSave(uid,o);
     }
     if(o.set.dirty){
       const at=o.set.at;
       msCost("player settings: save");
       const {error}=await sb.from("player_settings").upsert({user_id:uid, weekly_goal_min:o.set.goal, show_points:o.set.pts},{onConflict:"user_id"});
       if(error) throw error;
-      if(!msStill(uid)) return;
-      o=msLoad(uid); if(o.set.at===at){ o.set.dirty=false; msSave(uid,o); }
+      if(!mlsStill(uid)) return;
+      o=mlsLoad(uid); if(o.set.at===at){ o.set.dirty=false; mlsSave(uid,o); }
     }
 
     /* 3. points from days this device no longer holds (older than 400 days), once a session */
@@ -424,28 +424,28 @@ async function msSync(){
       msCost("points: older days");
       const {data,error}=await sb.rpc("practice_points_before",{p_before:plAddDays(plToday(),-400)});
       if(error){ if(!msMissing(error)) throw error; }
-      else if(msStill(uid)){ const d=Array.isArray(data)?data[0]:data; msBefore[uid]={ok:true, minutes:Number(d&&d.minutes)||0, planDays:(d&&d.plan_days)||[]}; }
+      else if(mlsStill(uid)){ const d=Array.isArray(data)?data[0]:data; msBefore[uid]={ok:true, minutes:Number(d&&d.minutes)||0, planDays:(d&&d.plan_days)||[]}; }
     }
     /* 4. the best tempos, for the tempo milestone (club library only) */
     if(typeof LGLessons!=="undefined" && typeof LGLadder!=="undefined"){
       msCost("milestones: tempos");
       const {data,error}=await sb.from("exercise_progress").select("lesson_id,best_bpm,best_at").not("best_bpm","is",null);
       if(error){ if(!msMissing(error)) throw error; }
-      else if(msStill(uid)) msTempo[uid]=(data||[]).map(x=>({lesson:Number(x.lesson_id), bpm:Number(x.best_bpm), at:x.best_at?String(x.best_at).slice(0,10):null}));
+      else if(mlsStill(uid)) msTempo[uid]=(data||[]).map(x=>({lesson:Number(x.lesson_id), bpm:Number(x.best_bpm), at:x.best_at?String(x.best_at).slice(0,10):null}));
     }
     msPulled[uid]=true; msMemo.key="";
-    msRetryWait=0; if(msRetry){ clearTimeout(msRetry); msRetry=null; }
+    mlsRetryWait=0; if(msRetry){ clearTimeout(msRetry); msRetry=null; }
     if(typeof renderHome==="function") renderHome();
   }catch(e){
     if(msMissing(e)){ msNoTable=true; msPulled[uid]=true; if(typeof renderHome==="function") renderHome(); return; } /* tables not made yet: this device only */
     msErr("milestones: sync",e);
-    if(!msRetry){ msRetryWait=Math.min(msRetryWait?msRetryWait*2:30000,600000); msRetry=setTimeout(()=>{ msRetry=null; msSync(); },msRetryWait); }
+    if(!msRetry){ mlsRetryWait=Math.min(mlsRetryWait?mlsRetryWait*2:30000,600000); msRetry=setTimeout(()=>{ msRetry=null; mlsSync(); },mlsRetryWait); }
   }finally{
     msBusySync=false;
-    if(msAgain) msSync();
+    if(mlsAgain) mlsSync();
   }
 }
 if(typeof window!=="undefined" && window.addEventListener && typeof document!=="undefined" && document.getElementById){
-  window.addEventListener("online",()=>msSync());
-  document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="visible" && msSignedIn()){ msPulled[sbUser.id]=false; msSync(); } });
+  window.addEventListener("online",()=>mlsSync());
+  document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="visible" && msSignedIn()){ msPulled[sbUser.id]=false; mlsSync(); } });
 }
