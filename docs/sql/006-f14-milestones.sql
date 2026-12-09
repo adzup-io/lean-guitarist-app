@@ -25,7 +25,7 @@ create table if not exists public.player_settings (
   updated_at timestamptz not null default now(),
   constraint player_settings_goal_ok check (weekly_goal_min between 30 and 300),
   constraint player_settings_name_style_ok check (board_name_style in ('first','initial','nickname')),
-  constraint player_settings_nickname_ok check (nickname is null or char_length(nickname) between 1 and 24)
+  constraint player_settings_nickname_ok check (nickname is null or char_length(nickname) between 2 and 20)
 );
 
 alter table public.player_settings enable row level security;
