@@ -13,7 +13,7 @@ const key = readFileSync(process.env.HOME + '/.adzup_lea112_test_link_key', 'utf
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.svg': 'image/svg+xml' };
 const server = createServer(async (req, res) => { let p = decodeURIComponent(new URL(req.url, 'http://x').pathname); if (p.endsWith('/')) p += 'index.html'; const f = normalize(join(ROOT, p)); if (!f.startsWith(ROOT) || /node_modules|\/\.git/.test(f)) { res.writeHead(404); return res.end(); } try { const b = await readFile(f); res.writeHead(200, { 'content-type': types[extname(f)] || 'application/octet-stream', 'cache-control': 'no-store' }); res.end(b); } catch { res.writeHead(404); res.end(); } });
 await new Promise(r => server.listen(0, '127.0.0.1', r));
-const base = `http://127.0.0.1:${server.address().port}/`;
+const base = process.env.BASE || `http://127.0.0.1:${server.address().port}/`; /* BASE=<preview address>/ runs it on a Netlify preview */
 const out = []; const row = (ok, what, d = '') => out.push((ok ? 'PASS ' : 'FAIL ') + what + (d ? '  ' + d : ''));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const browser = await chromium.launch();
