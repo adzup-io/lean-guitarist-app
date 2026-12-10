@@ -49,7 +49,7 @@ signs in `delivered+lg-test-granted@resend.dev` (founder with `library_granted`)
 row itself; the buyer list copy job only writes its own buyers' rows, so the flags hold. A step "Make sure the test
 account exists" creates the sign-in the first time (Supabase admin, confirmed email, no password, no email sent).
 `tests/click/fd-real.mjs` uses all four accounts against the live database, serving the branch on the Mac.
-Tested 9 Dec 2026: all four answer 302 with a session; 16 of 16 rows pass.
+Tested 9 Dec 2026: all four answer 302 with a session; 16 of 16 rows pass. (That was the branch served on the Mac.) On a Netlify preview: `BASE=https://deploy-preview-<PR>--leanguitar.netlify.app/ node tests/click/fd-real.mjs <screenshot folder>`; only 127.0.0.1, the leanguitar deploy previews and app.leanguitarist.com are accepted, and the run exits 1 if any row fails. The latest result is in the pull request.
 
 ## Making the link
 

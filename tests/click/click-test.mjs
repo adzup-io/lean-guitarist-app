@@ -1028,6 +1028,11 @@ try {
   await p.evaluate(() => closeSignin());
   const fm = await p.evaluate(() => LGClub.isMember());
   row(!fm, 'Founders: a founder is never a club member', String(fm));
+  // (outside check, PR 5 round 2) back from the club checkout without paying: the founders' card stays, with a status line
+  await p.evaluate(() => { LGClub.cfg.pollMs = 400; LGClub.cfg.pollForMs = 2500; localStorage.setItem('lg_club_checkout', JSON.stringify({ at: Date.now(), user: 'click-test-user' })); lastPull = Date.now(); plLastPull = Date.now(); Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' }); document.dispatchEvent(new Event('visibilitychange')); });
+  await sleep(500); const fw = await txt('#t-home .fd-card');
+  row(/Your app stays free/.test(fw) && /See the upgrade/.test(fw) && /up to 30 minutes/.test(fw) && /Check again/.test(fw) && !/on its way/.test(fw), "Founders: back from the club checkout without paying, the founders' card stays, with a status line", fw.slice(0, 120));
+  await p.evaluate(() => { LGClub.stopWaiting(); renderHome(); }); await sleep(200);
   // library granted by hand
   fd = { founder: true, library_granted: true }; await signIn();
   await p.evaluate(() => switchTab('home')); await sleep(200);

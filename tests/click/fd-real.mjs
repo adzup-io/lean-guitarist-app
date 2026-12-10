@@ -25,9 +25,12 @@ async function signIn(as) {
   const loc = r.headers.get('location') || ''; const hash = loc.slice(loc.indexOf('#'));
   if (r.status !== 302 || !hash) throw new Error(as + ': test link ' + r.status);
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, serviceWorkers: 'block' });
+  /* the session is in the #fragment: no top-level page load (a redirect included) may leave our origin, checked before it loads */
+  const home = new URL(base).origin;
+  await ctx.route('**/*', route => { const r = route.request(); if (r.isNavigationRequest() && r.frame() === r.frame().page().mainFrame() && new URL(r.url()).origin !== home) return route.abort('blockedbyclient'); return route.continue(); });
   const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(String(e.message)));
-  await p.goto(base + hash);
-  if (new URL(p.url()).origin !== new URL(base).origin) throw new Error(as + ': page left ' + base);
+  try { await p.goto(base + hash); } catch (e) { throw new Error(as + ': could not open the app (' + String(e.message || e).replace(/#[^\s'"]*/g, '#<hidden>').split('\n')[0] + ')'); }
+  if (new URL(p.url()).origin !== home) throw new Error(as + ': page left ' + home);
   await p.waitForFunction(() => typeof sbUser !== 'undefined' && sbUser && typeof accessOk !== 'undefined' && accessOk, null, { timeout: 60000 });
   await p.evaluate(async () => { await LGClub.refresh(); await LGLessons.load(true); }); await sleep(1500);
   /* past the Day 1 welcome, which every new account sees first with no club card (local flag only) */
@@ -57,12 +60,13 @@ async function openClubLesson(p) { const id = await p.evaluate(() => { const l =
   const fh = await txt(p, '#t-home .fc-card');
   row(/Founding member/i.test(fh) && /Your app stays free/.test(fh) && /\$1 for 7 days, then \$19 a month/.test(fh) && /info@leanguitarist\.com/.test(fh) && !/Join the Lean Guitarist Club/.test(fh), "Founder: Home shows the founders' card", fh.replace(/\s+/g, ' ').slice(0, 160));
   await p.screenshot({ path: shots + '/fd-founder-home.png', fullPage: true });
-  const n = await p.evaluate(() => LGLessons.list().filter(l => !(typeof flHidden === 'function' && flHidden(l))).length);
   const t = await lessonsTab(p); await p.screenshot({ path: shots + '/fd-founder-lessons.png', fullPage: true });
   const titles = await p.$$eval('#t-lessons .fl-row, #t-lessons [data-lesson], #t-lessons .fl-card', e => e.length);
   const fdb = await db(p);
   row(titles === fdb.free.length && /Founding member/i.test(t) && !/Join the Lean Guitarist Club/.test(t), "Founder: Lessons tab lists only the free lesson(s), with the founders' card", `${titles} rows shown, ${fdb.free.length} free of ${fdb.n}`);
-  row(fdb.freePlay === 'ok' && fdb.freeOpen === true, 'Founder: the live database plays and lets them tick the free lesson', JSON.stringify({ play: fdb.freePlay, open: fdb.freeOpen }));
+  await p.evaluate(id => flOpen(id), fdb.free[0]); await sleep(3000);
+  const fp = await p.evaluate(() => { const f = document.getElementById('flFrame'); return f ? (f.getAttribute('src') || '').replace(/[?#].*$/, '') : ''; });
+  row(fdb.freePlay === 'ok' && fdb.freeOpen === true && !!fp, 'Founder: the free lesson opens in the player on the preview, and the live database plays it and lets them tick it', JSON.stringify({ play: fdb.freePlay, open: fdb.freeOpen, player: fp.slice(0, 60) }));
   row(fdb.clubOpens === 0 && fdb.playsNo === fdb.clubN && fdb.clubPlay === 'no' && fdb.clubPlayLast === 'no' && !fdb.printBook && !fdb.printStage, 'Founder: the live database refuses every club lesson (tick), club videos and club printables', JSON.stringify({ clubOpens: fdb.clubOpens + ' of ' + fdb.clubN, videosRefused: fdb.playsNo + ' of ' + fdb.clubN, play: fdb.clubPlay, playLast: fdb.clubPlayLast, book: fdb.printBook, stage: fdb.printStage }));
   const id = await openClubLesson(p); const lt = await txt(p, '#t-lesson');
   const ttl = await p.evaluate(id => String((LGLessons.list().find(l => l.id === id) || {}).title || ''), id);
@@ -88,6 +92,11 @@ async function openClubLesson(p) { const id = await p.evaluate(() => { const l =
   row(!/Founding member/i.test(t) && !/Join the Lean Guitarist Club/.test(t) && gRows === st.n, 'Library granted: Lessons tab has no lock card and lists every lesson', `${gRows} of ${st.n} listed`);
   const id = await openClubLesson(p); const gdb = await db(p);
   row(!!(await p.$('#flFrame')) && gdb.playsOk === gdb.clubN && gdb.clubN > 0, 'Library granted: every club lesson plays (live database gives the video for each one)', `lesson ${id} open in the player; videos ${gdb.playsOk} of ${gdb.clubN}`);
+  const ui = await p.evaluate(async () => { const club = LGLessons.list().filter(l => !l.free).map(l => l.id); let ok = 0; const bad = [];
+    for (const id of club) { flOpen(id); let f = null; for (let i = 0; i < 40 && !f; i++) { await new Promise(r => setTimeout(r, 150)); f = document.getElementById('flFrame'); }
+      const t = (document.getElementById('t-lesson') || {}).innerText || ''; if (f && (f.getAttribute('src') || '') && !/Founding member|Join the Lean Guitarist Club/i.test(t)) ok++; else bad.push(id); }
+    return { ok, n: club.length, bad: bad.slice(0, 10) }; });
+  row(ui.ok === ui.n && ui.n > 0, 'Library granted: every club lesson opens in the player on the preview, no lock', JSON.stringify(ui));
   row(gdb.clubOpens === gdb.clubN && gdb.clubN > 0 && gdb.printBook && gdb.printStage, 'Library granted: the live database lets them tick every club lesson and opens club printables', JSON.stringify({ opens: gdb.clubOpens + ' of ' + gdb.clubN, book: gdb.printBook, stage: gdb.printStage }));
   row(errs.length === 0, 'Library granted: no script errors', errs.join(' | ').slice(0, 200)); await ctx.close(); }
 // buyer
@@ -97,7 +106,7 @@ async function openClubLesson(p) { const id = await p.evaluate(() => { const l =
   const bdb = await db(p); const titles = await p.$$eval('#t-lessons .fl-row, #t-lessons [data-lesson], #t-lessons .fl-card', e => e.length);
   await p.evaluate(() => switchTab('home')); await sleep(500); const bh = await txt(p, '#t-home .fc-card');
   await p.evaluate(() => showSignin('account')); await sleep(600); const ba = await p.evaluate(() => (document.getElementById('fcAcct') || {}).innerText || '');
-  row(!st.f && !st.m && !st.lib && /Join the Lean Guitarist Club/.test(t) && !/Founding member/i.test(t + bh + ba) && /Lean Guitarist Club/.test(bh) && !/founding/i.test(ba), "Buyer, not a founder: Home, Lessons and account keep today's club card; no founders' card", JSON.stringify(st) + ' home: ' + bh.replace(/\s+/g, ' ').slice(0, 60));
+  row(!st.f && !st.m && !st.lib && /Join the Lean Guitarist Club/.test(t) && !/Founding member/i.test(t + bh + ba) && /Lean Guitarist Club/.test(bh) && /Lean Guitarist Club/.test(ba) && /Join the Lean Guitarist Club/.test(ba) && !/founding/i.test(ba), "Buyer, not a founder: Home, Lessons and account keep today's club card; no founders' card", JSON.stringify(st) + ' home: ' + bh.replace(/\s+/g, ' ').slice(0, 60));
   row(titles > bdb.free.length && bdb.clubOpens === 0 && bdb.clubPlay === 'no' && !bdb.printBook, 'Buyer: sees every lesson title; the live database refuses club lessons and club printables as before', JSON.stringify({ rows: titles, opens: bdb.clubOpens, play: bdb.clubPlay, book: bdb.printBook }));
   row(errs.length === 0, 'Buyer: no script errors', errs.join(' | ').slice(0, 200)); await ctx.close(); }
 // club

@@ -5,13 +5,16 @@
    legal check in the members hub record). "See the upgrade" opens the same club sheet as everyone. */
 const FD_HELP="info@leanguitarist.com";
 function founderCard(){
-  if(typeof LGClub!=="undefined" && LGClub.waiting()) return clubCard(); /* after the upgrade checkout: "on its way" */
+  /* back from the club checkout: the founders' card stays (a founder who backed out is still a founder);
+     a status line and Check again sit under it until the club date arrives or the 30-minute wait ends */
+  const w=(typeof LGClub!=="undefined")?LGClub.waiting():null;
   return '<div class="card fc-card fd-card"><div class="k">Founding member</div>'+
     '<h3>Your app stays free</h3>'+
     '<p>As a founding member, the Lean Guitarist app is free for you. Core Chord Formula and its Song Library of 100+ songs are already yours.</p>'+
     '<p>Joakim\'s full lesson library is a paid upgrade, in the Lean Guitarist Club.</p>'+
     '<p class="fc-price">'+esc(CLUB_PRICE)+'</p>'+
     (LGClub.JOIN_URL?'<button class="btn fc-btn" type="button" onclick="openClub()">See the upgrade</button>':'<p class="fc-soon">Opening soon</p>')+
+    (w?'<p class="fd-wait" role="status">If you joined the Club, it can take up to 30 minutes to reach the app. Stay signed in with the email you joined with.</p><button class="btn ghost fc-btn" type="button" onclick="clubCheckNow()">Check again</button>':'')+
     '<p class="fd-help">Questions? Email '+esc(FD_HELP)+'</p>'+
     '</div>';
 }
