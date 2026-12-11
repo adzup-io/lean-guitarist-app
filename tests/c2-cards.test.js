@@ -39,7 +39,7 @@ const base = r => Object.assign({ id: 1, Brand: "LEA112", Course: "G4 Senior Lev
 const out = L.c2Cards([
   base({}),
   base({ id: 75, Course: "Core Chord Formula", Module: "Module 1: Your First Song (Days 1-2)", Order: "2.000", "Lesson title": "Getting started with your pick", "Lesson words (portal)": "<p>Hi</p>", "Practice tool": { value: "chords" } }),
-  base({ id: 83, Course: "Core Chord Formula", Module: "Bonus Vault", "Lesson title": "Your bonus downloads", "Bunny video id": null, Status: { value: "Card written" }, Downloads: "printables/core-chord-formula/a.pdf\nLINK (not stored): https://x.example/y (Sheet)" }),
+  base({ id: 83, Course: "Core Chord Formula", Module: "Bonus Vault", "Lesson title": "Your bonus downloads", "Bunny video id": null, Status: { value: "Card written" }, "Lesson words (portal)": '<p>Download <a href="https://files.leadconnectorhq.com/x.pdf">here</a></p>', Downloads: "printables/core-chord-formula/a.pdf\nLINK (not stored): https://x.example/y (Sheet)" }),
   base({ id: 99, Course: "Another Course" }), base({ id: 98, Course: null }), base({ id: 97, Brand: "INS71" }),
   base({ id: 96, Course: { id: 5, value: "Rhythm Range System" }, Module: "Rhythm Range System" })
 ]);

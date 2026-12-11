@@ -67,12 +67,14 @@ function fpEnv(){
 }
 function fpSignedIn(){ return !!(typeof sb!=="undefined"&&sb&&typeof sbUser!=="undefined"&&sbUser&&typeof accessOk!=="undefined"&&accessOk); }
 function fpMember(){ return typeof LGClub!=="undefined"&&(LGClub.hasLibrary?LGClub.hasLibrary():LGClub.isMember()); } /* FD: the library opened by hand reads the printables too */
-function fpCanPrint(l){ return fpSignedIn()&&(fpMember()||!!(l&&l.free)); }
+function fpCanPrint(l){ return fpSignedIn()&&(fpMember()||!!(l&&l.free)||!!(l&&l.shelf==="product")); } /* C2: a product lesson is only ever read by its owner */
+/* C2: a product lesson's practice sentence read as chord names (js/course.js) */
+function fpRead(l){ return (l&&l.shelf==="product"&&typeof LGCourse!=="undefined")?LGCourse.forFp(l):l; }
 
 /* The block under the lesson's player. */
 function fpLessonHtml(l){
   if(!l||!fpSignedIn()) return "";
-  const a=fpAction(l,fpEnv()), canSheet=fpCanPrint(l);
+  const a=fpAction(fpRead(l),fpEnv()), canSheet=fpCanPrint(l);
   const pages=l.printable_path&&!(a&&a.kind==="print");
   if(!a&&!l.printable_path) return "";
   const showGo=a&&!(a.kind==="print"&&!canSheet); /* a sheet the player cannot open gets the club note, not a button */
@@ -92,7 +94,7 @@ function fpListHtml(){
 }
 
 function fpPractise(id){
-  const l=LGLessons.byId(Number(id)); const a=fpAction(l,fpEnv()); if(!a) return;
+  const l=LGLessons.byId(Number(id)); const a=fpAction(fpRead(l),fpEnv()); if(!a) return;
   try{ if(window.LGOps) LGOps.logCost("practise this: "+a.kind,"app:open",0); }catch(_){}
   switch(a.kind){
     case "tuner": if(typeof openTuner==="function") openTuner(); else if(window.LGTuner) LGTuner.open(); break;

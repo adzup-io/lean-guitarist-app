@@ -13,7 +13,7 @@
    A product card also carries its Module, its words (the portal's HTML reduced to safe markup:
    paragraphs, headings, lists, bold, italic, links; the portal's embedded video, styles and scripts
    dropped, the app plays the lesson from Bunny), and, for the Bonus Vault card, its downloads
-   (storage paths) and outside links. The database checks every one of these again. */
+   (storage paths) and outside links, with no words (they link to public copies of the files). The database checks every one of these again. */
 
 // ---- shared (pasted into n8n) ----
 const C2_CLUB_COURSE = 'G4 Senior Level 1';
@@ -97,7 +97,10 @@ function c2Cards(results) {
     };
     if (product) {
       const d = c2Downloads(r.Downloads);
-      Object.assign(row, { product, module: c2Txt(r.Module), words: c2Words(r['Lesson words (portal)']), downloads: d.files, links: d.links });
+      const module = c2Txt(r.Module);
+      /* the Bonus Vault card's portal words point at public copies of the files: the app shows its own protected downloads instead */
+      const words = /^bonus vault$/i.test(module || '') ? null : c2Words(r['Lesson words (portal)']);
+      Object.assign(row, { product, module, words, downloads: d.files, links: d.links });
     }
     rows.push(row);
   }
