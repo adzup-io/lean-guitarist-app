@@ -63,6 +63,7 @@ const ASSETS = [
   "./js/assess.js",
   "./js/onboard.js",
   "./js/home.js",
+  "./js/activity.js",
   "./js/main.js",
   "./manifest.webmanifest",
   "./icon-192.png",
