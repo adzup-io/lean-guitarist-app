@@ -20,9 +20,9 @@ const AS_CFG={
   single:{price:"$47", url:"https://api.leadconnectorhq.com/widget/bookings/teacher-check"},   /* Joakim's GHL calendar, $47 at booking */
   pack:{price:"$159", url:"https://link.fastpaydirect.com/payment-link/6b0e5ba921a48a3872d2add4"}, /* 4 teacher checks, within 12 months */
   gcr:{price:"$637", url:"https://link.fastpaydirect.com/payment-link/6b0e5e3821a48a3872d2addf"}, /* The Guitar Coaching Room, 13 weeks */
-  /* Level 1 practice pack: off until its sheets can be delivered after payment (the printables, FP).
-     Its checkout, in Test mode: https://link.fastpaydirect.com/payment-link/6b0e5bdf21a48a3872d2add6 */
-  practicePack:{price:"$12", url:null},
+  /* Level 1 practice pack: delivered as the course "Level 1 practice pack" in the members' portal
+     (m.leanguitarist.com), granted by GHL on payment, kept after the club ends. */
+  practicePack:{price:"$12", url:"https://link.fastpaydirect.com/payment-link/6b0e5bdf21a48a3872d2add6"},
   leaveUrl:"https://n8n.srv895579.hstgr.cloud/webhook/lea112-club-leave-4b7e2d19", /* pause or cancel: n8n tags the contact and gives the team a task */
   help:"info@leanguitarist.com",
   checkpoints:[10,44,112,153,193,209,234,259]
@@ -201,9 +201,10 @@ const LGAssess=(()=>{
     if(step==="pack"){
       sheet(head+'<h2 class="gateh" id="siTitle">Keep practising on your own</h2>'+
         '<div class="as-opt"><div class="as-row"><b>Level 1 practice pack</b><span class="as-price">'+AS_CFG.practicePack.price+'</span></div>'+
-        '<p>The 8 stage practice sheets and the checkpoint guide, to print and keep. One payment.</p>'+
-        buy(AS_CFG.practicePack,"Get the practice pack")+'<p class="as-usd">'+AS_USD+'</p></div>'+
-        siBtn("No thanks, cancel my club","asManage('cancel')","ghost")+siBtn("Keep my membership","closeSignin()","ghost"));
+        '<p>The 8 stage practice sheets and the checkpoint guide, to print and keep. One payment. They stay in your Lean Guitarist members\' area after your club ends.</p>'+
+        buy(AS_CFG.practicePack,"Get the practice pack")+'<p class="as-usd">'+AS_USD+'</p>'+
+        '<p class="as-usd">Buying the pack does not cancel your club. To cancel, tap Cancel my club below.</p></div>'+
+        siBtn("Cancel my club","asManage('cancel')","ghost")+siBtn("Keep my membership","closeSignin()","ghost"));
       return;
     }
     /* cancel */
