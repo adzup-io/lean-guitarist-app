@@ -5,7 +5,11 @@
    A missing column, a null, a failed read or being signed out all mean "not in
    the club". The same club card is used on every lock in the app:
    LGClub.card() returns it, openClub() opens the club sheet.
-   Loaded after account.js (uses sb, sbUser, accessOk, showSignin, closeSignin). */
+   Loaded after account.js (uses sb, sbUser, accessOk, showSignin, closeSignin).
+   FD (Cliff, 7 and 9 Dec 2026): two more fields on the same row. founder (GHL tag "app founding
+   member"): the app is free for them; they see the founders' card instead of the club card and
+   Joakim's locked lessons are hidden. library_granted (GHL tag "library granted"): the lesson
+   library opens for them by hand. Neither makes anyone a club member. */
 
 /* The club's join link. null until the club page or checkout is live (club sale
    session): the card then shows the price and "Opening soon" with nothing to tap.
@@ -17,8 +21,9 @@ const CLUB_CHECKOUT_KEY="lg_club_checkout"; /* when the player last left for the
 const LGClub=(()=>{
   /* until: ms since 1970 or null; forUser: the user id the read was for */
   let until=null, status=null, forUser="", reading=null, readingFor="", timer=null;
+  let founder=false, granted=false; /* FD */
   /* shown: what the screen last drew, so a lapse is redrawn even when the row is unchanged */
-  let shown={member:false, until:null, status:null, user:""};
+  let shown={member:false, until:null, status:null, user:"", founder:false, granted:false};
   let pollTimer=null, endTimer=null, waiting=null; /* waiting: {since, slow, user, at} while access is on its way */
   const TRIP_MS=30*60000; /* the waiting card ends 30 minutes after the trip to the club page */
   const subs=[];
@@ -29,11 +34,15 @@ const LGClub=(()=>{
   function uidNow(){ return signedIn()?sbUser.id:""; }
   function mine(){ return signedIn() && forUser===sbUser.id; }
   function isMember(){ return mine() && until!=null && until>Date.now(); }
+  /* FD: a founder; the library opened by hand; the library open for any reason */
+  function isFounder(){ return mine() && founder; }
+  function isGranted(){ return mine() && granted; }
+  function hasLibrary(){ return isMember() || isGranted(); }
   function emit(){
-    shown={member:isMember(), until, status, user:uidNow()};
+    shown={member:isMember(), until, status, user:uidNow(), founder:isFounder(), granted:isGranted()};
     subs.forEach(fn=>{ try{ fn(); }catch(e){ opsErr("club: redraw",e); } });
   }
-  function changed(){ return shown.member!==isMember() || shown.until!==until || shown.status!==status || shown.user!==uidNow(); }
+  function changed(){ return shown.member!==isMember() || shown.until!==until || shown.status!==status || shown.user!==uidNow() || shown.founder!==isFounder() || shown.granted!==isGranted(); }
   /* Locks again on the dot when club_until passes while the app stays open. Long
      waits are split into steps of a day at most (browsers cap a timer near 24.8 days). */
   function arm(){
@@ -42,9 +51,9 @@ const LGClub=(()=>{
     const ms=until-Date.now();
     timer=setTimeout(()=>{ timer=null; if(isMember()) arm(); else emit(); }, Math.min(ms+500, DAY));
   }
-  function set(u,s,uid){
+  function set(u,s,uid,f,g){
     if(uid!==forUser && waiting && waiting.user!==uid) stopWaiting(false); /* another player now */
-    until=u; status=s; forUser=uid||"";
+    until=u; status=s; forUser=uid||""; founder=!!f; granted=!!g;
     arm();
     if(isMember()) stopWaiting(false);
     if(changed()) emit();
@@ -63,8 +72,15 @@ const LGClub=(()=>{
     const r=(async()=>{
       opsCost("club: read access");
       let res;
-      try{ res=await sb.from("access").select("club_until,club_status").eq("email",email).maybeSingle(); }catch(e){ res={error:e}; }
+      try{ res=await sb.from("access").select("club_until,club_status,founder,library_granted").eq("email",email).maybeSingle(); }catch(e){ res={error:e}; }
       if(!signedIn()||sbUser.id!==uid) return false;
+      /* FD: founder and library_granted. Until docs/sql/006-fd-founders.sql has run they are not
+         on the table (42703): read the club columns alone, neither a founder nor granted. */
+      if(res.error && String(res.error.code||"")==="42703"){
+        opsCost("club: read access (club columns only)");
+        try{ res=await sb.from("access").select("club_until,club_status").eq("email",email).maybeSingle(); }catch(e){ res={error:e}; }
+        if(!signedIn()||sbUser.id!==uid) return false;
+      }
       if(res.error){
         /* 42703: the club columns are not on the table yet. That is "not in the club", not an error. */
         if(String(res.error.code||"")==="42703"){ set(null,null,uid); return false; }
@@ -76,7 +92,7 @@ const LGClub=(()=>{
       const row=res.data||{};
       const t=row.club_until?Date.parse(row.club_until):NaN;
       const st=["trial","active","cancelled","past_due"].includes(row.club_status)?row.club_status:null;
-      set(isNaN(t)?null:t, st, uid);
+      set(isNaN(t)?null:t, st, uid, row.founder===true, row.library_granted===true);
       return isMember();
     })();
     reading=r; readingFor=uid;
@@ -142,7 +158,7 @@ const LGClub=(()=>{
 
   return {
     JOIN_URL:CLUB_JOIN_URL,
-    isMember, refresh, onReturn, wentToCheckout, stopWaiting, expire, cfg,
+    isMember, isFounder, isGranted, hasLibrary, refresh, onReturn, wentToCheckout, stopWaiting, expire, cfg,
     until:()=>isMember()&&until!=null?new Date(until):null,
     /* the end date even after it passed, for the account screen */
     endDate:()=>mine()&&until!=null?new Date(until):null,
@@ -159,6 +175,8 @@ function clubDate(d){ return d.getDate()+" "+CLUB_MONTHS[d.getMonth()]+" "+d.get
 function clubLine(){
   const end=LGClub.endDate(), st=LGClub.status();
   if(!LGClub.isMember()){
+    if(LGClub.isGranted()) return "Joakim's lesson library is open for you."; /* FD */
+    if(LGClub.isFounder()) return "You're a founding member: the app is free for you. Joakim's lesson library is a paid upgrade."; /* FD */
     if(end && end<=new Date()) return "Your Lean Guitarist Club membership ended on "+clubDate(end)+".";
     return "You're not in the Lean Guitarist Club yet.";
   }
@@ -195,7 +213,13 @@ function clubOpenCard(){
   return '<div class="card fc-card fc-in"><div class="k">Lean Guitarist Club</div>'+
     '<h3>You\'re in the Lean Guitarist Club</h3><p>'+esc(clubLine())+'</p></div>';
 }
-function clubHomeCard(){ return LGClub.isMember()?clubOpenCard():clubCard(); }
+function clubHomeCard(){
+  if(LGClub.isMember()) return clubOpenCard();
+  if(LGClub.isGranted()) return libraryOpenCard();
+  if(LGClub.isFounder()) return founderCard();
+  return clubCard();
+}
+/* FD: founderCard() and libraryOpenCard() live in js/fd.js */
 
 /* ---------- the club sheet ---------- */
 function openClub(){
