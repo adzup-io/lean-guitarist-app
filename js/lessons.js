@@ -33,7 +33,7 @@ const LGLessons=(()=>{
   /* FD: the library is open (club or granted by hand); a founder without it sees only the free lessons */
   function library(){ return typeof LGClub!=="undefined" && (LGClub.hasLibrary?LGClub.hasLibrary():LGClub.isMember()); }
   function founderOnly(){ return typeof LGClub!=="undefined" && !!LGClub.isFounder && LGClub.isFounder() && !library(); }
-  function hidden(l){ return founderOnly() && !l.free; }
+  function hidden(l){ return founderOnly() && !l.free && l.shelf!=="product"; }
   function lockCard(title){ return founderOnly()&&typeof founderCard==="function"?founderCard():(typeof clubCard==="function"?clubCard({title}):""); }
   function err(task,e){ try{ if(window.LGOps) LGOps.logError(task,e); }catch(_){} }
   function cost(task){ try{ if(window.LGOps) LGOps.logCost(task,"supabase:call",1); }catch(_){} }
@@ -53,17 +53,18 @@ const LGLessons=(()=>{
         const cols=signedIn()?"id,shelf,position,level,skill,title,exercises,seconds,summary,chords,app_tools,practice_tool,practice_setting,practice_bpm,book_pages,printable_path,free":"id,shelf,position,level,skill,title,free";
         const {data,error}=await sb.from("lessons").select(cols).eq("published",true).order("shelf").order("position");
         if(error) throw error;
-        list=(data||[]).filter(l=>l&&l.id!=null&&l.position!=null);
+        list=(data||[]).filter(l=>l&&l.id!=null&&l.position!=null&&l.shelf!=="product"); /* C2: a product's lessons are read by js/course.js */
         loaded=true; lastLoad=Date.now();
         try{ localStorage.setItem(FL_CACHE_KEY,JSON.stringify({at:Date.now(), list})); }catch(_){}
       }catch(e){ if(missingTable(e)){ list=[]; loaded=true; lastLoad=Date.now(); } else err("lessons: read list",e); }
+      if(typeof LGCourse!=="undefined") LGCourse.load(force); /* C2: the shelves of the products this player owns */
       return list;
     })();
     const before=JSON.stringify(list.map(l=>[l.id,l.position,l.title,l.free]));
     loading.finally(()=>{ loading=null; redraw(); if(typeof renderHome==="function" && JSON.stringify(list.map(l=>[l.id,l.position,l.title,l.free]))!==before) renderHome(); });
     return loading;
   }
-  const byId=id=>list.find(l=>l.id===id)||null;
+  const byId=id=>list.find(l=>l.id===id)||(typeof LGCourse!=="undefined"?LGCourse.byId(id):null)||null; /* C2: a product lesson */
   const course=()=>list.filter(l=>l.shelf==="course"&&!hidden(l));
   function levels(){ return [...new Set(course().map(l=>l.level).filter(Boolean))].sort((a,b)=>a-b); }
 
@@ -160,10 +161,12 @@ const LGLessons=(()=>{
   }
 
   /* ---------- who can play what ---------- */
-  function canPlay(l){ return !!l && signedIn() && (library()||l.free); }
+  /* C2: a product lesson opens for the player who owns its product (the database decides; this only draws it) */
+  function canPlay(l){ if(l&&l.shelf==="product") return signedIn() && typeof LGCourse!=="undefined" && LGCourse.owns(l.product); return !!l && signedIn() && (library()||l.free); }
   function today(){
-    const c=course(); if(!c.length) return null;
     if(signedIn() && progLoadedFor!==uid()) return null; /* never from progress that has not arrived yet */
+    if(typeof LGCourse!=="undefined"){ const t=LGCourse.today(); if(t) return t; } /* C2: an owner's next course lesson comes first */
+    const c=course(); if(!c.length) return null;
     return c.find(l=>!isDone(l.id))||null;
   }
 
@@ -264,6 +267,7 @@ const LGLessons=(()=>{
         (typeof clubCard==="function"?clubCard({title:"Join the Lean Guitarist Club"}):'<button class="btn" type="button" onclick="showSignin(\'signin\')">Sign in</button>');
     }
     if(reason==="notbuyer") return '<div class="card fl-lock"><p>This email isn\'t on our buyer list, so lessons can\'t open here. Contact info@leanguitarist.com if you bought with it.</p></div>';
+    if(reason==="product"&&typeof LGCourse!=="undefined") return LGCourse.lockHtml(l); /* C2 */
     if(reason==="missing"||reason==="unavailable") return '<div class="card fl-lock"><p>This lesson isn\'t ready to watch yet. Please try again later.</p></div>';
     return lockCard("Join the Lean Guitarist Club to watch this lesson");
   }
@@ -294,6 +298,7 @@ const LGLessons=(()=>{
       (c.length?'<div class="card fl-sum"><b>'+done+' of '+c.length+' lessons done</b><div class="bar"><i style="width:'+Math.round(100*done/c.length)+'%"></i></div>'+
         (t?'<button class="btn ghost fl-next" type="button" onclick="flOpen('+Number(t.id)+')">Next: '+esc(String(t.title))+'</button>':(signedIn()&&progLoadedFor!==uid())?'<p class="fl-note">Loading your progress...</p>':'<p class="fl-note">Every lesson done. Brilliant.</p>')+'</div>':"")+
       (typeof LGOnboard!=="undefined"&&filt.shelf==="course"?LGOnboard.lesson1Html("lessons"):"")+ /* OB: Core Chord Formula lesson 1 */
+      (typeof LGCourse!=="undefined"?LGCourse.shelvesHtml():"")+ /* C2: a shelf for each product the player owns */
       (typeof fpListHtml==="function"?fpListHtml():"")+ /* FP: the stage practice sheets */
       chips(FL_SHELVES.map(s=>[s.id,s.label]),filt.shelf,"flShelf")+
       (filt.shelf==="course"&&lv.length>1?chips([[0,"All levels"]].concat(lv.map(n=>[n,"Level "+n])),filt.level,"flLevel"):"")+
@@ -327,20 +332,22 @@ const LGLessons=(()=>{
       return;
     }
     const sh=FL_SHELVES.find(s=>s.id===l.shelf)||FL_SHELVES[0];
-    const nextL=list.filter(x=>x.shelf===l.shelf && x.position>l.position && !hidden(x))[0]; /* FD: never a hidden lesson */
+    const prod=l.shelf==="product"&&typeof LGCourse!=="undefined"; /* C2: a course lesson has its own shelf, words and downloads */
+    const nextL=prod?LGCourse.next(l):list.filter(x=>x.shelf===l.shelf && x.position>l.position && !hidden(x))[0]; /* FD: never a hidden lesson */
     box.innerHTML=
       '<button class="silink fl-back" type="button" onclick="switchTab(\'lessons\')">&larr; All lessons</button>'+
-      '<div class="tabhead"><div class="k">'+(l.shelf==="course"?"Level "+Number(l.level)+" &middot; lesson "+Number(l.position):esc(sh.label))+'</div><h2>'+esc(String(l.title))+'</h2>'+
+      '<div class="tabhead"><div class="k">'+(l.shelf==="product"&&typeof LGCourse!=="undefined"?LGCourse.kicker(l):l.shelf==="course"?"Level "+Number(l.level)+" &middot; lesson "+Number(l.position):esc(sh.label))+'</div><h2>'+esc(String(l.title))+'</h2>'+
       '<p>'+meta(l)+'</p></div>'+
       '<div id="flPlayer">'+(canPlay(l)?'<div class="fl-wait">Loading the lesson...</div>':lockHtml(l,signedIn()?"club":"signin"))+'</div>'+
-      (canPlay(l)?'<div class="fl-meter" id="flMeter"></div><div id="flAsk"></div><button class="btn ghost fl-done" id="flDone" type="button" onclick="flToggleDone('+Number(l.id)+')"></button>':"")+
-      (typeof LGExercises!=="undefined"?LGExercises.section(l):"")+
-      (typeof LGLadder!=="undefined"?LGLadder.section(l):"")+ /* FM: the tempo ladder */
+      (canPlay(l)&&(!prod||!l.vault)?'<div class="fl-meter" id="flMeter"></div><div id="flAsk"></div><button class="btn ghost fl-done" id="flDone" type="button" onclick="flToggleDone('+Number(l.id)+')"></button>':"")+
+      (prod?LGCourse.extrasHtml(l):"")+
+      (!prod&&typeof LGExercises!=="undefined"?LGExercises.section(l):"")+
+      (!prod&&typeof LGLadder!=="undefined"?LGLadder.section(l):"")+ /* FM: the tempo ladder */
       (typeof fpLessonHtml==="function"?fpLessonHtml(l):"")+ /* FP: Practise this and the printables */
       (signedIn()&&l.summary?'<div class="card fl-about"><b>What it teaches</b><p>'+esc(String(l.summary))+'</p>'+(l.chords?'<p class="fl-chords"><b>Chords:</b> '+esc(String(l.chords))+'</p>':"")+'</div>':"")+
-      (typeof asLessonExtras==="function"?asLessonExtras(l):"")+
+      (!prod&&typeof asLessonExtras==="function"?asLessonExtras(l):"")+
       (nextL?'<button class="btn fl-nextbtn" type="button" onclick="flOpen('+Number(nextL.id)+')">Next lesson: '+esc(String(nextL.title))+'</button>':"");
-    if(canPlay(l)){ cur=null; drawMeterFor(l.id); startPlayer(l.id); }
+    if(canPlay(l)&&!(prod&&(l.vault||!(Number(l.seconds)>0)))){ cur=null; drawMeterFor(l.id); startPlayer(l.id); }
   }
   /* OB: the video reached its end and the lesson is not ticked: ask for Mark complete. */
   function askComplete(id){
@@ -420,7 +427,7 @@ function flTodayCard(){
   const t=LGLessons.today(); if(!t) return "";
   const open=LGLessons.canPlay(t);
   return '<button class="card fl-today" type="button" onclick="flOpen('+Number(t.id)+')">'+
-    '<span class="k">Today\'s lesson &middot; level '+Number(t.level)+', lesson '+Number(t.position)+'</span>'+
+    '<span class="k">Today\'s lesson &middot; '+(t.shelf==="product"&&typeof LGCourse!=="undefined"?LGCourse.kicker(t).replace(/ &middot; lesson/," lesson"):"level "+Number(t.level)+", lesson "+Number(t.position))+'</span>'+
     '<b>'+esc(String(t.title))+'</b>'+
     '<small>'+[t.exercises?"Exercises "+esc(String(t.exercises)):"", t.seconds?Math.max(1,Math.round(t.seconds/60))+" min":"", open?"":t.free?"free to try":"in the Lean Guitarist Club"].filter(Boolean).join(" &middot; ")+'</small>'+
     '<span class="btn fl-watch">'+(open?"Watch":"See the lesson")+'</span></button>';
