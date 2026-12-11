@@ -1038,10 +1038,13 @@ try {
   await p.evaluate(() => switchTab('home')); await sleep(200);
   fh = await txt('#t-home .fc-card');
   await p.evaluate(() => switchTab('lessons')); await sleep(300); t = await txt('#t-lessons');
-  row(/library is open for you/.test(fh) && /lesson two/.test(t) && /lesson three/.test(t) && !/Founding member/i.test(t) && !/Join the Lean Guitarist Club/.test(t), 'Founders: library granted, every lesson listed, no lock card', `${fh.slice(0, 60)} | ${t.slice(0, 60)}`);
+  row(/library is open for you/.test(fh) && /Your app stays free/.test(fh) && /Founding member/i.test(fh) && !/paid upgrade/.test(fh) && /lesson two/.test(t) && /lesson three/.test(t) && !/Founding member/i.test(t) && !/Join the Lean Guitarist Club/.test(t), "Founders: library granted, Home keeps the founders' card with the library open; every lesson listed, no lock card", `${fh.slice(0, 60)} | ${t.slice(0, 60)}`);
   await p.evaluate(() => flOpen(9003)); await sleep(800);
   const gm = await p.evaluate(() => LGClub.isMember());
   row(!!(await p.$('#flFrame')) && !gm, 'Founders: library granted plays a club lesson and is still not a club member', `player ${!!(await p.$('#flFrame'))}, member ${gm}`);
+  await p.evaluate(() => showSignin('account')); await sleep(300); const ga = await p.evaluate(() => (document.getElementById('fcAcct') || {}).innerText || '');
+  row(/founding member/.test(ga) && /library is open for you/.test(ga) && /See the upgrade/.test(ga) && !/Join the Lean Guitarist Club|Manage my membership/.test(ga), 'Founders: library granted, account screen says founding member with the library open, offers the upgrade', ga.replace(/\s+/g, ' ').slice(0, 120));
+  await p.evaluate(() => closeSignin());
   // the granted tag removed while the lesson is open: it locks again
   fd = { founder: true, library_granted: false }; await p.evaluate(() => LGClub.refresh()); await sleep(400);
   row(!(await p.$('#flFrame')) && /Founding member/i.test(await txt('#t-lesson')), 'Founders: library taken away while watching, the lesson locks with the founders\' card', (await txt('#t-lesson')).slice(0, 70));

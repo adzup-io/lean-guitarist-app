@@ -399,7 +399,7 @@ function showSignin(screen,info){
     h='<div class="k">Signed in</div>'+
       '<h2 class="gateh" id="siTitle">Your progress is saved</h2>'+
       '<p class="gatep">Signed in as <b>'+esc(String((sbUser&&sbUser.email)||""))+'</b>. Your practice tracker, campfire checklist, setlist and own songs save to your account and show on every device you sign in on.</p>'+
-      (typeof clubLine==="function"?'<div class="fc-acct" id="fcAcct"><b>Lean Guitarist Club</b><span>'+esc(clubLine())+'</span>'+(LGClub.isMember()||!LGClub.JOIN_URL?'':siBtn(LGClub.isFounder&&LGClub.isFounder()&&!LGClub.isGranted()?"See the upgrade":"Join the Lean Guitarist Club","openClub()","ghost"))+(LGClub.isMember()&&typeof asManage==="function"?siBtn("Manage my membership","asManage()","ghost"):'')+'</div>':'')+
+      (typeof clubLine==="function"?'<div class="fc-acct" id="fcAcct"><b>Lean Guitarist Club</b><span>'+esc(clubLine())+'</span>'+(LGClub.isMember()||!LGClub.JOIN_URL?'':siBtn(LGClub.isFounder&&LGClub.isFounder()?"See the upgrade":"Join the Lean Guitarist Club","openClub()","ghost"))+(LGClub.isMember()&&typeof asManage==="function"?siBtn("Manage my membership","asManage()","ghost"):'')+'</div>':'')+
       siBtn("Back to the app","closeSignin()")+
       siBtn("Practice reminder by email","openReminders()","ghost")+
       siBtn("Sign out","signOut()","ghost");
