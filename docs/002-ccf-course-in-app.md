@@ -77,7 +77,7 @@ Waves: C0 and C1 at once; C2 when both are done; C3, C4 and C5 when C2 is live.
   none. Anonymous calls are refused the same way.
 - `lessons`: C2 adds the product a lesson belongs to; null means the club library.
 - `lesson_progress`, `exercise_progress`, `practice_log`: unchanged; they carry the course too.
-- Baserow table 876: C1 adds whatever field marks the product, if none exists.
+- Baserow table 876: the product is the existing `Course` field (Core Chord Formula, Finger Autopilot, Rhythm Range System; club rows say G4 Senior Level 1). C1 added no field. The lesson's words are in `Lesson words (portal)` as the portal's HTML, the module in `Module`, the Vimeo id in `Vimeo id`, and the PDFs in `Downloads` (Bonus Vault card). C2: the two club n8n jobs that copy cards must filter on Course (adzup-framework PR #613) or they would copy these 12 cards into the club library.
 
 ## 5. Needs confirmation
 
@@ -94,7 +94,7 @@ Waves: C0 and C1 at once; C2 when both are done; C3, C4 and C5 when C2 is live.
 | # | Status | Session | Pull request | Preview tested | Notes |
 |---|---|---|---|---|---|
 | C0 | Done: merged 12 Dec 2026 with Cliff's yes after 3 outside-check rounds; SQL and n8n job live | c0-buyer-products (worktree c0-buyer-products-impl-1408ef) | #2 (was Adzup-Aus #45) | Not app code: database tested in PGlite (`tests/sql/c0-products.test.mjs`), rules 38 of 38 (`tests/c0-products.test.js`), SQL run in Supabase by Cliff 5 Dec 2026 and the per-key check 9 Dec 2026, copy job live; live signed-in check 9 Dec: a Core Chord Formula only buyer owns no bump, a buyer of all three owns all three, signed-out refused | Live run: 1,001 rows, owners Core Chord Formula 990, Finger Autopilot 203, Rhythm Range System 183, Same Day Guitarist 5, 1-on-1 Coaching 3; 12 orders refunded in full give nothing. 5 buyers across products match their GHL orders. GHL tags vs owners (people): `ccf sale` 989 vs 983, `finger autopilot` 201 vs 199, `rhythm range system` 180 vs 179; every difference is a buyer refunded in full who still has the tag, one staff contact tagged without a purchase, or Cliff's test purchase that has no tags. 8 buyers whose app email differs from the order email are paired inside the n8n job only (never in this repo) |
-| C1 | Not started | | | | |
+| C1 | Done (9 Dec 2026) | c1-ccf-intake (worktree c1-ccf-intake-08f6a8) | docs only; adzup-framework PR #613 (Course filter on both club n8n jobs) merged 9 Dec | Bunny and Baserow checked; no app preview | 10 videos on Bunny library 825533, each finished at its full length with English captions; 12 cards in table 876 (rows 74 to 85, Brand LEA112, Course = the product name, Status Hosted, or Card written for Welcome and Bonus Vault, which have no video); every card's words match its live portal page; the 6 PDFs are in private storage printables/core-chord-formula/ and open; the getting-started sheet stays a link. Playback in a browser was not tested because Bunny's token security refuses an unsigned address. Working files in ~/.adzup-video-builds/lg-ccf-app-intake/ |
 | C2 | Not started | | | | |
 | C3 | Not started | | | | |
 | C4 | Not started | | | | |
