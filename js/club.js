@@ -175,6 +175,7 @@ function clubDate(d){ return d.getDate()+" "+CLUB_MONTHS[d.getMonth()]+" "+d.get
 function clubLine(){
   const end=LGClub.endDate(), st=LGClub.status();
   if(!LGClub.isMember()){
+    if(LGClub.isFounder()&&LGClub.isGranted()) return "You're a founding member: the app is free for you. Joakim's lesson library is open for you."; /* FD */
     if(LGClub.isGranted()) return "Joakim's lesson library is open for you."; /* FD */
     if(LGClub.isFounder()) return "You're a founding member: the app is free for you. Joakim's lesson library is a paid upgrade."; /* FD */
     if(end && end<=new Date()) return "Your Lean Guitarist Club membership ended on "+clubDate(end)+".";
@@ -215,8 +216,8 @@ function clubOpenCard(){
 }
 function clubHomeCard(){
   if(LGClub.isMember()) return clubOpenCard();
+  if(LGClub.isFounder()) return founderCard(); /* a founder keeps the founders' card, library opened or not (Cliff, 12 Dec 2026) */
   if(LGClub.isGranted()) return libraryOpenCard();
-  if(LGClub.isFounder()) return founderCard();
   return clubCard();
 }
 /* FD: founderCard() and libraryOpenCard() live in js/fd.js */
