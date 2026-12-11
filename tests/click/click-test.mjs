@@ -2037,6 +2037,86 @@ try {
 }
 for (const b of b10) await b.close().catch(() => {});
 
+// ---------- 11. milestones, the weekly goal and points (F14) ----------
+// Two phones signed in to one account, with the account's practice log, milestones and settings answered here as
+// the database answers them (public.milestones, public.player_settings, the practice_points_before function). The
+// log holds 12 minutes on each of the last 7 days. The first phone earns and shows the milestones once; a reload
+// is a new phone (the test clears the device), so it must show them earned without a second pop-up. Points stay
+// hidden until switched on, then match the rule (1 a minute, 25 a milestone); the weekly goal changes and holds.
+if (process.env.CT_PROGRESS) console.error('[section 11: milestones]', Math.round((Date.now() - t0) / 1000), 's');
+try {
+  const p = pages[1] || page;
+  const J = (r, s, b) => r.fulfill({ status: s, contentType: 'application/json', body: JSON.stringify(b) });
+  const one = r => /vnd\.pgrst\.object/.test(r.request().headers()['accept'] || '');
+  const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  const log = []; for (let i = 6; i >= 0; i--) { const d = new Date(); d.setDate(d.getDate() - i); log.push({ id: '00000000-0000-4000-8000-0000000014' + String(i).padStart(2, '0'), day: ymd(d), kind: 'timer', seconds: 720, routine_day: null }); }
+  let ms = [], set = null, setWrites = [];
+  await p.route(/\/rest\/v1\/practice_log/, r => { if (r.request().method() !== 'GET') { held++; return J(r, 201, []); } return J(r, 200, log); });
+  await p.route(/\/rest\/v1\/rpc\/practice_points_before/, r => J(r, 200, [{ minutes: 0, plan_days: [] }]));
+  await p.route(/\/rest\/v1\/milestones/, r => {
+    const q = r.request(), m = q.method(), u = new URL(q.url());
+    if (m === 'GET') return J(r, 200, ms.map(x => ({ code: x.code, earned_on: x.earned_on, shown_at: x.shown_at })));
+    held++;
+    if (m === 'POST') { let b = []; try { b = [].concat(JSON.parse(q.postData() || '[]')); } catch (_) {} b.forEach(x => { if (!ms.some(y => y.code === x.code)) ms.push({ code: x.code, earned_on: x.earned_on, shown_at: x.shown_at || null }); }); return J(r, 201, []); }
+    if (m === 'PATCH') { const codes = ((u.searchParams.get('code') || '').match(/^in\.\((.*)\)$/) || [, ''])[1].split(',').map(s => s.replace(/"/g, '')); let b = {}; try { b = JSON.parse(q.postData() || '{}'); } catch (_) {} ms.forEach(x => { if (codes.includes(x.code) && !x.shown_at) x.shown_at = b.shown_at; }); return J(r, 204, null); }
+    return J(r, 405, {});
+  });
+  await p.route(/\/rest\/v1\/player_settings/, r => {
+    const q = r.request();
+    if (q.method() === 'GET') return one(r) ? J(r, 200, set) : J(r, 200, set ? [set] : []);
+    held++; let b = {}; try { b = JSON.parse(q.postData() || '{}'); } catch (_) {} b = Array.isArray(b) ? b[0] : b; setWrites.push(b); set = { weekly_goal_min: 70, show_points: false, ...(set || {}), ...b }; return J(r, 201, []);
+  });
+  const popUp = () => p.evaluate(() => { const e = document.getElementById('msPop'); return e ? e.textContent : ''; });
+  // the first phone
+  await fresh(p);
+  await p.waitForFunction(() => document.getElementById('msPop'), null, { timeout: 15000 }).catch(() => {});
+  const pop1 = await popUp();
+  await sleep(2500);   // the shown mark goes to the account
+  const codes = ms.map(x => x.code).sort();
+  const want = ['first', 'h1', 'streak3', 'streak7'];
+  row(want.every(c => codes.includes(c)), 'Milestones: 12 minutes on 7 days in a row earns first practice, 3 and 7 day streaks and 1 hour, saved to the account', codes.join(', ') || 'none saved');
+  row(/new milestones/.test(pop1) && !!(await p.$('#msPop button:has-text("See your milestones")')), 'Milestones: one pop-up names the new milestones, with See your milestones and Close', pop1.slice(0, 120) || 'no pop-up');
+  row(ms.length > 0 && ms.every(x => x.shown_at), 'Milestones: each one is marked shown on the account once the pop-up appears', ms.map(x => x.code + (x.shown_at ? ' shown' : ' not shown')).join(', '));
+  await p.click('#msPop button:has-text("See your milestones")'); await sleep(500);
+  const tab = await p.evaluate(() => { const t = document.getElementById('t-ready'); return t && getComputedStyle(t).display !== 'none'; });
+  const list = await p.evaluate(() => { const b = document.getElementById('msBox'); return b ? { head: b.querySelector('.ms-head span').textContent, earned: [...b.querySelectorAll('.ms-bd:not(.lock)')].map(x => x.dataset.ms), locked: b.querySelectorAll('.ms-bd.lock').length, toGo: (b.querySelector('[data-ms="streak30"] small') || {}).textContent } : null; });
+  row(tab && list && list.earned.length === ms.length && list.locked === 17 - ms.length && !(await p.$('#msPop')), 'Milestones: See your milestones opens Progress with the list, earned and still to come', list ? `${list.head}; earned ${list.earned.join(', ')}; 30 day streak: ${list.toGo}` : 'no list');
+  // points: hidden until switched on
+  await p.evaluate(() => switchTab('home')); await sleep(300);
+  const ptsOff = !(await p.$('#msPts'));
+  await p.click('#msGoal .ms-change'); await p.waitForSelector('#msPtsSw', { timeout: 5000 });
+  const swOff = await p.getAttribute('#msPtsSw', 'aria-checked');
+  await p.click('#msPtsSw'); await p.click('#msSaveBtn'); await sleep(1500);
+  const pts = await p.evaluate(() => { const e = document.querySelector('#msPts b'); return e ? Number(e.textContent.replace(/,/g, '')) : null; });
+  const wantPts = 84 + 25 * ms.length;
+  row(ptsOff && swOff === 'false' && pts === wantPts && setWrites.some(b => b.show_points === true), 'Points: hidden to start; Show my points on shows 84 for 84 minutes plus 25 for each milestone, and saves to the account', `hidden first ${ptsOff}, switch ${swOff}, then ${pts} (rule says ${wantPts})`);
+  // the weekly goal: 70 to start, + twice is 90, held on the account
+  const ring0 = await p.getAttribute('#msGoal .ms-ring', 'aria-label');
+  await p.click('#msGoal .ms-change'); await p.waitForSelector('#msGoalOut', { timeout: 5000 });
+  await p.click('button[aria-label="10 minutes more"]'); await p.click('button[aria-label="10 minutes more"]');
+  const out = await p.textContent('#msGoalOut');
+  await p.click('#msSaveBtn'); await sleep(1500);
+  const ring1 = await p.getAttribute('#msGoal .ms-ring', 'aria-label');
+  row(/of 70 minutes/.test(ring0) && /90/.test(out) && /of 90 minutes/.test(ring1) && setWrites.some(b => b.weekly_goal_min === 90), 'Weekly goal: starts at 70 minutes, + twice makes 90 and the Home ring follows, saved to the account', `${ring0} -> ${ring1}`);
+  // the lowest goal is 30: − stops there
+  await p.click('#msGoal .ms-change'); await p.waitForSelector('#msGoalOut');
+  for (let i = 0; i < 8; i++) { const b = await p.$('button[aria-label="10 minutes less"]:not([disabled])'); if (!b) break; await b.click(); }
+  const low = await p.textContent('#msGoalOut'), lowOff = await p.$('button[aria-label="10 minutes less"][disabled]');
+  await p.click('.gate button:has-text("Back to the app")'); await sleep(300);
+  const ring2 = await p.getAttribute('#msGoal .ms-ring', 'aria-label');
+  row(/30/.test(low) && !!lowOff && /of 90 minutes/.test(ring2), 'Weekly goal: the lowest is 30 minutes, and Back leaves the saved goal as it was', `${low.trim()}, minus ${lowOff ? 'off' : 'on'}; ring ${ring2}`);
+  // the second phone: the same account on a fresh device
+  await fresh(p); await sleep(3000);
+  const pop2 = await popUp();
+  await p.evaluate(() => switchTab('ready')); await sleep(300);
+  const earned2 = await p.evaluate(() => [...document.querySelectorAll('#msBox .ms-bd:not(.lock)')].map(x => x.dataset.ms));
+  await p.evaluate(() => switchTab('home')); await sleep(300);
+  const ring3 = await p.getAttribute('#msGoal .ms-ring', 'aria-label'), pts3 = await p.evaluate(() => { const e = document.querySelector('#msPts b'); return e ? Number(e.textContent.replace(/,/g, '')) : null; });
+  row(!pop2 && earned2.length === ms.length, 'Milestones: a second phone on the account shows them earned and does not pop them up again', `pop-up ${pop2 ? 'shown' : 'none'}; earned ${earned2.join(', ')}`);
+  row(/of 90 minutes/.test(ring3) && pts3 === wantPts, 'Weekly goal and points: the second phone shows the 90 minute goal and the same points', `${ring3}; points ${pts3}`);
+  for (const re of [/\/rest\/v1\/practice_log/, /\/rest\/v1\/rpc\/practice_points_before/, /\/rest\/v1\/milestones/, /\/rest\/v1\/player_settings/]) await p.unroute(re);
+} catch (e) { row(false, 'Milestones checks', String(e.message || e).split('\n')[0]); }
+
 const ee = allErrs();
 row(true, 'Page loads refused by the host', refused.loads ? `${refused.loads} refused and loaded again on a later try (Netlify limiting repeated loads)` : 'none');
 row(ee.length === 0, 'Error log over the whole run', (ee.length ? ee.length + ' errors; different ones: ' + [...new Set(ee)].slice(0, 5).join(' | ') : 'empty') + (cutByReload ? `; ${cutByReload} save(s) cancelled by the test's own page reload, not counted` : ''));
