@@ -66,7 +66,7 @@ function fpEnv(){
   };
 }
 function fpSignedIn(){ return !!(typeof sb!=="undefined"&&sb&&typeof sbUser!=="undefined"&&sbUser&&typeof accessOk!=="undefined"&&accessOk); }
-function fpMember(){ return typeof LGClub!=="undefined"&&LGClub.isMember(); }
+function fpMember(){ return typeof LGClub!=="undefined"&&(LGClub.hasLibrary?LGClub.hasLibrary():LGClub.isMember()); } /* FD: the library opened by hand reads the printables too */
 function fpCanPrint(l){ return fpSignedIn()&&(fpMember()||!!(l&&l.free)); }
 
 /* The block under the lesson's player. */
