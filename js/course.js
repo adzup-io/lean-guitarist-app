@@ -119,6 +119,7 @@ const LGCourse=(()=>{
   const byId=id=>{ read(); return list.find(l=>l.id===id)||null; };
   const lessonsOf=k=>{ read(); return list.filter(l=>l.product===k).sort((a,b)=>a.position-b.position); };
   const playable=l=>!!l&&!l.vault&&Number(l.seconds)>0;   /* a lesson with a video: the ones that count in "3 of 8 done" */
+  const step=l=>!!l&&!l.vault;   /* the welcome words count as a lesson to carry on to; the Bonus Vault does not */
   const name=k=>{ const p=C2_PRODUCTS.find(x=>x.key===k); return p?p.name:String(k||"").replace(/-/g," ").replace(/\b[a-z]/g,c=>c.toUpperCase()); };
   const isDone=id=>!!(LL()&&LL().isDone(id));
   function counts(k){ const v=lessonsOf(k).filter(playable); return {done:v.filter(l=>isDone(l.id)).length, total:v.length}; }
@@ -129,8 +130,8 @@ const LGCourse=(()=>{
     return keys.sort((a,b)=>{ const x=C2_PRODUCTS.findIndex(p=>p.key===a), y=C2_PRODUCTS.findIndex(p=>p.key===b); return (x<0?99:x)-(y<0?99:y); });
   }
   const nextAfter=l=>{ if(!l) return null; const ls=lessonsOf(l.product); const i=ls.findIndex(x=>x.id===l.id); return i>=0?ls[i+1]||null:null; };
-  /* the first video lesson in a shelf that is not ticked (where to carry on) */
-  const carryOn=k=>lessonsOf(k).find(l=>playable(l)&&!isDone(l.id))||null;
+  /* the first lesson in a shelf that is not ticked, welcome included (where to carry on) */
+  const carryOn=k=>lessonsOf(k).find(l=>step(l)&&!isDone(l.id))||null;
   /* Home's Today's lesson for an owner: the first shelf with a lesson still to watch */
   function today(){ for(const k of shelves()){ const t=carryOn(k); if(t) return t; } return null; }
   function kicker(l){
@@ -162,7 +163,7 @@ const LGCourse=(()=>{
     }
     return '<details class="card c2-shelf" data-shelf="'+esc(k)+'"'+(isOpen?" open":"")+' ontoggle="c2Toggle(this)">'+
       '<summary><span class="k">'+esc(meta.k)+'</span><b>'+esc(name(k))+'</b>'+
-      (c.total?'<small>'+c.done+' of '+c.total+(c.total===1?" lesson":" lessons")+' done</small>':"")+'</summary>'+
+      (c.total?'<small>'+c.done+' of '+c.total+' done</small>':"")+'</summary>'+
       (c.total?'<div class="bar"><i style="width:'+Math.round(100*c.done/c.total)+'%"></i></div>':"")+go+body+'</details>';
   }
   function shelvesHtml(){
@@ -199,7 +200,11 @@ const LGCourse=(()=>{
 
 function c2Toggle(el){ if(el&&el.dataset) LGCourse.toggle(el.dataset.shelf,el.open); }
 /* a Bonus Vault file: the same signed link as the printables (js/fp.js), which storage gives only to the owner */
-function c2OpenFile(path){ if(typeof fpOpen==="function") fpOpen(String(path||""),c2FileTitle(path),true); }
+function c2OpenFile(path){
+  const folder=String(path||"").split("/")[0];
+  const owns=typeof LGCourse!=="undefined"&&LGCourse.owns(folder);
+  if(typeof fpOpen==="function") fpOpen(String(path||""),c2FileTitle(path),owns,owns?"":"This download opens for the account that bought it.");
+}
 
 LGCourse.load();
 if(typeof LGClub!=="undefined"&&LGClub.onChange) LGClub.onChange(()=>LGCourse.load());

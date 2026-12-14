@@ -57,7 +57,7 @@ const LGLessons=(()=>{
         loaded=true; lastLoad=Date.now();
         try{ localStorage.setItem(FL_CACHE_KEY,JSON.stringify({at:Date.now(), list})); }catch(_){}
       }catch(e){ if(missingTable(e)){ list=[]; loaded=true; lastLoad=Date.now(); } else err("lessons: read list",e); }
-      if(typeof LGCourse!=="undefined") LGCourse.load(force); /* C2: the shelves of the products this player owns */
+      if(typeof LGCourse!=="undefined") await LGCourse.load(force); /* C2: the shelves of the products this player owns */
       return list;
     })();
     const before=JSON.stringify(list.map(l=>[l.id,l.position,l.title,l.free]));
@@ -166,6 +166,12 @@ const LGLessons=(()=>{
   function today(){
     if(signedIn() && progLoadedFor!==uid()) return null; /* never from progress that has not arrived yet */
     if(typeof LGCourse!=="undefined"){ const t=LGCourse.today(); if(t) return t; } /* C2: an owner's next course lesson comes first */
+    const c=course(); if(!c.length) return null;
+    return c.find(l=>!isDone(l.id))||null;
+  }
+  /* The club library's own next lesson. Home uses today(), which prefers an owner's course. */
+  function clubNext(){
+    if(signedIn() && progLoadedFor!==uid()) return null;
     const c=course(); if(!c.length) return null;
     return c.find(l=>!isDone(l.id))||null;
   }
@@ -289,16 +295,16 @@ const LGLessons=(()=>{
     if(filt.shelf==="course"){ if(filt.level) shown=shown.filter(l=>l.level===filt.level); if(filt.skill) shown=shown.filter(l=>l.skill===filt.skill); }
     const sh=FL_SHELVES.find(s=>s.id===filt.shelf)||FL_SHELVES[0];
     const lv=levels(), skills=FL_SKILLS.filter(s=>c.some(l=>l.skill===s));
-    const t=today();
+    const t=clubNext();
     box.innerHTML=
       '<div class="tabhead"><div class="k">Lean Guitarist Club</div><h2>Lessons</h2>'+
       '<p>Joakim\'s lessons, step by step. Watch one, play along with the exercises, and tick it off.</p></div>'+
+      (typeof LGCourse!=="undefined"?LGCourse.shelvesHtml():"")+ /* C2: a shelf for each product the player owns, above the club library */
       (library()?"":lockCard("Join the Lean Guitarist Club to open every lesson")+
         (signedIn()&&c.some(l=>l.free)?'<p class="fl-note">Lesson 1 is free to try.</p>':""))+
       (c.length?'<div class="card fl-sum"><b>'+done+' of '+c.length+' lessons done</b><div class="bar"><i style="width:'+Math.round(100*done/c.length)+'%"></i></div>'+
         (t?'<button class="btn ghost fl-next" type="button" onclick="flOpen('+Number(t.id)+')">Next: '+esc(String(t.title))+'</button>':(signedIn()&&progLoadedFor!==uid())?'<p class="fl-note">Loading your progress...</p>':'<p class="fl-note">Every lesson done. Brilliant.</p>')+'</div>':"")+
-      (typeof LGOnboard!=="undefined"&&filt.shelf==="course"?LGOnboard.lesson1Html("lessons"):"")+ /* OB: Core Chord Formula lesson 1 */
-      (typeof LGCourse!=="undefined"?LGCourse.shelvesHtml():"")+ /* C2: a shelf for each product the player owns */
+      (typeof LGOnboard!=="undefined"&&filt.shelf==="course"?LGOnboard.lesson1Html("lessons"):"")+ /* OB: the portal card, hidden once this course is in the app */
       (typeof fpListHtml==="function"?fpListHtml():"")+ /* FP: the stage practice sheets */
       chips(FL_SHELVES.map(s=>[s.id,s.label]),filt.shelf,"flShelf")+
       (filt.shelf==="course"&&lv.length>1?chips([[0,"All levels"]].concat(lv.map(n=>[n,"Level "+n])),filt.level,"flLevel"):"")+
@@ -338,7 +344,7 @@ const LGLessons=(()=>{
       '<button class="silink fl-back" type="button" onclick="switchTab(\'lessons\')">&larr; All lessons</button>'+
       '<div class="tabhead"><div class="k">'+(l.shelf==="product"&&typeof LGCourse!=="undefined"?LGCourse.kicker(l):l.shelf==="course"?"Level "+Number(l.level)+" &middot; lesson "+Number(l.position):esc(sh.label))+'</div><h2>'+esc(String(l.title))+'</h2>'+
       '<p>'+meta(l)+'</p></div>'+
-      '<div id="flPlayer">'+(canPlay(l)?'<div class="fl-wait">Loading the lesson...</div>':lockHtml(l,signedIn()?"club":"signin"))+'</div>'+
+      '<div id="flPlayer">'+(canPlay(l)?'<div class="fl-wait">Loading the lesson...</div>':lockHtml(l,!signedIn()?"signin":(prod?"product":"club")))+'</div>'+
       (canPlay(l)&&(!prod||!l.vault)?'<div class="fl-meter" id="flMeter"></div><div id="flAsk"></div><button class="btn ghost fl-done" id="flDone" type="button" onclick="flToggleDone('+Number(l.id)+')"></button>':"")+
       (prod?LGCourse.extrasHtml(l):"")+
       (!prod&&typeof LGExercises!=="undefined"?LGExercises.section(l):"")+
