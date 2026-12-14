@@ -25,7 +25,7 @@ const LGPendingCode=(function(){
     if(typeof setTimeout!=="function") return;
     if(timer){ clearTimeout(timer); timer=null; }
     const left=at+MAX_AGE-Date.now();
-    timer=setTimeout(()=>{ timer=null; load(); },Math.max(0,left)+1000);
+    timer=setTimeout(()=>{ timer=null; load(); },Math.max(0,left)); /* load() removes it at 60 minutes, and only an expired entry */
     if(timer&&timer.unref) timer.unref(); /* node tests: never keeps the process alive */
   }
   /* The saved email, or "" when there is none, it is unreadable or it is older
