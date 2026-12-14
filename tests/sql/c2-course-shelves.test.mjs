@@ -34,7 +34,7 @@ alter table storage.objects enable row level security;
 grant usage on schema storage to anon, authenticated, service_role;
 grant select on storage.objects to anon, authenticated;
 `);
-for (const f of ['004-fl-lessons.sql', '005-fp-printables.sql', '006-c0-products-owned.sql', '007-c2-course-shelves.sql']) await db.exec(readFileSync(join(SQL, f), 'utf8'));
+for (const f of ['004-fl-lessons.sql', '005-fp-printables.sql', '006-c0-products-owned.sql', '006-fd-founders.sql', '007-c2-course-shelves.sql']) await db.exec(readFileSync(join(SQL, f), 'utf8'));
 await db.exec(readFileSync(join(SQL, '007-c2-course-shelves.sql'), 'utf8')); // safe to run again
 
 // ---- club cards from the real fixture (as the job sends them), plus the course cards: the real structure, placeholder words
@@ -116,7 +116,7 @@ ok(!!e, 'the database refuses unsafe words', e);
 
 // ---- who sees what
 const U = n => '00000000-0000-0000-0000-00000000000' + n;
-await db.exec(`insert into auth.users values ('${U(1)}'),('${U(2)}'),('${U(3)}'),('${U(4)}'),('${U(5)}'),('${U(6)}'),('${U(7)}');
+await db.exec(`insert into auth.users values ('${U(1)}'),('${U(2)}'),('${U(3)}'),('${U(4)}'),('${U(5)}'),('${U(6)}'),('${U(7)}'),('${U(8)}');
  insert into public.access (email, club_until, club_status, product_keys) values
    ('ccf@x.com', null, null, '{core-chord-formula}'),
    ('ccfclub@x.com', now() + interval '30 days', 'active', '{core-chord-formula}'),
@@ -124,10 +124,12 @@ await db.exec(`insert into auth.users values ('${U(1)}'),('${U(2)}'),('${U(3)}')
    ('all@x.com', null, null, '{core-chord-formula,finger-autopilot,rhythm-range-system}'),
    ('club@x.com', now() + interval '30 days', 'active', '{}'),
    ('plain@x.com', null, null, '{}'),
-   ('lapsed@x.com', now() - interval '1 day', 'cancelled', '{core-chord-formula}');`);
+   ('lapsed@x.com', now() - interval '1 day', 'cancelled', '{core-chord-formula}'),
+   ('granted@x.com', null, null, '{}');
+ update public.access set library_granted = true where email = 'granted@x.com';`);
 const as = async (claims, s, p) => { await db.exec(`set role ${claims.role || 'anon'}`); await db.query(`select set_config('request.jwt.claims', $1, false)`, [JSON.stringify(claims)]); try { return (await db.query(s, p)).rows; } finally { await db.exec('reset role'); } };
 const who = (email, n) => ({ role: 'authenticated', sub: U(n), email });
-const ccfOwner = who('ccf@x.com', 1), ccfClub = who('ccfclub@x.com', 2), faOwner = who('fa@x.com', 3), allOwner = who('all@x.com', 4), clubMember = who('club@x.com', 5), plain = who('plain@x.com', 6), lapsedOwner = who('lapsed@x.com', 7), stranger = who('nobody@x.com', 8);
+const ccfOwner = who('ccf@x.com', 1), ccfClub = who('ccfclub@x.com', 2), faOwner = who('fa@x.com', 3), allOwner = who('all@x.com', 4), clubMember = who('club@x.com', 5), plain = who('plain@x.com', 6), lapsedOwner = who('lapsed@x.com', 7), granted = who('granted@x.com', 8), stranger = who('nobody@x.com', 9);
 const ids = async c => (await as(c, `select id from public.lessons where product is not null order by id`)).map(r => r.id);
 ok(JSON.stringify(await ids(ccfOwner)) === '[74,75,76,77,78,79,80,81,82,83]', 'a Core Chord Formula owner reads its 10 lessons and not the bumps');
 ok(JSON.stringify(await ids(faOwner)) === '[84]', 'a Finger Autopilot owner reads only that bump');
@@ -166,6 +168,8 @@ p = await play(plain, otherClub); ok(!p.ok && p.reason === 'club', 'club: a plai
 p = await play(clubMember, otherClub); ok(p.ok, 'club: a member still plays a club lesson');
 p = await play(ccfOwner, otherClub); ok(!p.ok && p.reason === 'club', 'club: owning the course does not open the club library', JSON.stringify(p));
 p = await play(lapsedOwner, otherClub); ok(!p.ok && p.reason === 'club', 'club: a lapsed member is still refused', JSON.stringify(p));
+p = await play(granted, otherClub); ok(p.ok, 'club: a library opened by hand still plays a club lesson');
+p = await play(granted, 77); ok(!p.ok && p.reason === 'product', 'a library opened by hand does not open a course lesson', JSON.stringify(p));
 
 // ---- the files
 await q(`insert into storage.objects (bucket_id, name) values
@@ -175,6 +179,7 @@ const files = async c => (await as(c, `select name from storage.objects where bu
 ok(JSON.stringify(await files(ccfOwner)) === JSON.stringify(['core-chord-formula/campfire-ready-checklist.pdf', 'core-chord-formula/daily-practice-tracker.pdf', 'core-chord-formula/song-library-catalog.pdf']), 'an owner reads the files the Bonus Vault lists, and no others (an unlisted file in the folder, another product\'s folder and a ".." name are refused)', JSON.stringify(await files(ccfOwner)));
 ok((await files(plain)).length === 0 && (await files(faOwner)).length === 0 && (await files(stranger)).length === 0, 'a buyer who owns nothing, a bump owner and a stranger read no course file');
 ok(JSON.stringify(await files(clubMember)) === JSON.stringify(['g4-s1/p5-6.pdf', 'stages/stage-1.pdf']), 'a club member who owns nothing still reads the club files only', JSON.stringify(await files(clubMember)));
+ok(JSON.stringify(await files(granted)) === JSON.stringify(['g4-s1/p5-6.pdf', 'stages/stage-1.pdf']), 'a library opened by hand still reads the club files only, not a course file', JSON.stringify(await files(granted)));
 ok(JSON.stringify(await files(ccfClub)) === JSON.stringify(['core-chord-formula/campfire-ready-checklist.pdf', 'core-chord-formula/daily-practice-tracker.pdf', 'core-chord-formula/song-library-catalog.pdf', 'g4-s1/p5-6.pdf', 'stages/stage-1.pdf']), 'an owner who is also in the club reads the course files through ownership and the club files through the club', JSON.stringify(await files(ccfClub)));
 ok((await as({ role: 'anon' }, `select name from storage.objects`)).length === 0, 'signed out reads no file');
 await q(`update public.lessons set published = false where id = 83`);

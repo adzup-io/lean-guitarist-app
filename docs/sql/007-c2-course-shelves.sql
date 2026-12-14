@@ -1,8 +1,9 @@
 -- C2: the Core Chord Formula course and its two order bumps inside the app
 -- (docs/002-ccf-course-in-app.md, sections 3 and 4). Supabase project leanguitar, xoyatbnihfnbovnstewu.
 -- Run once in the SQL editor, AFTER 006-c0-products-owned.sql (it uses owns_product()).
--- Safe to run again. It changes no row and no club behaviour: the club library, its free taster, its
--- levels and who may play a club lesson work exactly as before.
+-- Safe to run again. It changes no row. The club library, its free taster, its levels, and who may
+-- play a club lesson stay as they are after 006-fd-founders.sql: a club member, or a library opened
+-- by hand (library_granted). A product lesson is separate from that.
 --
 -- A lesson now has a product (null = the club library). A product lesson is on the shelf "product",
 -- is visible and playable only to the players who own that product (access.product_keys, written by
@@ -196,7 +197,9 @@ grant execute on function public.lessons_sync(jsonb) to service_role;
 
 -- ---------------------------------------------------------------- the player address
 -- As before, plus: a product lesson plays for a player who owns its product (club or not), and for
--- nobody else; the club rule is untouched for club lessons. New reason: product (does not own it).
+-- nobody else. A club lesson keeps the rule from 006-fd-founders.sql: a club member, or a library
+-- opened by hand (library_granted), or the free taster. Owning a product does not open the club,
+-- and a library opened by hand does not open a product. New reason: product (does not own it).
 create or replace function public.lesson_play(p_lesson integer)
 returns jsonb
 language plpgsql
@@ -216,7 +219,8 @@ begin
   if v_product is not null then
     if not public.owns_product(v_product) then return jsonb_build_object('ok', false, 'reason', 'product'); end if;
   else
-    v_member := coalesce(nullif(v_acc ->> 'club_until', '')::timestamptz > now(), false);
+    v_member := coalesce(nullif(v_acc ->> 'club_until', '')::timestamptz > now(), false)
+                or coalesce((v_acc ->> 'library_granted')::boolean, false);
     if not (v_member or v_free) then return jsonb_build_object('ok', false, 'reason', 'club'); end if;
   end if;
   select v.video_id, v.library_id into v_vid, v_lib from private.lesson_videos v where v.lesson_id = p_lesson;
@@ -240,7 +244,8 @@ grant execute on function public.lesson_play(integer) to authenticated;
 -- ---------------------------------------------------------------- the files
 -- May the signed-in player read this printable? A product's file (named in a published lesson of a
 -- product the player owns) opens for its owner, club or not. Everything else is as before: a club
--- member reads g4-s1/ and stages/; any buyer reads the book pages of the free taster; nobody else reads anything.
+-- member, or a library opened by hand, reads g4-s1/ and stages/; any buyer reads the book pages of the
+-- free taster; nobody else reads anything. A library opened by hand does not read a product's files.
 create or replace function public.printable_allowed(p_name text)
 returns boolean
 language plpgsql
@@ -251,6 +256,7 @@ as $$
 declare
   v_email text := lower(coalesce(auth.jwt() ->> 'email', ''));
   v_until timestamptz;
+  v_granted boolean;
   v_folder text;
 begin
   if auth.uid() is null or v_email = '' or p_name is null then return false; end if;
@@ -259,9 +265,9 @@ begin
     return exists (select 1 from public.lessons l
                     where l.published and l.product = v_folder and p_name = any (l.downloads));
   end if;
-  select a.club_until into v_until from public.access a where a.email = v_email;
+  select a.club_until, a.library_granted into v_until, v_granted from public.access a where a.email = v_email;
   if not found then return false; end if;
-  if v_until is not null and v_until > now() then
+  if (v_until is not null and v_until > now()) or coalesce(v_granted, false) then
     return p_name like 'g4-s1/%' or p_name like 'stages/%';
   end if;
   return exists (select 1 from public.lessons l
