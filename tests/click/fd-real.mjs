@@ -86,7 +86,10 @@ async function openClubLesson(p) { const id = await p.evaluate(() => { const l =
   const st = await p.evaluate(() => ({ f: LGClub.isFounder(), g: LGClub.isGranted(), m: LGClub.isMember(), lib: LGClub.hasLibrary(), n: LGLessons.list().length }));
   row(st.f && st.g && !st.m && st.lib, 'Library granted signed in: founder, granted, library open, still not a club member', JSON.stringify(st));
   await p.evaluate(() => switchTab('home')); await sleep(500); const fh = await txt(p, '#t-home');
-  row(/library is open for you/.test(fh), 'Library granted: Home says the library is open', '');
+  row(/library is open for you/.test(fh) && /Your app stays free/.test(fh) && /See the upgrade/.test(fh) && !/paid upgrade/.test(fh), "Library granted: Home keeps the founders' card, with the library open", fh.replace(/\s+/g, ' ').slice(0, 140));
+  await p.evaluate(() => showSignin('account')); await sleep(600); const ga = await p.evaluate(() => (document.getElementById('fcAcct') || {}).innerText || '');
+  row(/founding member/.test(ga) && /library is open for you/.test(ga) && /See the upgrade/.test(ga) && !/Join the Lean Guitarist Club/.test(ga), 'Library granted: account says founding member with the library open, offers the upgrade', ga.replace(/\s+/g, ' ').slice(0, 120));
+  await p.evaluate(() => closeSignin());
   const t = await lessonsTab(p); await p.screenshot({ path: shots + '/fd-granted-lessons.png', fullPage: true });
   const gRows = await p.$$eval('#t-lessons .fl-row, #t-lessons [data-lesson], #t-lessons .fl-card', e => e.length);
   row(!/Founding member/i.test(t) && !/Join the Lean Guitarist Club/.test(t) && gRows === st.n, 'Library granted: Lessons tab has no lock card and lists every lesson', `${gRows} of ${st.n} listed`);
