@@ -13,9 +13,21 @@ const LGPendingCode=(function(){
   function save(email,now,s){
     const st=store(s); const em=String(email||"").trim();
     if(!st||!em) return;
-    try{ st.setItem(KEY,JSON.stringify({email:em,at:typeof now==="number"?now:Date.now()})); }catch(_){}
+    const at=typeof now==="number"?now:Date.now();
+    try{ st.setItem(KEY,JSON.stringify({email:em,at:at})); }catch(_){ return; }
+    if(!s) expireLater(at);
   }
   function clear(s){ const st=store(s); if(!st) return; try{ st.removeItem(KEY); }catch(_){} }
+  /* While the page stays open, the entry is removed when its hour is up (a page
+     cannot remove anything while it is closed: then the next start removes it). */
+  let timer=null;
+  function expireLater(at){
+    if(typeof setTimeout!=="function") return;
+    if(timer){ clearTimeout(timer); timer=null; }
+    const left=at+MAX_AGE-Date.now();
+    timer=setTimeout(()=>{ timer=null; load(); },Math.max(0,left)+1000);
+    if(timer&&timer.unref) timer.unref(); /* node tests: never keeps the process alive */
+  }
   /* The saved email, or "" when there is none, it is unreadable or it is older
      than an hour (an old or broken entry is removed). */
   function load(now,s){
@@ -26,6 +38,7 @@ const LGPendingCode=(function(){
     const t=typeof now==="number"?now:Date.now();
     const ok=typeof v.email==="string" && v.email.indexOf("@")>0 && typeof v.at==="number" && t-v.at>=0 && t-v.at<MAX_AGE;
     if(!ok){ clear(st); return ""; }
+    if(!s) expireLater(v.at);
     return v.email;
   }
   return {KEY,MAX_AGE,save,load,clear};

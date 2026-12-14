@@ -298,7 +298,10 @@ function signedOutScreen(){
   if(em){ pendingEmail=em; return "code"; }
   return "signin";
 }
-function forgetPendingCode(){ if(typeof LGPendingCode!=="undefined") LGPendingCode.clear(); }
+/* codeRound: a send or resend that answers after the player moved on (Use a different
+   email, signed in, or a newer send) must not save its email again. */
+let codeRound=0;
+function forgetPendingCode(){ codeRound++; if(typeof LGPendingCode!=="undefined") LGPendingCode.clear(); }
 function useDifferentEmail(){ forgetPendingCode(); showSignin("signin"); }
 function requireSignin(){
   if(!mustSignIn()) return;
@@ -443,9 +446,11 @@ async function sendCode(resend){
   const b=document.getElementById(resend?"siResend":"siSend"); const label=b?b.textContent:"";
   if(b){ b.textContent="Sending..."; b.disabled=true; }
   opsCost("sign-in: send code");
+  const round=++codeRound;
   try{
     const {error}=await sb.auth.signInWithOtp({email:em,options:{emailRedirectTo:window.location.origin+window.location.pathname}});
     if(error) throw error;
+    if(round!==codeRound){ if(b){ b.textContent=label; b.disabled=false; } return; } /* the player moved on meanwhile */
     pendingEmail=em;
     if(typeof LGPendingCode!=="undefined") LGPendingCode.save(em); /* kept for an hour if the player leaves to read the code */
     if(resend){ toast("New code sent"); if(b){ b.textContent=label; b.disabled=false; } }
