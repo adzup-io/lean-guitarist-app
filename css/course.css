@@ -1,0 +1,21 @@
+/* C2: the course shelves on the Lessons tab, a course lesson's words and the Bonus Vault (js/course.js). */
+.c2-shelves{margin-bottom:6px}
+.c2-shelf summary{cursor:pointer;list-style:none;display:block}
+.c2-shelf summary::-webkit-details-marker{display:none}
+.c2-shelf summary .k{display:block;color:var(--red);font-weight:700;font-size:11px;letter-spacing:.08em;text-transform:uppercase}
+.c2-shelf summary b{display:block;font-size:17px;margin:3px 0 2px;font-family:var(--serif,inherit)}
+.c2-shelf summary small{display:block;color:var(--muted);font-size:12.5px}
+.c2-shelf .bar{margin:10px 0}
+.c2-shelf .c2-go{width:100%;justify-content:center;text-align:center;margin-bottom:8px}
+.c2-shelf .fl-lvl:first-of-type{margin-top:8px}
+.c2-words{font-size:14.5px;line-height:1.6;color:#33302c}
+.c2-words p{margin:0 0 .9em}
+.c2-words h3,.c2-words h4{font-size:16px;margin:1.1em 0 .4em}
+.c2-words ul,.c2-words ol{margin:0 0 .9em;padding-left:1.3em}
+.c2-words li{margin:.25em 0}
+.c2-words a{color:var(--red);text-decoration:underline;overflow-wrap:anywhere}
+.c2-words hr{border:0;border-top:1px solid var(--line);margin:1em 0}
+.c2-vault b{display:block;font-size:15px;margin-bottom:4px}
+.c2-vault small{display:block;color:var(--muted);font-size:12.5px;margin-bottom:10px}
+.c2-file{text-decoration:none}
+.c2-file .fl-num{font-size:10.5px}
