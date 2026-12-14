@@ -79,6 +79,8 @@ function buyerAnswer(req) {
   const u = new URL(req.url()), m = req.method(), path = u.pathname;
   const json = (status, body) => ({ status, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*', 'access-control-expose-headers': '*' }, body: body === undefined ? '' : JSON.stringify(body) });
   if (m === 'OPTIONS') return json(200, {});
+  // C2: what this player owns. The pretend buyer owns nothing, so no course shelf is drawn on the walk.
+  if (path.endsWith('/rpc/my_products')) return json(200, []);
   if (!['GET', 'HEAD'].includes(m)) { held++; heldHosts.add(u.host); }
   const user = { id: BUYER.id, aud: 'authenticated', role: 'authenticated', email: BUYER.email, app_metadata: { provider: 'email' }, user_metadata: {} };
   if (path.endsWith('/auth/v1/user')) return json(200, user);
@@ -1038,10 +1040,13 @@ try {
   await p.evaluate(() => switchTab('home')); await sleep(200);
   fh = await txt('#t-home .fc-card');
   await p.evaluate(() => switchTab('lessons')); await sleep(300); t = await txt('#t-lessons');
-  row(/library is open for you/.test(fh) && /lesson two/.test(t) && /lesson three/.test(t) && !/Founding member/i.test(t) && !/Join the Lean Guitarist Club/.test(t), 'Founders: library granted, every lesson listed, no lock card', `${fh.slice(0, 60)} | ${t.slice(0, 60)}`);
+  row(/library is open for you/.test(fh) && /Your app stays free/.test(fh) && /Founding member/i.test(fh) && !/paid upgrade/.test(fh) && /lesson two/.test(t) && /lesson three/.test(t) && !/Founding member/i.test(t) && !/Join the Lean Guitarist Club/.test(t), "Founders: library granted, Home keeps the founders' card with the library open; every lesson listed, no lock card", `${fh.slice(0, 60)} | ${t.slice(0, 60)}`);
   await p.evaluate(() => flOpen(9003)); await sleep(800);
   const gm = await p.evaluate(() => LGClub.isMember());
   row(!!(await p.$('#flFrame')) && !gm, 'Founders: library granted plays a club lesson and is still not a club member', `player ${!!(await p.$('#flFrame'))}, member ${gm}`);
+  await p.evaluate(() => showSignin('account')); await sleep(300); const ga = await p.evaluate(() => (document.getElementById('fcAcct') || {}).innerText || '');
+  row(/founding member/.test(ga) && /library is open for you/.test(ga) && /See the upgrade/.test(ga) && !/Join the Lean Guitarist Club|Manage my membership/.test(ga), 'Founders: library granted, account screen says founding member with the library open, offers the upgrade', ga.replace(/\s+/g, ' ').slice(0, 120));
+  await p.evaluate(() => closeSignin());
   // the granted tag removed while the lesson is open: it locks again
   fd = { founder: true, library_granted: false }; await p.evaluate(() => LGClub.refresh()); await sleep(400);
   row(!(await p.$('#flFrame')) && /Founding member/i.test(await txt('#t-lesson')), 'Founders: library taken away while watching, the lesson locks with the founders\' card', (await txt('#t-lesson')).slice(0, 70));
@@ -2037,13 +2042,13 @@ try {
 }
 for (const b of b10) await b.close().catch(() => {});
 
-// ---------- 11. milestones, the weekly goal and points (F14) ----------
+// ---------- 12. milestones, the weekly goal and points (F14) ----------
 // Two phones signed in to one account, with the account's practice log, milestones and settings answered here as
 // the database answers them (public.milestones, public.player_settings, the practice_points_before function). The
 // log holds 12 minutes on each of the last 7 days. The first phone earns and shows the milestones once; a reload
 // is a new phone (the test clears the device), so it must show them earned without a second pop-up. Points stay
 // hidden until switched on, then match the rule (1 a minute, 25 a milestone); the weekly goal changes and holds.
-if (process.env.CT_PROGRESS) console.error('[section 11: milestones]', Math.round((Date.now() - t0) / 1000), 's');
+if (process.env.CT_PROGRESS) console.error('[section 12: milestones]', Math.round((Date.now() - t0) / 1000), 's');
 try {
   const p = pages[1] || page;
   const J = (r, s, b) => r.fulfill({ status: s, contentType: 'application/json', body: JSON.stringify(b) });
@@ -2116,6 +2121,151 @@ try {
   row(/of 90 minutes/.test(ring3) && pts3 === wantPts, 'Weekly goal and points: the second phone shows the 90 minute goal and the same points', `${ring3}; points ${pts3}`);
   for (const re of [/\/rest\/v1\/practice_log/, /\/rest\/v1\/rpc\/practice_points_before/, /\/rest\/v1\/milestones/, /\/rest\/v1\/player_settings/]) await p.unroute(re);
 } catch (e) { row(false, 'Milestones checks', String(e.message || e).split('\n')[0]); }
+
+// ---------- 11. the course shelves (C2) ----------
+// A signed-in player, with the course and its bumps answered here the way the database answers them:
+// a product's lessons come back only for an owner, a course video address is refused with reason
+// "product" when asked, and a tick saved on the account shows on this device. Nothing is written to Supabase.
+if (process.env.CT_PROGRESS) console.error('[section 11: course shelves]', Math.round((Date.now() - t0) / 1000), 's');
+try {
+  const p = await makeWorker(); allSigned.push(p);
+  const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*', 'content-type': 'application/json' };
+  const J = (r, status, body) => r.fulfill({ status, headers: cors, body: body === undefined ? '' : JSON.stringify(body) });
+  const video = (id, module, position, title, seconds, tool, setting) => ({ id, shelf: 'product', product: 'core-chord-formula', module, position, title, seconds, vault: false, words: '<p>Words for ' + title + '.</p><script>alert(1)</script>', downloads: [], links: [], practice_tool: tool, practice_setting: setting, practice_bpm: null, summary: null, chords: null, free: false });
+  const CCF = [
+    { id: 74, shelf: 'product', product: 'core-chord-formula', module: 'Start Here', position: 1, title: 'Welcome: how this works', seconds: null, vault: false, words: '<p>Welcome words.</p><script>alert(1)</script>', downloads: [], links: [], practice_tool: null, practice_setting: null, free: false },
+    video(75, 'Module 1: Your First Song (Days 1-2)', 2, 'Getting started with your pick', 92, null, null),
+    video(76, 'Module 1: Your First Song (Days 1-2)', 3, 'Your first two chords', 100, 'chords', 'G and D chord shapes'),
+    video(77, 'Module 2: Doubling Your Catalog (Days 3-7)', 4, 'The C chord', 80, 'chords', 'C chord shape and the C-to-G change'),
+    video(78, 'Module 2: Doubling Your Catalog (Days 3-7)', 5, 'Two more songs', 60, null, null),
+    video(79, 'Module 2: Doubling Your Catalog (Days 3-7)', 6, 'Wrap-up', 49, null, null),
+    video(80, 'Module 3: The Unlock (Days 8-14)', 7, 'The E minor chord', 90, 'chords', 'E minor chord and the changes from E minor to C'),
+    video(81, 'Module 4: Performance Ready (Days 15-21)', 8, 'Common mistakes', 70, null, null),
+    video(82, 'Module 4: Performance Ready (Days 15-21)', 9, 'How to learn any song', 50, null, null),
+    { id: 83, shelf: 'product', product: 'core-chord-formula', module: 'Bonus Vault', position: 10, title: 'Your bonus downloads', seconds: null, vault: true, words: null, downloads: ['core-chord-formula/campfire-ready-checklist.pdf'], links: [{ title: 'Getting-Started Sheet', url: 'https://offers.leanguitarist.com/free/first/' }], free: false },
+  ];
+  const FA = [{ id: 84, shelf: 'product', product: 'finger-autopilot', module: 'Finger Autopilot', position: 1, title: 'Finger Autopilot', seconds: 1056, vault: false, words: '<p>Fingers.</p>', downloads: [], links: [], practice_tool: 'drill', practice_setting: 'Three drills', free: false }];
+  const CLUB = [{ id: 9101, shelf: 'course', position: 1, level: 1, skill: 'getting started', title: 'Club lesson one', exercises: null, seconds: 120, summary: null, chords: null, app_tools: [], free: true }];
+  let keys = ['core-chord-formula'];
+  let member = false;
+  let refuse = false;
+  let srvProg = [];
+  const ownedLessons = () => CCF.filter(l => keys.includes(l.product)).concat(FA.filter(l => keys.includes(l.product)));
+  const findLesson = id => ownedLessons().concat(CLUB).find(l => l.id === id);
+  await p.route(/\/rest\/v1\/rpc\/my_products/, r => r.request().method() === 'OPTIONS' ? J(r, 200, {}) : J(r, 200, keys));
+  await p.route(/\/rest\/v1\/lessons\?/, r => {
+    if (r.request().method() === 'OPTIONS') return J(r, 200, {});
+    const productQuery = /product=not\.is\.null/.test(r.request().url());
+    return J(r, 200, productQuery ? ownedLessons() : CLUB);
+  });
+  await p.route(/\/rest\/v1\/access\?/, r => {
+    if (r.request().method() === 'OPTIONS') return J(r, 200, {});
+    const one = /vnd\.pgrst\.object/.test(r.request().headers()['accept'] || '');
+    const row = { email: BUYER.email, first_name: 'Test', products: keys.includes('core-chord-formula') ? 'Core Chord Formula' : '', founder: false, library_granted: false, club_until: member ? new Date(Date.now() + 7 * 864e5).toISOString() : null, club_status: member ? 'active' : null };
+    return J(r, 200, one ? row : [row]);
+  });
+  await p.route(/\/rest\/v1\/lesson_progress/, r => {
+    if (r.request().method() === 'OPTIONS') return J(r, 200, {});
+    if (r.request().method() !== 'GET') { held++; return J(r, 201, []); }
+    return J(r, 200, srvProg);
+  });
+  await p.route(/\/rest\/v1\/rpc\/lesson_progress_save/, r => {
+    held++; let b = {}; try { b = JSON.parse(r.request().postData() || '{}'); } catch (_) {}
+    let row = srvProg.find(x => x.lesson_id === b.p_lesson);
+    if (!row) { row = { lesson_id: b.p_lesson, position_s: 0, seen: '', watched_s: 0, done_at: null, rev: 0 }; srvProg.push(row); }
+    row.position_s = b.p_position || 0; row.seen = b.p_seen || '';
+    if (b.p_mark === 'done' || b.p_mark === 'auto') row.done_at = row.done_at || new Date().toISOString();
+    if (b.p_mark === 'undo') { row.done_at = null; row.rev = (row.rev || 0) + 1; row.seen = ''; }
+    return J(r, 200, Object.assign({ stale: false }, row));
+  });
+  await p.route(/\/rest\/v1\/rpc\/lesson_play/, r => {
+    held++; let id = 0; try { id = JSON.parse(r.request().postData() || '{}').p_lesson; } catch (_) {}
+    const l = findLesson(id);
+    if (!l) return J(r, 200, { ok: false, reason: 'missing' });
+    if (l.shelf === 'product') {
+      if (refuse || !keys.includes(l.product)) return J(r, 200, { ok: false, reason: 'product' });
+      return J(r, 200, { ok: true, signed: true, expires: Math.floor(Date.now() / 1000) + 21600, url: 'https://iframe.mediadelivery.net/embed/825533/course-' + id + '?token=x&expires=1' });
+    }
+    return J(r, 200, (member || l.free) ? { ok: true, signed: true, expires: Math.floor(Date.now() / 1000) + 21600, url: 'https://iframe.mediadelivery.net/embed/825533/club?token=x&expires=1' } : { ok: false, reason: 'club' });
+  });
+  await p.route(/\/rest\/v1\/practice_log/, r => r.request().method() === 'GET' ? J(r, 200, []) : (held++, J(r, 201, [])));
+  await p.route(/\/storage\/v1\/object\/sign\/printables\//, r => { held++; const path = decodeURIComponent((r.request().url().split('/printables/')[1] || '').split('?')[0]); return J(r, 200, { signedURL: '/object/sign/printables/' + path + '?token=click' }); });
+  await p.route(/iframe\.mediadelivery\.net\//, r => r.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>test player</title>' }));
+  await p.route(/assets\.mediadelivery\.net\/playerjs\//, r => r.fulfill({ status: 200, contentType: 'text/javascript', body: 'window.playerjs={Player:function(){var h={};return {on:function(e,f){h[e]=f;if(e==="ready")setTimeout(f,0);},off:function(){},setCurrentTime:function(t){window.__flSeek=t;}};}};' }));
+  await fresh(p);
+  const show = async () => { await p.evaluate(async () => { await LGClub.refresh(); await LGCourse.load(true); await LGLessons.load(true); await LGLessons.loadProg(true); if (typeof LGOnboard !== 'undefined') LGOnboard.sessionReady(sbUser); switchTab('lessons'); }); await sleep(500); };
+  await show();
+  const txt = sel => p.evaluate(s => { const e = document.querySelector(s); return e ? e.innerText.replace(/\s+/g, ' ').trim() : ''; }, sel);
+  let t = await txt('#t-lessons');
+  const shelfBits = await p.evaluate(() => {
+    const box = document.getElementById('t-lessons'); const shelf = box.querySelector('.c2-shelf'); const sum = box.querySelector('.fl-sum');
+    const text = box.innerText.replace(/\s+/g, ' ');
+    return {
+      above: !!(shelf && sum && (shelf.compareDocumentPosition(sum) & Node.DOCUMENT_POSITION_FOLLOWING)),
+      hasSum: !!sum,
+      module: /module 1: your first song/i.test(text),
+      welcome: /Welcome: how this works/.test(text),
+      vault: /Your bonus downloads/.test(text),
+      bump: /Finger Autopilot/.test(text),
+      count: /0 of 8 done/.test(text)
+    };
+  });
+  row(shelfBits.above && shelfBits.count && shelfBits.module && shelfBits.welcome && shelfBits.vault && !shelfBits.bump, 'Course: a Core Chord Formula owner sees that shelf at the top, by module, 0 of 8 done, and not the bumps', JSON.stringify(shelfBits));
+  const homeCard = await txt('#t-home');
+  row(!/Start lesson 1 now/.test(t) && !/Start lesson 1 now/.test(homeCard) && !/members' area/.test(t + homeCard), 'Course: the portal "Start lesson 1 now" card is gone once the course is in the app', 'no portal card');
+  await p.evaluate(() => switchTab('home')); await sleep(200);
+  t = await txt('#t-home .fl-today');
+  row(/today's lesson/i.test(t) && /welcome: how this works/i.test(t) && /core chord formula/i.test(t), "Course: Home's Today's lesson is the owner's next course lesson", t.slice(0, 140));
+  await p.evaluate(() => flOpen(74)); await sleep(300);
+  const welcome = await p.evaluate(() => ({ text: document.getElementById('t-lesson').innerText, html: document.querySelector('.c2-words') ? document.querySelector('.c2-words').innerHTML : '', frame: !!document.getElementById('flFrame') }));
+  row(/Welcome words/.test(welcome.text) && !/script|alert/.test(welcome.html) && !welcome.frame, 'Course: the welcome lesson shows its words, with no video and no script', welcome.text.slice(0, 80));
+  await p.evaluate(() => flOpen(76)); await sleep(700);
+  t = await txt('#t-lesson .fp-box');
+  row(/Practise this/.test(t) && /Chord library: G/.test(t), 'Course: Practise this reads the lesson sentence as chord names', t.slice(0, 80));
+  await p.tap('#fpGo'); await sleep(250);
+  const chord = await p.evaluate(() => { const d = document.getElementById('chordDetail'); return d && d.classList.contains('show') ? d.innerText.slice(0, 40) : ''; });
+  await p.evaluate(() => { if (typeof closeChordDetail === 'function') closeChordDetail(); });
+  row(/^G\b/.test(chord), 'Course: Practise this opens the G chord', chord);
+  await p.waitForFunction(() => { const c = LGLessons._cur(); return !!(c && c.player); }, null, { timeout: 5000 });
+  await p.evaluate(async () => { const c = LGLessons._cur(); c.playing = true; c.last = null; for (let s = 0; s <= 91; s++) LGLessons._onTime(s, 100); });
+  for (let i = 0; i < 20 && !(srvProg.find(x => x.lesson_id === 76 && x.done_at)); i++) await sleep(100);
+  const watched = await p.evaluate(() => ({ done: LGLessons.isDone(76), share: LGLessons.share(76, 100) }));
+  row(watched.done && watched.share >= 0.9 && !!(srvProg.find(x => x.lesson_id === 76 && x.done_at)), 'Course: watching 90% ticks the lesson and saves it to the account', Math.round(watched.share * 100) + '%');
+  await p.evaluate(() => switchTab('lessons')); await sleep(300);
+  const ticked = await p.evaluate(() => { const rows = [...document.querySelectorAll('#t-lessons .c2-shelf .fl-row')]; const row = rows.find(e => /Your first two chords/.test(e.innerText)); return row ? row.className : ''; });
+  row(/\bdone\b/.test(ticked), 'Course: the tick shows on the shelf', ticked);
+  srvProg = srvProg.filter(x => x.lesson_id !== 77).concat([{ lesson_id: 77, position_s: 40, seen: '', watched_s: 0, done_at: null, rev: 0 }]);
+  await p.evaluate(async () => { await LGLessons.loadProg(true); switchTab('lessons'); }); await sleep(300);
+  const resume = await p.evaluate(() => { const rows = [...document.querySelectorAll('#t-lessons .c2-shelf .fl-row')]; const row = rows.find(e => /The C chord/.test(e.innerText)); return row ? row.innerText.replace(/\s+/g, ' ') : ''; });
+  row(/resume at 0:40/.test(resume), 'Course: a lesson resumes where the other device got to', resume.slice(0, 80));
+  srvProg = srvProg.map(x => x.lesson_id === 77 ? Object.assign({}, x, { done_at: new Date().toISOString() }) : x);
+  await p.evaluate(async () => { await LGLessons.loadProg(true); switchTab('lessons'); }); await sleep(300);
+  const other = await p.evaluate(() => ({ done: LGLessons.isDone(77), text: (() => { const rows = [...document.querySelectorAll('#t-lessons .c2-shelf .fl-row')]; const row = rows.find(e => /The C chord/.test(e.innerText)); return row ? row.className : ''; })() }));
+  row(other.done && /done/.test(other.text), 'Course: a tick saved on another device shows on this one', other.text);
+  await p.evaluate(() => { window.__fpTabs = []; window.open = () => { const w = { closed: false, document: { write() {}, close() {} }, location: {}, close() { w.closed = true; } }; window.__fpTabs.push(w); return w; }; flOpen(83); });
+  await sleep(300);
+  t = await txt('#t-lesson');
+  row(/Campfire ready checklist/.test(t) && /Getting-Started Sheet/.test(t) && /offers\.leanguitarist\.com/.test(await p.content()), 'Course: the Bonus Vault lists its download and the getting-started link', t.slice(0, 120));
+  await p.tap('#t-lesson .c2-file'); await sleep(400);
+  const file = await p.evaluate(() => { const w = window.__fpTabs[window.__fpTabs.length - 1]; return w ? (w.location.href || '') : ''; });
+  row(/campfire-ready-checklist\.pdf/.test(file), 'Course: an owner opens a Bonus Vault file through a signed link', file.slice(0, 100));
+  refuse = true;
+  await p.evaluate(() => flOpen(76)); await sleep(500);
+  t = await txt('#t-lesson');
+  row(/part of Core Chord Formula/.test(t) && /bought it/.test(t) && !(await p.$('#flFrame')), 'Course: a refused video address shows the course lock, not the club card', t.slice(0, 140));
+  keys = ['finger-autopilot']; refuse = false; member = false;
+  await show();
+  t = await txt('#t-lessons');
+  row(/Finger Autopilot/.test(t) && /0 of 1 done/.test(t) && !/Core Chord Formula/.test(t) && !/Getting started with your pick/.test(t) && !/Rhythm Range/.test(t), 'Course: a Finger Autopilot owner sees only that bump', t.slice(0, 140));
+  keys = []; member = true;
+  await show();
+  t = await txt('#t-lessons');
+  const noShelf = await p.evaluate(() => !document.querySelector('#t-lessons .c2-shelf'));
+  row(noShelf && /Club lesson one/.test(t) && !/Core Chord Formula/.test(t) && !/Finger Autopilot/.test(t) && !/Getting started with your pick/.test(t), 'Course: a club member who does not own a course sees no course shelf', t.slice(0, 140));
+  await p.evaluate(() => flOpen(75)); await sleep(200);
+  t = await txt('#t-lesson');
+  row(/isn't in the library/.test(t), 'Course: a club member who opens a course lesson by its number is kept out', t.slice(0, 80));
+} catch (e) { row(false, 'Course shelves', String(e.message || e).split('\n')[0]); }
 
 const ee = allErrs();
 row(true, 'Page loads refused by the host', refused.loads ? `${refused.loads} refused and loaded again on a later try (Netlify limiting repeated loads)` : 'none');

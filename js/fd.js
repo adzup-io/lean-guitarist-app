@@ -11,7 +11,7 @@ function founderCard(){
   return '<div class="card fc-card fd-card"><div class="k">Founding member</div>'+
     '<h3>Your app stays free</h3>'+
     '<p>As a founding member, the Lean Guitarist app is free for you. Core Chord Formula and its Song Library of 100+ songs are already yours.</p>'+
-    '<p>Joakim\'s full lesson library is a paid upgrade, in the Lean Guitarist Club.</p>'+
+    (LGClub.isGranted()?'<p class="fd-open">Joakim\'s lesson library is open for you. Every lesson is open on the Lessons tab.</p>':'<p>Joakim\'s full lesson library is a paid upgrade, in the Lean Guitarist Club.</p>')+
     '<p class="fc-price">'+esc(CLUB_PRICE)+'</p>'+
     (LGClub.JOIN_URL?'<button class="btn fc-btn" type="button" onclick="openClub()">See the upgrade</button>':'<p class="fc-soon">Opening soon</p>')+
     (w?'<p class="fd-wait" role="status">If you joined the Club, it can take up to 30 minutes to reach the app. Stay signed in with the email you joined with.</p><button class="btn ghost fc-btn" type="button" onclick="clubCheckNow()">Check again</button>':'')+

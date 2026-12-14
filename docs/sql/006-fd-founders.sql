@@ -1,8 +1,9 @@
 -- FD: founding members and the lesson library on request (Supabase project leanguitar, xoyatbnihfnbovnstewu).
 -- Cliff, 7 and 9 Dec 2026 (plan v2: https://claude.ai/artifact/EiARDjfTwRLVLairZar1tN):
 --   founders (GHL tag "app founding member") keep the app free and see a founders' message, not the
---   club card; Joakim's lesson library stays a paid upgrade (the Lean Guitarist Club). A founder or
---   buyer who asks gets the library by hand: GHL tag "library granted". Neither is ever a club member:
+--   club card; Joakim's lesson library stays a paid upgrade (the Lean Guitarist Club). The library is
+--   opened by hand with the GHL tag "library granted", meant for a founder who asks; only Cliff puts the
+--   tag on, so it works for anyone he puts it on (Cliff, 12 Dec 2026). Neither is ever a club member:
 --   club_until and club_status stay club-only.
 -- Run after 004-fl-lessons.sql, 005-fp-printables.sql and 005-fe-exercise-progress.sql.
 -- Safe to run again: columns are added if missing; the three checks are replaced.
