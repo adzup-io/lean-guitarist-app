@@ -42,5 +42,20 @@ eq("an entry from the future (clock changed) reads as none", P.load(T,s), "");
 const throwing={getItem(){throw new Error("blocked");},setItem(){throw new Error("blocked");},removeItem(){throw new Error("blocked");}};
 eq("storage that throws (private mode): no crash, no email", (P.save("a@b.co",T,throwing),P.load(T,throwing)), "");
 
+/* Which send is current (shared by every tab): outside check round 3 */
+s=mem(); let a=P.begin(s), b2=P.begin(s);
+eq("an older send answering after a newer one does not save", P.saveIf(a,"old@b.co",T,s), false);
+eq("...and the newer one does", P.saveIf(b2,"new@b.co",T,s), true);
+eq("...so the newer email is kept", P.load(T,s), "new@b.co");
+s=mem(); a=P.begin(s); P.save("a@b.co",T,s); const r=P.begin(s); P.clear(s);
+eq("a send whose entry was cleared (Use a different email, sign-in, sign-out) does not save", P.saveIf(r,"a@b.co",T,s), false);
+eq("...and nothing is restored", P.load(T,s), "");
+s=mem(); P.save("a@b.co",T,s); const late=P.begin(s);
+eq("the old entry expiring meanwhile does not stop a resend", P.load(T+61*MIN,s), "");
+eq("...the resend answering after the hour saves", P.saveIf(late,"a@b.co",T+61*MIN,s), true);
+eq("...and starts a fresh hour", P.load(T+100*MIN,s), "a@b.co");
+s=mem(); const keep=P.begin(s); P.load(T,s);
+eq("reading with nothing saved does not end a send in flight", P.saveIf(keep,"a@b.co",T,s), true);
+
 console.log(fails?fails+" failed":"all passed");
 process.exit(fails?1:0);

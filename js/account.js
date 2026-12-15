@@ -447,15 +447,13 @@ async function sendCode(resend){
   if(b){ b.textContent="Sending..."; b.disabled=true; }
   opsCost("sign-in: send code");
   const round=++codeRound;
-  /* A resend whose saved email is cleared meanwhile (Use a different email or signed in,
-     in this or another tab) must not write it back. */
-  const had=(resend&&typeof LGPendingCode!=="undefined")?LGPendingCode.load():"";
+  const req=(typeof LGPendingCode!=="undefined")?LGPendingCode.begin():""; /* this send is now the current one, in every tab */
   try{
     const {error}=await sb.auth.signInWithOtp({email:em,options:{emailRedirectTo:window.location.origin+window.location.pathname}});
     if(error) throw error;
     if(round!==codeRound){ if(b){ b.textContent=label; b.disabled=false; } return; } /* the player moved on meanwhile */
     pendingEmail=em;
-    if(typeof LGPendingCode!=="undefined" && !(had && LGPendingCode.load()!==had)) LGPendingCode.save(em); /* kept for an hour if the player leaves to read the code */
+    if(typeof LGPendingCode!=="undefined") LGPendingCode.saveIf(req,em); /* kept for an hour if the player leaves to read the code, unless a newer send or a clear came first */
     if(resend){ toast("New code sent"); if(b){ b.textContent=label; b.disabled=false; } }
     else showSignin("code",{email:em});
   }catch(e){ toast(authErr(e,"Could not send code, try again")); if(b){ b.textContent=label; b.disabled=false; } }

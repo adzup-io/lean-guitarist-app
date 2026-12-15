@@ -17,7 +17,10 @@ const LGPendingCode=(function(){
     try{ st.setItem(KEY,JSON.stringify({email:em,at:at})); }catch(_){ return; }
     if(!s) expireLater(at);
   }
-  function clear(s){ const st=store(s); if(!st) return; try{ st.removeItem(KEY); }catch(_){} }
+  /* drop: only the saved email (an expired or broken entry). clear: the email and the
+     current send (Use a different email, sign-in, sign-out). */
+  function drop(st){ try{ st.removeItem(KEY); }catch(_){} }
+  function clear(s){ const st=store(s); if(!st) return; drop(st); try{ st.removeItem("lg-pending-code-req"); }catch(_){} }
   /* While the page stays open, the entry is removed when its hour is up (a page
      cannot remove anything while it is closed: then the next start removes it). */
   let timer=null;
@@ -34,13 +37,31 @@ const LGPendingCode=(function(){
     const st=store(s); if(!st) return "";
     let v=null;
     try{ v=JSON.parse(st.getItem(KEY)||"null"); }catch(_){ v=null; }
-    if(!v) { clear(st); return ""; }
+    if(!v) { drop(st); return ""; }
     const t=typeof now==="number"?now:Date.now();
     const ok=typeof v.email==="string" && v.email.indexOf("@")>0 && typeof v.at==="number" && t-v.at>=0 && t-v.at<MAX_AGE;
-    if(!ok){ clear(st); return ""; }
+    if(!ok){ drop(st); return ""; }
     if(!s) expireLater(v.at);
     return v.email;
   }
-  return {KEY,MAX_AGE,save,load,clear};
+  /* Which send is current, shared by every tab of this app (outside check round 3):
+     begin() marks a new send as current; a send may save only while it is still
+     current (saveIf), so an older send that answers late never overwrites a newer
+     one or an entry cleared by Use a different email, sign-in or sign-out (clear()
+     ends the current send too). It does not depend on the old entry, so a resend
+     that answers just after the hour still starts a fresh hour. */
+  const REQ="lg-pending-code-req";
+  function begin(s){
+    const st=store(s); const id=Date.now().toString(36)+Math.random().toString(36).slice(2,10);
+    if(!st) return id;
+    try{ st.setItem(REQ,id); }catch(_){ }
+    return id;
+  }
+  function current(id,s){
+    const st=store(s); if(!st) return true;
+    try{ const v=st.getItem(REQ); return v===null?false:v===id; }catch(_){ return true; } /* storage unreadable: nothing is kept anyway */
+  }
+  function saveIf(id,email,now,s){ if(!current(id,s)) return false; save(email,now,s); return true; }
+  return {KEY,REQ,MAX_AGE,save,load,clear,begin,current,saveIf};
 })();
 if(typeof module!=="undefined" && module.exports) module.exports={LGPendingCode};
