@@ -25,11 +25,11 @@ Resend or an AI model.
 |---|---|
 | Build | None: the repo root is the site |
 | Run it | `python3 -m http.server 8080` in the repo root, then http://localhost:8080 |
-| Unit tests | `for t in tests/*.test.js; do node "$t" \|\| exit 1; done` (workflow "App unit tests") |
+| Unit tests | `node tests/<name>.test.js` for each test file; each exits 1 on a failure (workflow "App unit tests") |
 | Click test | `cd tests/click && npm ci && npx playwright install chromium && node click-test.mjs local` (workflow "App click test"; also runs on each Netlify preview, after every deploy of `main` and every morning on the live app) |
 | Deploy | Netlify site `leanguitar` publishes `main` on its own. **A merge to `main` is a deploy.** Each pull request gets `https://deploy-preview-<PR>--leanguitar.netlify.app` |
 
-`main` takes pull requests only and needs "Click test (local copy)" to pass. Never push to `main`.
+`main` takes pull requests only; `CLAUDE.md` says both checks must pass (GitHub's branch protection currently names only "Click test (local copy)"). Never push to `main`.
 
 ## Where secrets live
 
