@@ -53,8 +53,9 @@ Tested 9 Dec 2026: all four answer 302 with a session; 16 of 16 rows pass. (That
 
 ## Making the link
 
-On Cliff's Mac: `bash tools/test-link.sh` (live app) or `bash tools/test-link.sh <preview address>`.
-The key is read from `~/.adzup_lea112_test_link_key` and is never written into this repo. It is also in
+On any computer or cloud session: `bash tools/test-link.sh` (live app) or `bash tools/test-link.sh <preview address>`.
+The key is read from the `LEA112_TEST_LINK_KEY` environment variable, else from `~/.adzup_lea112_test_link_key`
+(Cliff's Mac), and is never written into this repo. It is also in
 the n8n credential **"LEA112 | n8n | app test link"** (`h9jRb8XFzgaIbpu1`, query auth, name `k`; n8n refuses an update of it through the API, so a new key
 means deleting it and making it again with the same name).
 
