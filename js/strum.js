@@ -48,6 +48,7 @@ function svPanel(idx){
       <button class="btn ghost sv-slow ${svSlow?"on":""}" aria-pressed="${svSlow}" onclick="svToggleSlow(${idx})">Slow: ${svSlow?"on":"off"}</button>
       <button class="btn ghost sv-step" onclick="svStep(${idx})">Step &rsaquo;</button>
       ${typeof LGHear!=="undefined"?`<button class="btn ghost sv-follow" aria-pressed="false" onclick="svFollowToggle(${idx})">Follow my strum</button>`:""}
+      ${typeof openCoach==="function"?`<button class="btn ghost f8-coachbtn" onclick="openCoach(${idx})">Coach me</button>`:""}
     </div>
     <div class="sv-row">
       <div class="chips sv-views"><button class="chip ${set.view==="me"?"on":""}" data-v="me" onclick="svSet('view','me')">My view</button><button class="chip ${set.view==="mirror"?"on":""}" data-v="mirror" onclick="svSet('view','mirror')">Mirror</button></div>
