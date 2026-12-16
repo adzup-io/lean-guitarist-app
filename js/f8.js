@@ -32,9 +32,10 @@
 
   const st={ idx:0, mode:get(MODE_KEY,"spk")==="hp"?"hp":"spk", bpm:clampBpm(get(BPM_KEY,70)), phase:"idle", built:false };
   function clampBpm(n){ n=Math.round(Number(n)); return isFinite(n)?Math.min(MAX,Math.max(MIN,n)):70; }
+  const who=()=>{ try{ return (typeof plSignedIn==="function"&&plSignedIn()&&typeof sbUser!=="undefined"&&sbUser)?sbUser.id:null; }catch(_){ return null; } };
   function allowed(){ return typeof LGClub!=="undefined" && (LGClub.isMember() || (LGClub.isFounder && LGClub.isFounder())); }
   function lat(mode){ const a=get(LAT_KEY,{}); const v=a&&a[mode||st.mode]; return typeof v==="number"&&v>=0&&v<0.6?v:null; }
-  function setLat(mode,v){ const a=get(LAT_KEY,{})||{}; a[mode]=Math.round(v*10000)/10000; put(LAT_KEY,a); }
+  function setLat(mode,v){ const a={}; ["spk","hp"].forEach(m=>{ const o=lat(m); if(o!=null) a[m]=o; }); a[mode]=Math.round(v*10000)/10000; put(LAT_KEY,a); }
 
   /* ---------- the microphone tap: every sample, with its frame number ---------- */
   const WORKLET="class T extends AudioWorkletProcessor{constructor(){super();this.b=new Float32Array(2048);this.n=0;this.f=0;}"+
@@ -145,22 +146,23 @@
   }
   async function startSetup(thenRun){
     if(st.phase!=="idle") return;
-    st.phase="setup"; flushRun(); render();
-    if(!(await ensureMic())){ st.phase="idle"; render(); return; }
+    st.phase="setup"; flushRun(); run=null; clearResult(); render();
+    const gen=++runGen;
+    if(!(await ensureMic())){ if(gen===runGen){ st.phase="idle"; render(); } return; }
+    if(gen!==runGen) return;
     if(st.phase!=="setup"){ closeTap(); return; }
     const hp=st.mode==="hp", c=input.ctx, sr=input.sampleRate;
-    say(hp?"Timing setup: strum once on each of the 8 clicks.":"Timing setup: keep the room quiet. The app plays 8 clicks and listens to them.");
+    say(hp?"Timing setup: 2 clicks to get ready, then strum once on each of the next 8.":"Timing setup: keep the room quiet. The app plays 10 clicks and listens to the last 8.");
     const ear=hp?LGCoach.strumEar(sr):LGCoach.clickEar(sr), heard=[];
     listener=(x,f)=>{ ear.push(x,f).forEach(e=>heard.push(e.t)); };
     const clock=LGClock.create({bpm:hp?80:100,beatsPerBar:4,subdivision:1,onSchedule(t){ if(t.index>=10) return; tick(t.time,t.beat===0,clock.output,!hp); }});
     const t0=clock.start(), spb=60/clock.bpm;
     const times=[]; for(let i=2;i<10;i++) times.push(t0+i*spb);   /* two clicks to settle, then 8 measured */
-    setup={clock};
+    const cur={clock}; setup=cur;
     const done=t0+10*spb+0.8;
-    await new Promise(r=>{ const h=setInterval(()=>{ if(!setup||c.currentTime>=done){ clearInterval(h); r(); } },100); });
-    clock.stop(); listener=null;
-    if(!setup){ return; }
-    setup=null;
+    await new Promise(r=>{ cur.end=r; cur.h=setInterval(()=>{ if(setup!==cur||c.currentTime>=done){ clearInterval(cur.h); r(); } },100); });
+    if(setup!==cur) return;                       /* stopped: stopRun already released the clock and microphone */
+    clock.stop(); listener=null; setup=null;
     const offs=times.map(T=>{ let best=null; heard.forEach(t=>{ const d=t-T; if(d>-0.05&&d<0.6&&(best==null||Math.abs(d)<Math.abs(best))) best=d; }); return best; }).filter(v=>v!=null);
     const r=LGCoach.settle(offs,hp?{need:5,within:0.05}:{});
     st.phase="idle";
@@ -173,7 +175,7 @@
   let run=null;   /* {t0, spt, idx, bpm, mode, rounds:[...], round, carry:[], last, started, streak, cheerAt, clock, timer} */
   async function startRun(){
     if(st.phase!=="idle") return;
-    flushRun();
+    flushRun(); run=null; clearResult();
     if(lat()==null) return startSetup(true);
     st.phase="count"; render();
     const gen=++runGen;
@@ -190,7 +192,7 @@
       onTick(t){ if(t.sub!==0) return; beatDot(t.beat); if(t.bar===0&&run) say("Count in: "+(t.beat+1)); else if(t.bar===1&&t.beat===0&&run&&!run.round) say("Strum when you're ready."); }});
     const t0=clock.start();
     run={t0,spt:60/st.bpm/2,idx:st.idx,pat:pat.steps,name:pat.name,bpm:st.bpm,mode:st.mode,rounds:[],round:null,carry:[],
-      last:t0+8*(60/st.bpm/2),started:c.currentTime,streak:0,cheerAt:0,clock,timer:0,saved:false,d,doneTo:-1e9};
+      last:t0+8*(60/st.bpm/2),started:c.currentTime,wall:performance.now(),streak:0,cheerAt:0,clock,timer:0,saved:false,d,doneTo:-1e9,who:who()};
     listener=(x,f)=>{ ear.push(x,f).forEach(e=>strum(e.t-d)); };
     run.timer=setInterval(()=>step(c),100);
     if(typeof LGHands!=="undefined") LGHands.arm("coach",()=>stopRun("The live coach stopped by itself."),"The live coach stopped");
@@ -241,6 +243,7 @@
     run.rounds.push(out); showResult(out);
   }
 
+  function clearResult(){ const el=$("f8Result"); if(el) el.innerHTML=""; }
   /* ---------- the result after each round ---------- */
   const COL={on:"#048c0d",early:"#003c98",late:"#b07a1c"};  /* the app's green and blue, and amber: no red */
   function showResult(r){
@@ -257,30 +260,33 @@
       '<div class="f8-big">On the beat: '+r.on+' of '+r.of+' strums you played</div>'+
       (r.of?'<div class="f8-sub">'+r.early+' early, '+r.late+' late'+(r.missed?'. '+r.missed+' left out (shown faint, not counted)':'')+'.</div>':'<div class="f8-sub">The coach didn\'t hear strums on the pattern in this round.</div>')+
       svg+'<div class="f8-legend"><span><i style="background:'+COL.early+'"></i>Early</span><span><i style="background:'+COL.on+'"></i>On the beat</span><span><i style="background:'+COL.late+'"></i>Late</span></div>'+
-      '<button type="button" class="btn ghost f8-right" aria-pressed="'+r.x+'">'+(r.x?"Left out of your counts. Count it again":"I played it right")+'</button>'+
+      (run.saved?'':'<button type="button" class="btn ghost f8-right" aria-pressed="'+r.x+'">'+(r.x?"Left out of your counts. Count it again":"I played it right")+'</button>')+
       (r.x?'<div class="f8-sub">This round is kept but left out of your counts.</div>':'')+'</div>';
-    el.querySelector(".f8-right").onclick=()=>{ r.x=!r.x; showResult(r); };
+    const b=el.querySelector(".f8-right"); if(b) b.onclick=()=>{ if(run&&!run.saved){ r.x=!r.x; showResult(r); } };
     if(!r.shown){ r.shown=true; try{ el.scrollIntoView({block:"nearest",behavior:"smooth"}); }catch(_){} }
   }
 
   function stopRun(msg){
-    if(setup){ try{ setup.clock.stop(); }catch(_){} setup=null; listener=null; closeTap(); st.phase="idle"; render(); if(msg) say(msg); return; }
+    if(setup){ try{ setup.clock.stop(); }catch(_){} clearInterval(setup.h); const e=setup.end; setup=null; if(e) e(); listener=null; closeTap(); st.phase="idle"; render(); if(msg) say(msg); return; }
     if(!run||run.stopped){ if(st.phase!=="idle"){ st.phase="idle"; closeTap(); render(); } return; }
     run.stopped=true;
     clearInterval(run.timer); try{ run.clock.stop(); }catch(_){}
     if(typeof LGHands!=="undefined") LGHands.disarm("coach");
     listener=null;
     const c=input&&input.ctx;
+    if(run.round){ run.carry.forEach(t=>run.round.strums.push(t)); run.carry=[]; }
     if(run.round && run.round.strums.length>=4) finishRound(); else run.round=null;
-    run.secs=c?Math.round(c.currentTime-run.started):0;
+    run.secs=Math.round((performance.now()-run.wall)/1000);
     closeTap(); st.phase="idle"; beatDot(-1);
-    render(); say(msg||(run.rounds.length?"Stopped. Your counts are saved.":"Stopped."));
+    render(); say(msg||(run.rounds.length?"Stopped. Your counts are kept when you close the coach or start again.":"Stopped. Fewer than 4 strums in the round, so nothing was counted."));
   }
   /* saved when the next run starts, the coach closes or the app goes to the background,
      so "I played it right" can still change the last round */
   function flushRun(){
     if(!run||run.saved||!run.stopped) return;
     run.saved=true;
+    const last=run.rounds[run.rounds.length-1]; if(last&&$("f8Result")&&$("f8Result").innerHTML) showResult(last);
+    if(run.who!==who()) return;                   /* signed out or changed account since the run: not saved to the new one */
     const kept=run.rounds.filter(r=>!r.x), sum=k=>kept.reduce((a,r)=>a+r[k],0);
     if(run.rounds.length && typeof msAdd==="function")
       msAdd("strum",run.name,{c:1,on:sum("on"),of:sum("of"),e:sum("early"),l:sum("late"),m:sum("missed"),r:run.rounds.length,x:run.rounds.length-kept.length,p:PATTERNS[run.idx].id,md:run.mode==="hp"?"h":"s"},run.bpm);
@@ -292,7 +298,8 @@
   function renderTrend(){
     const el=$("f8Trend"); if(!el) return;
     if(!allowed()||typeof msView!=="function"){ el.hidden=true; return; }
-    const list=msView("strum").filter(e=>e.n&&e.n.c===1&&e.n.of>0).sort((a,b)=>String(a.at).localeCompare(String(b.at))).slice(-20);
+    const ok=v=>typeof v==="number"&&isFinite(v)&&v>=0&&v<100000;
+    const list=msView("strum").filter(e=>e.n&&e.n.c===1&&ok(e.n.on)&&ok(e.n.of)&&e.n.of>0&&e.n.on<=e.n.of).sort((a,b)=>String(a.at).localeCompare(String(b.at))).slice(-20);
     if(!list.length){ el.hidden=true; return; }
     const W=300, H=70, P=6, pts=list.map((e,i)=>[list.length===1?W/2:P+i*(W-2*P)/(list.length-1), H-P-(e.n.on/e.n.of)*(H-2*P)]);
     const last=list[list.length-1];
@@ -302,7 +309,7 @@
       '<line x1="0" y1="'+P+'" x2="'+W+'" y2="'+P+'" stroke="#efebe5"/><line x1="0" y1="'+(H-P)+'" x2="'+W+'" y2="'+(H-P)+'" stroke="#efebe5"/>'+
       (pts.length>1?'<polyline points="'+pts.map(p=>p[0].toFixed(1)+","+p[1].toFixed(1)).join(" ")+'" fill="none" stroke="#048c0d" stroke-width="2"/>':'')+
       pts.map(p=>'<circle cx="'+p[0].toFixed(1)+'" cy="'+p[1].toFixed(1)+'" r="3" fill="#048c0d"/>').join("")+'</svg>'+
-      '<p class="f8-sub">Last run: '+last.n.on+' of '+last.n.of+' strums on the beat, '+escH(last.l)+(last.t?', '+last.t+' beats a minute':'')+'.</p>';
+      '<p class="f8-sub">Last run: '+last.n.on+' of '+last.n.of+' strums on the beat, '+escH(last.l)+(ok(last.t)?', '+Math.round(last.t)+' beats a minute':'')+'.</p>';
     el.hidden=false;
   }
 
@@ -326,7 +333,7 @@
   };
   document.addEventListener("visibilitychange",()=>{ if(document.hidden){ stopRun(""); flushRun(); } });
   window.addEventListener("pagehide",()=>{ stopRun(""); flushRun(); });
-  if(typeof LGClub!=="undefined"&&LGClub.onChange) LGClub.onChange(()=>{ renderTrend(); if($("coachModal")&&$("coachModal").classList.contains("show")&&st.phase==="idle") render(); });
+  if(typeof LGClub!=="undefined"&&LGClub.onChange) LGClub.onChange(()=>{ if(st.phase!=="idle"&&(!allowed()||(run&&run.who!==who()))){ stopRun("The live coach stopped because your account changed."); } renderTrend(); if($("coachModal")&&$("coachModal").classList.contains("show")&&st.phase==="idle") render(); });
   window.addEventListener("load",()=>setTimeout(renderTrend,0));
   window.LGCoachUI={open:window.openCoach,close:window.closeCoach,renderTrend,state:st,get run(){ return run; }};
 })();

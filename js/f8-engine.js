@@ -136,8 +136,9 @@
     const KEEP=Math.round(2/hopS), PRE=Math.round(0.03/hopS), POST=Math.round((opts.post||0.0075)/hopS), WAIT=Math.round((opts.after||0.13)/hopS);
     const AVG=Math.round(0.1/hopS), BACK=Math.round(0.03/hopS);
     /* a peak counts at MIN, or above the last 0.1 s's average flux times K plus half of MIN.
-       Tuned on the F8 test tracks: 22 finds most soft up strums at 160 bpm, while people talking
-       at -42 dB or the phone speaker's click almost never make a strum of their own. */
+       Tuned on the F8 test tracks: MIN 26 everywhere, halved (EXP) within 0.08 s of a strum the
+       pattern expects, finds most soft up strums at 160 bpm, while people talking at -42 dB or
+       the phone speaker's click almost never make a strum of their own. */
     const EXP=opts.exp!=null?opts.exp:0.5, MIN=opts.min!=null?opts.min:26, K=opts.k!=null?opts.k:1.6, REF=opts.refract||0.09, FLOOR=opts.floor!=null?opts.floor:-70;
     const RISE=opts.rise!=null?opts.rise:0.5;          /* the rise starts where the flux is under half its peak */
     const LEAD=opts.lead!=null?opts.lead:0.012;        /* the flux peaks this long after the attack starts */
