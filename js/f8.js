@@ -23,7 +23,7 @@
    - Sound is judged on this device only; no sound is kept or sent. */
 (function(){
   const MODE_KEY="lg_f8_mode", LAT_KEY="lg_f8_lat", BPM_KEY="lg_f8_bpm";
-  const MIN=40, MAX=160, BARS=8, QUIET=8, TOL=0.06, DECIDE=0.16; /* DECIDE: the ear's decision delay, with room */
+  const MIN=40, MAX=160, BARS=8, QUIET=8, TOL=0.06, DECIDE=0.22; /* DECIDE: the ear's decision delay (about 0.14 s), with room */
   const CHEERS=["Steady.","Locked in.","Right on the beat.","Nice and even.","That's the groove."];
   const $=id=>document.getElementById(id);
   const get=(k,d)=>{ try{ return (typeof LS!=="undefined")?LS.get(k,d):(JSON.parse(localStorage.getItem(k))??d); }catch(_){ return d; } };
@@ -172,7 +172,10 @@
     st.phase="count"; render();
     if(!(await ensureMic())){ st.phase="idle"; render(); return; }
     if(st.phase!=="count"){ closeTap(); return; }   /* stopped while the microphone was starting */
-    const c=input.ctx, sr=input.sampleRate, d=lat(), ear=LGCoach.strumEar(sr);
+    const c=input.ctx, sr=input.sampleRate, d=lat();
+    /* the ear takes a softer strum where the pattern expects one (within 0.08 s of a strum slot) */
+    const ear=LGCoach.strumEar(sr,{expect:t=>{ if(!run) return false; const u=t-d, n=Math.round((u-run.t0)/run.spt);
+      return n>=7 && run.pat[((n%8)+8)%8]!=="-" && Math.abs(u-(run.t0+n*run.spt))<0.08; }});
     const pat=PATTERNS[st.idx];
     const clock=LGClock.create({bpm:st.bpm,beatsPerBar:4,subdivision:2,
       onSchedule(t){ if(t.sub===0) tick(t.time,t.downbeat,clock.output,false); },

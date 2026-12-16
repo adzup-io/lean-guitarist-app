@@ -129,33 +129,36 @@
     const c0=Math.floor(3500/(sr/N)), c1=Math.ceil(4600/(sr/N));
     const LAG=Math.max(1,Math.round((opts.lag||0.01)/hopS));
     const win=new Float32Array(N); for(let i=0;i<N;i++) win[i]=0.5-0.5*Math.cos(2*Math.PI*i/(N-1));
-    const ring=new Float32Array(N); let rp=0, filled=0, inHop=0, frame=0, hopIdx=0;
+    const ring=new Float32Array(N); let rp=0, filled=0, inHop=0, frame=0;
     const re=new Float64Array(N), im=new Float64Array(N);
     const specs=[];                                    /* the last LAG+1 log spectra */
     const fl=[], lv=[];                                /* flux and level per hop, last 2 s */
-    const KEEP=Math.round(2/hopS), PRE=Math.round(0.03/hopS), POST=Math.round((opts.post||0.0075)/hopS), WAIT=Math.round((opts.after||0.09)/hopS);
-    const AVG=Math.round(0.1/hopS);
-    const MIN=opts.min!=null?opts.min:30, K=opts.k!=null?opts.k:1.6, REF=opts.refract||0.09, FLOOR=opts.floor!=null?opts.floor:-70;
+    const KEEP=Math.round(2/hopS), PRE=Math.round(0.03/hopS), POST=Math.round((opts.post||0.0075)/hopS), WAIT=Math.round((opts.after||0.13)/hopS);
+    const AVG=Math.round(0.1/hopS), BACK=Math.round(0.03/hopS);
+    /* a peak counts at MIN, or above the last 0.1 s's average flux times K plus half of MIN.
+       Tuned on the F8 test tracks: 22 finds most soft up strums at 160 bpm, while people talking
+       at -42 dB or the phone speaker's click almost never make a strum of their own. */
+    const EXP=opts.exp!=null?opts.exp:0.5, MIN=opts.min!=null?opts.min:26, K=opts.k!=null?opts.k:1.6, REF=opts.refract||0.09, FLOOR=opts.floor!=null?opts.floor:-70;
+    const RISE=opts.rise!=null?opts.rise:0.5;          /* the rise starts where the flux is under half its peak */
     const LEAD=opts.lead!=null?opts.lead:0.012;        /* the flux peaks this long after the attack starts */
     let lastT=-1e9; const out=[];
     /* the fine level for timing: 200 Hz to 8 kHz, the click's note cut out, every 1.25 ms over 2.5 ms */
     const fh=biquad("hp",200,0.707,sr), fn1=biquad("notch",CLICK_HZ,3,sr), fn2=biquad("notch",CLICK_HZ,3,sr);
     const fhop=Math.max(16,Math.round(sr*0.00125)), fhopS=fhop/sr, FKEEP=Math.round(2/fhopS);
     const env=[]; let facc=0, fin=0, fprev=0;
-    /* when the strum is heard: the loudest fine level from 25 ms before to 90 ms after the flux
-       peak; then the first moment within 6 dB of it, after the quietest moment of the 60 ms before
-       (so the chord still ringing from the strum before is never taken) */
-    function when(tPeak){
-      const endT=frame/sr, idx=t=>env.length-1-Math.round((endT-t)/fhopS);
-      const a=Math.max(1,idx(tPeak-0.025)), b=Math.min(env.length-1,idx(tPeak+(opts.after||0.09)));
-      if(b<=a) return tPeak;
-      let pk=a; for(let i=a;i<=b;i++) if(env[i]>env[pk]) pk=i;
-      /* from the last moment 20 dB under the peak (in the 100 ms before it: the quiet before the
-         strum), or else the quietest moment of the 60 ms before (the dip as the last chord fades),
-         forward to the first moment within 6 dB of the peak */
-      let q=-1; for(let i=pk;i>=Math.max(0,pk-Math.round(0.1/fhopS));i--) if(env[i]<=env[pk]-20){ q=i; break; }
-      if(q<0){ const lo=Math.max(0,pk-Math.round(0.06/fhopS)); q=lo; for(let i=lo;i<=pk;i++) if(env[i]<env[q]) q=i; }
-      let i=q; while(i<pk && env[i]<env[pk]-(opts.drop||6)) i++;
+    /* when the strum is heard, on the fine level. The chord still ringing from the strum before is
+       taken away first: its power is the least power in the 15 ms before the rise starts, and only
+       the power above it counts as this strum. Then, from the start of the flux rise, the first
+       moment within 6 dB of this strum's own loudest (up to 80 ms after the flux peak): the moment
+       the full chord arrives, the same rule as the test tracks' truth. */
+    function when(tRise,tPeak){
+      const endT=frame/sr, idx=t=>env.length-1-Math.round((endT-t)/fhopS), P=i=>Math.pow(10,env[i]/10);
+      const s=Math.max(1,idx(tRise)), b=Math.min(env.length-1,idx(tPeak+(opts.win||0.12)));
+      if(b<=s) return tPeak;
+      let base=Infinity; for(let i=Math.max(0,s-Math.round(0.015/fhopS));i<=s;i++) base=Math.min(base,P(i));
+      let pk=0, pki=s; for(let i=s;i<=b;i++){ const e=P(i)-base; if(e>pk){ pk=e; pki=i; } }
+      const lim=pk*Math.pow(10,-(opts.drop||5)/10);
+      let i=s; while(i<pki && P(i)-base<lim) i++;
       return endT-(env.length-1-i)*fhopS;
     }
     function hopDone(){
@@ -168,15 +171,19 @@
       if(specs.length>LAG){ const P=specs[0];
         for(let k=k0;k<=k1;k++){ if(k>=c0&&k<=c1) continue; const ref=Math.max(P[k-1],P[k],P[k+1]); const d=L[k]-ref; if(d>0) f+=d; } }
       fl.push(f); lv.push(10*Math.log10(pw/(N*N)*4+1e-14)); if(fl.length>KEEP){ fl.shift(); lv.shift(); }
-      hopIdx++;
-      /* is the hop POST hops ago a peak? (the decision waits POST hops: 7.5 ms) */
+      /* is the hop WAIT hops ago a peak? (the decision waits 130 ms, for the fine level after it) */
       const n=fl.length-1-Math.max(POST,WAIT); if(n<PRE+1) return;
       const v=fl[n];
       for(let j=n-PRE;j<=n+POST;j++) if(j!==n&&fl[j]>v) return;
       let m=0; const a=Math.max(0,n-AVG); for(let j=a;j<n;j++) m+=fl[j]; m/=Math.max(1,n-a);
-      if(v<MIN||v<m*K+MIN*0.5||lv[n]<FLOOR) return;
-      /* the time: when the strum is heard (the fine level), near the flux peak */
-      const t=when((frame-(fl.length-1-n)*hop)/sr-LEAD);
+      const tAt=h=>(frame-(fl.length-1-h)*hop)/sr-LEAD;
+      /* where the coach expects a strum of the pattern (opts.expect(t) true), a softer strum is
+         enough: the bar drops to EXP of itself there and stays where it is everywhere else */
+      const mn=(opts.expect&&opts.expect(tAt(n)))?MIN*EXP:MIN;
+      if(v<mn||v<m*K+mn*0.5||lv[n]<FLOOR) return;
+      /* the start of the flux rise: back from the peak while the flux stays above half of it (at most 30 ms) */
+      let j=n; while(j-1>=n-BACK && fl[j-1]>=v*RISE) j--;
+      const t=when(tAt(j),tAt(n));
       if(t-lastT<REF) return;
       lastT=t; out.push({t,odf:Math.round(v),level:Math.round(lv[n])});
     }
