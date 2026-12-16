@@ -131,8 +131,13 @@
 
   /* ---------- the timing setup ---------- */
   let setup=null;
-  async function ensureMic(){
-    if(input) return true;
+  let micOpening=null;   /* one opening at a time: a second Start waits for the first instead of opening another */
+  function ensureMic(){
+    if(input) return Promise.resolve(true);
+    if(!micOpening) micOpening=openMic().finally(()=>{ micOpening=null; });
+    return micOpening;
+  }
+  async function openMic(){
     const ok=await LGMic.ask({title:"Let the coach hear your strums",text:"The live coach listens to your strumming and shows which strums land on the beat. The sound stays on this phone; only your counts, tempo and pattern are saved, to your account."});
     if(!ok) return false;
     try{ await openTap(); return true; }
@@ -164,13 +169,16 @@
   }
 
   /* ---------- a run ---------- */
+  let runGen=0;   /* counts Start taps, so a Start that was stopped while the microphone opened cannot carry on */
   let run=null;   /* {t0, spt, idx, bpm, mode, rounds:[...], round, carry:[], last, started, streak, cheerAt, clock, timer} */
   async function startRun(){
     if(st.phase!=="idle") return;
     flushRun();
     if(lat()==null) return startSetup(true);
     st.phase="count"; render();
-    if(!(await ensureMic())){ st.phase="idle"; render(); return; }
+    const gen=++runGen;
+    if(!(await ensureMic())){ if(gen===runGen){ st.phase="idle"; render(); } return; }
+    if(gen!==runGen) return;                           /* a newer Start has taken over */
     if(st.phase!=="count"){ closeTap(); return; }   /* stopped while the microphone was starting */
     const c=input.ctx, sr=input.sampleRate, d=lat();
     /* the ear takes a softer strum where the pattern expects one (within 0.08 s of a strum slot) */
@@ -182,7 +190,7 @@
       onTick(t){ if(t.sub!==0) return; beatDot(t.beat); if(t.bar===0&&run) say("Count in: "+(t.beat+1)); else if(t.bar===1&&t.beat===0&&run&&!run.round) say("Strum when you're ready."); }});
     const t0=clock.start();
     run={t0,spt:60/st.bpm/2,idx:st.idx,pat:pat.steps,name:pat.name,bpm:st.bpm,mode:st.mode,rounds:[],round:null,carry:[],
-      last:t0+8*(60/st.bpm/2),started:c.currentTime,streak:0,cheerAt:0,clock,timer:0,saved:false};
+      last:t0+8*(60/st.bpm/2),started:c.currentTime,streak:0,cheerAt:0,clock,timer:0,saved:false,d,doneTo:-1e9};
     listener=(x,f)=>{ ear.push(x,f).forEach(e=>strum(e.t-d)); };
     run.timer=setInterval(()=>step(c),100);
     if(typeof LGHands!=="undefined") LGHands.arm("coach",()=>stopRun("The live coach stopped by itself."),"The live coach stopped");
@@ -201,6 +209,7 @@
     if(run.pat[k]!=="-"&&Math.abs(off)<=TOL){ run.streak++; const now=performance.now();
       if(run.streak>=6&&now-run.cheerAt>4000){ run.cheerAt=now; run.streak=0; cheer(CHEERS[Math.floor(Math.random()*CHEERS.length)]); } }
     else run.streak=0;
+    if(t<run.doneTo) return;                            /* heard after its round was already judged */
     if(!run.round){ startRound(Math.floor(n/8)); }
     if(t>=run.round.end-run.spt/2){ run.carry.push(t); return; }
     run.round.strums.push(t);
@@ -213,7 +222,9 @@
   function step(c){
     if(!run) return;
     const now=c.currentTime;
-    if(run.round && now-DECIDE>run.round.end+run.spt/2){
+    /* a strum reaches the coach the measured delay d plus the ear's own wait after it was played */
+    if(run.round && now-DECIDE-run.d>run.round.end+run.spt/2){
+      run.doneTo=run.round.end-run.spt/2;
       finishRound();
       const carry=run.carry; run.carry=[];
       if(carry.length){ startRound(Math.floor(slotOf(carry[0])/8)); carry.forEach(t=>{ if(t>=run.round.end-run.spt/2) run.carry.push(t); else run.round.strums.push(t); }); }
