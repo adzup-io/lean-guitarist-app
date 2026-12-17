@@ -2411,7 +2411,8 @@ try {
   const nShown = await p.evaluate(() => LGMore.offers().length);
   const e0 = p.__errs.length; offers = 'FAIL';
   await p.unroute(/\/rest\/v1\/offers/);
-  await p.route(/\/rest\/v1\/offers/, r => r.request().method() === 'OPTIONS' ? J(r, 200, {}) : offers === 'FAIL' ? J(r, 503, { message: 'test: offers down' }) : J(r, 200, offers));
+  let offerReads = 0;
+  await p.route(/\/rest\/v1\/offers/, r => r.request().method() === 'OPTIONS' ? J(r, 200, {}) : (offerReads++, offers === 'FAIL' ? J(r, 503, { message: 'test: offers down' }) : J(r, 200, offers)));
   await p.evaluate(async () => { window.__ctNow = Date.now; const d = Date.now() + 4 * 864e5; Date.now = () => d; await LGMore.load(true); switchTab('lessons'); }); await sleep(400);
   t = await txt('#t-lessons');
   row(!!(await p.$('#t-lessons .c5-link')) && !(await p.$('#t-lessons .c5-card')) && !/\$47|\$27|\$67/.test(t), 'Offers: prices over 3 days old are not shown, and a failed load keeps the More link', t.slice(0, 60));
@@ -2427,6 +2428,12 @@ try {
   await p.tap('#t-more .c5-empty button'); await sleep(800);
   const nBack = await p.evaluate(() => LGMore.offers().length);
   row(nBack === nShown && !/didn't load/.test(await txt('#t-more')), 'Offers: Try again on More loads them once the table answers', nShown + ' -> ' + nBack);
+  // a page left open past the prices' age: coming back to it reads them again before any old button can be used
+  const r0 = offerReads;
+  await p.evaluate(() => { window.__ctNow2 = Date.now; const d = Date.now() + 4 * 864e5; Date.now = () => d; document.dispatchEvent(new Event('visibilitychange')); }); await sleep(800);
+  const leftOpen = await p.evaluate(() => ({ cards: document.querySelectorAll('#t-more .c5-card').length, shown: LGMore.offers().length }));
+  await p.evaluate(() => { Date.now = window.__ctNow2; });
+  row(offerReads > r0 && leftOpen.shown === nShown && leftOpen.cards === nShown, 'Offers: back to a page left open over 3 days, the prices are read again', `${offerReads - r0} read(s), ${leftOpen.cards} cards`);
 
   // an empty table: no card, no link, no price anywhere
   founder = false; offers = []; await show('lessons');

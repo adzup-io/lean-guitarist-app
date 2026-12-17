@@ -74,6 +74,7 @@ const LGMore=(()=>{
   }
 
   const fresh=()=>okAt>0&&Date.now()-okAt<C5_CACHE_MS; /* prices and links older than 3 days are never shown, even in a page left open */
+  const down=()=>(failed||(okAt>0&&!fresh()))&&!(fresh()&&offers.length); /* a failed read, or a copy past its age: say so and offer Try again */
   const offer=k=>fresh()?offers.find(o=>o.key===k)||null:null;
   function isCourse(k){ return C5_COURSES.indexOf(k)>=0; }
   /* owned: the product is on the buyer list, or (the club) the library is open */
@@ -123,7 +124,7 @@ const LGMore=(()=>{
     return '<h3 class="c5-sec">Courses</h3>'+waitHtml()+shelves+locked.map(o=>card(o)).join("")+'<h3 class="c5-sec">Club library</h3>';
   }
   function linkHtml(){
-    if(!signedIn()||(!shown().length&&!failed)) return ""; /* kept after a failed load, so Try again on More can be reached */
+    if(!signedIn()||(!shown().length&&!down())) return ""; /* kept after a failed load, so Try again on More can be reached */
     return '<button class="card c5-link" type="button" onclick="c5More()"><span><b>More from Lean Guitarist</b><small>Courses, the club, teacher checks and live coaching</small></span><span class="c5-chev" aria-hidden="true">&rsaquo;</span></button>';
   }
 
@@ -137,7 +138,7 @@ const LGMore=(()=>{
     }else{
       const list=shown(), rest=list.filter(o=>!owns(o.key)), mine=list.filter(o=>owns(o.key));
       h+=waitHtml();
-      if(!list.length) h+=failed?'<div class="card c5-empty"><p>The offers didn\'t load. Check your connection and try again.</p><button class="btn ghost" type="button" onclick="c5Retry()">Try again</button></div>'
+      if(!list.length) h+=down()?'<div class="card c5-empty"><p>The offers didn\'t load. Check your connection and try again.</p><button class="btn ghost" type="button" onclick="c5Retry()">Try again</button></div>'
         :'<div class="card c5-empty">'+(lastLoad?"Nothing to show right now.":"Loading...")+'</div>';
       h+=rest.map(o=>card(o)).join("");
       if(mine.length) h+='<h3 class="c5-sec">Yours</h3>'+mine.map(o=>card(o)).join("");
@@ -214,11 +215,12 @@ const LGMore=(()=>{
   }
   function onReturn(){
     if(document.visibilityState==="hidden") return;
+    if(signedIn()&&!fresh()){ redrawAll(); load(true); } /* back to a page left open past the prices' age: old buttons go, a fresh read starts */
     const t=trip(), me=uid();
     if(!t) return;
     if(Date.now()-t.at>=C5_TRIP_MS||(me&&t.user&&t.user!==me)){ clearTrip(); return; } /* too old, or another player's */
     if(!me) return; /* sign-in not back yet: the trip waits for it */
-    if(owns(t.key)){ clearTrip(); return; }
+    if(owns(t.key)){ if(waiting&&waiting.key===t.key) stopWaiting(); else clearTrip(); return; } /* it arrived another way: the wait ends too */
     if(waiting&&(waiting.key!==t.key||waiting.at!==t.at)){ if(pollTimer){ clearInterval(pollTimer); pollTimer=null; } waiting=null; } /* a newer checkout replaces the wait */
     if(!waiting){ waiting={key:t.key, since:Date.now(), slow:false, user:me, at:t.at}; redrawAll(); }
     if(!pollTimer&&!waiting.slow) pollTimer=setInterval(tick,C5_POLL_MS);
@@ -239,7 +241,7 @@ const LGMore=(()=>{
   window.addEventListener("pageshow",onReturn);
   if(club()&&club().onChange) club().onChange(()=>{ if(!signedIn()&&waiting) pause(); load(); onReturn(); redrawAll(); });
 
-  return { load, offer, failed:()=>failed&&!shown().length, offers:()=>shown().slice(), owns, hidden, card, coursesHtml, linkHtml, render, shown:shownTab, recHtml, homeHtml, go, onReturn,
+  return { load, offer, failed:()=>down(), offers:()=>shown().slice(), owns, hidden, card, coursesHtml, linkHtml, render, shown:shownTab, recHtml, homeHtml, go, onReturn,
     checkNow:()=>checkNow().then(ok=>{ if(!ok&&waiting) toast("Not there yet"); }),
     tip:k=>{ tip=tip===k?null:k; redrawAll(); }, _waiting:()=>waiting, _stop:stopWaiting };
 })();
