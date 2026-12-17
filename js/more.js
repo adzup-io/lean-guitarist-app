@@ -57,7 +57,7 @@ const LGMore=(()=>{
     if(!signedIn()) return Promise.resolve(offers);
     if(loading) return loading;
     if(!force&&lastLoad&&Date.now()-lastLoad<300000) return Promise.resolve(offers);
-    const before=JSON.stringify(offers);
+    const seen=()=>JSON.stringify(shown())+failed, before=seen(); /* what the player sees, so an expired copy coming back after a retry is redrawn too */
     loading=(async()=>{
       cost("more: read offers");
       try{
@@ -69,7 +69,7 @@ const LGMore=(()=>{
       }catch(e){ if(missing(e)){ offers=[]; lastLoad=okAt=Date.now(); failed=false; } else { failed=true; err("more: read offers",e); } }
       return offers;
     })();
-    loading.finally(()=>{ loading=null; if(JSON.stringify(offers)!==before||failed||before==="[]") redrawAll(); /* also ends "Loading..." */ });
+    loading.finally(()=>{ loading=null; if(seen()!==before||failed||before==="[]false") redrawAll(); /* also ends "Loading..." */ });
     return loading;
   }
 

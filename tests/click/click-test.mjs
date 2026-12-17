@@ -2418,9 +2418,9 @@ try {
   await p.evaluate(() => switchTab('more')); await sleep(200);
   t = await txt('#t-more');
   row(/didn't load/.test(t) && !!(await p.$('#t-more .c5-empty button')) && !/\$\d/.test(t.replace(/Prices in US dollars.*/, '')), 'Offers: More says the offers didn\'t load, with Try again and no price', t.slice(0, 110));
-  await p.evaluate(() => asOpen()); await sleep(300);
+  member = true; await p.evaluate(async () => { await LGClub.refresh(); asOpen(); }); await sleep(300); // the teacher check screen is for club members
   const tcDown = await txt('#siBody');
-  await p.evaluate(() => closeSignin()); await sleep(100);
+  await p.evaluate(async () => { closeSignin(); }); member = false; await p.evaluate(async () => { await LGClub.refresh(); switchTab('more'); }); await sleep(200);
   row(/didn't load\. Try again/.test(tcDown) && !/Opening soon/.test(tcDown.split('practice pack')[0]), 'Offers: the teacher check screen says the prices didn\'t load, not Opening soon', tcDown.slice(0, 120));
   p.__errs.splice(e0); // the app logs the failed read on purpose
   offers = OFFERS_FIX; await p.evaluate(() => { Date.now = window.__ctNow; });
