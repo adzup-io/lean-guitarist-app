@@ -6,8 +6,9 @@
      Nothing is ever locked behind it.
    - The account screen, club members: "Manage my membership" opens the cancel steps
      (a month's pause, then the Level 1 practice pack, with "Cancel my membership" on every step).
-   Every buy link is one setting in AS_CFG. While a link is null its button reads "Opening soon".
-   Prices come from the Baserow Offers list (row 451 for the single check); change them there first.
+   C5 (17 Dec 2026): the three offers' prices and buy links come from public.offers (js/more.js), which
+   n8n fills from the Baserow Offers list (rows 451, 491 and 495); no price is typed here. An offer that
+   is not in the table yet shows no price and its button reads "Opening soon".
    Loaded after club.js and lessons.js (uses LGClub, LGLessons, siBtn, closeSignin, clubDate, esc). */
 
 const AS_CFG={
@@ -17,9 +18,9 @@ const AS_CFG={
      On since 3 Dec 2026 (Cliff's yes: calendar Active, payments Live, n8n jobs on). An offer with no url
      still reads "Opening soon". */
   live:true,
-  single:{price:"$47", url:"https://api.leadconnectorhq.com/widget/bookings/teacher-check"},   /* Joakim's GHL calendar, $47 at booking */
-  pack:{price:"$159", url:"https://link.fastpaydirect.com/payment-link/6b0e5ba921a48a3872d2add4"}, /* 4 teacher checks, within 12 months */
-  gcr:{price:"$637", url:"https://link.fastpaydirect.com/payment-link/6b0e5e3821a48a3872d2addf"}, /* The Guitar Coaching Room, 13 weeks */
+  single:{key:"teacher-check"},  /* Offers list row 451: Joakim's GHL calendar, paid at booking */
+  pack:{key:"teacher-check-4"},  /* row 491: 4 teacher checks, within 12 months */
+  gcr:{key:"coaching-room"},     /* row 495: The Guitar Coaching Room, 13 weeks */
   /* Level 1 practice pack: off until its sheets can be delivered after payment (the printables, FP).
      Its checkout, in Test mode: https://link.fastpaydirect.com/payment-link/6b0e5bdf21a48a3872d2add6 */
   practicePack:{price:"$12", url:null},
@@ -50,18 +51,28 @@ const LGAssess=(()=>{
   function skipped(){ let a=[]; try{ const x=JSON.parse(localStorage.getItem(skipKey())); if(Array.isArray(x)) a=x; }catch(_){} return a.concat(skipMem[skipKey()]||[]); }
   function skip(c){ const k=skipKey(); (skipMem[k]=skipMem[k]||[]).push(c); const a=skipped(); try{ localStorage.setItem(k,JSON.stringify(a.filter((x,i)=>a.indexOf(x)===i))); }catch(_){} }
 
+  /* an offer's price ("$47") and buy link from public.offers (js/more.js); the practice pack keeps its own setting */
+  function money(n){ n=Number(n); return n>0?"$"+(Math.round(n*100)%100?n.toFixed(2):String(Math.round(n))):""; }
+  function live(o){
+    if(!o.key) return o;
+    const x=typeof LGMore!=="undefined"?LGMore.offer(o.key):null;
+    return x?{price:money(x.price), n:x.price, url:x.url}:{price:"", n:0, url:null};
+  }
+  function priceHtml(o){ const p=live(o).price; return p?'<span class="as-price">'+esc(p)+'</span>':""; }
+  function save(){ const a=live(AS_CFG.single).n, b=live(AS_CFG.pack).n, s=4*a-b; return a&&b&&s>0?" Save "+money(s)+".":""; }
   function buy(o,label,cls){
+    o=live(o);
     return (AS_CFG.live&&o.url)?'<a class="btn as-btn'+(cls?" "+cls:"")+'" href="'+esc(String(o.url))+'" target="_blank" rel="noopener">'+label+'</a>'
       :'<button class="btn as-btn'+(cls?" "+cls:"")+'" type="button" disabled>Opening soon</button>';
   }
   function offers(){
-    return '<div class="as-opt"><div class="as-row"><b>One teacher check</b><span class="as-price">'+AS_CFG.single.price+'</span></div>'+
+    return '<div class="as-opt"><div class="as-row"><b>One teacher check</b>'+priceHtml(AS_CFG.single)+'</div>'+
         '<p>'+AS_CFG.minutes+' minutes on Zoom. A teacher watches you play, answers your questions and gives you a plan for what to work on next.</p>'+
         buy(AS_CFG.single,"Book my teacher check")+'</div>'+
-      '<div class="as-opt"><div class="as-row"><b>4 teacher checks</b><span class="as-price">'+AS_CFG.pack.price+'</span></div>'+
-        '<p>Use them any time within 12 months. Save $29.</p>'+
+      '<div class="as-opt"><div class="as-row"><b>4 teacher checks</b>'+priceHtml(AS_CFG.pack)+'</div>'+
+        '<p>Use them any time within 12 months.'+save()+'</p>'+
         buy(AS_CFG.pack,"Get 4 teacher checks","ghost")+'</div>'+
-      '<div class="as-opt"><div class="as-row"><b>The Guitar Coaching Room</b><span class="as-price">'+AS_CFG.gcr.price+'</span></div>'+
+      '<div class="as-opt"><div class="as-row"><b>The Guitar Coaching Room</b>'+priceHtml(AS_CFG.gcr)+'</div>'+
         '<p>13 weeks of live coaching in a group of 3: two 30-minute Zoom lessons with a teacher every week.</p>'+
         buy(AS_CFG.gcr,"Join the Coaching Room","ghost")+'</div>'+
       '<p class="as-usd">'+AS_USD+'</p>';
@@ -135,7 +146,7 @@ const LGAssess=(()=>{
   function openSingle(){
     sheet('<div class="k as-sheet as-single">'+esc(AS_CFG.name)+'</div>'+
       '<h2 class="gateh" id="siTitle">A week in. Want a teacher\'s eye on your playing?</h2>'+
-      '<div class="as-opt"><div class="as-row"><b>One teacher check</b><span class="as-price">'+AS_CFG.single.price+'</span></div>'+
+      '<div class="as-opt"><div class="as-row"><b>One teacher check</b>'+priceHtml(AS_CFG.single)+'</div>'+
         '<p>'+AS_CFG.minutes+' minutes on Zoom. A teacher watches you play, answers your questions and gives you a plan for what to work on next.</p>'+
         buy(AS_CFG.single,"Book my teacher check")+'<p class="as-usd">'+AS_USD+'</p></div>'+
       guide()+siBtn("Not now","closeSignin()","ghost"));
@@ -200,7 +211,7 @@ const LGAssess=(()=>{
     }
     if(step==="pack"){
       sheet(head+'<h2 class="gateh" id="siTitle">Keep practising on your own</h2>'+
-        '<div class="as-opt"><div class="as-row"><b>Level 1 practice pack</b><span class="as-price">'+AS_CFG.practicePack.price+'</span></div>'+
+        '<div class="as-opt"><div class="as-row"><b>Level 1 practice pack</b>'+priceHtml(AS_CFG.practicePack)+'</div>'+
         '<p>The 8 stage practice sheets and the checkpoint guide, to print and keep. One payment.</p>'+
         buy(AS_CFG.practicePack,"Get the practice pack")+'<p class="as-usd">'+AS_USD+'</p></div>'+
         siBtn("No thanks, cancel my club","asManage('cancel')","ghost")+siBtn("Keep my membership","closeSignin()","ghost"));

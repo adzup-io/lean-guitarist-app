@@ -55,6 +55,7 @@ function renderHome(){
     </div>
     ${ob?LGOnboard.rmNoticeHtml():""}
     ${typeof flTodayCard==="function"?flTodayCard():""}
+    ${typeof LGMore!=="undefined"?LGMore.homeHtml():""}
     ${ob?LGOnboard.lesson1Html("home"):""}
     ${ob?LGOnboard.tcHtml():""}
     ${typeof rtHomeCard==="function"?rtHomeCard():""}
@@ -138,4 +139,4 @@ function renderProgressCard(S){
 }
 
 /* js/core.js switchTab() calls this after a tab is shown. */
-function onTabShown(id){ if(id==="home"||id==="ready") renderHome(); else if(id==="tools") renderTools(); if(typeof LGLessons!=="undefined") LGLessons.shown(id); }
+function onTabShown(id){ if(id==="home"||id==="ready") renderHome(); else if(id==="tools") renderTools(); if(typeof LGLessons!=="undefined") LGLessons.shown(id); if(typeof LGMore!=="undefined") LGMore.shown(id); }

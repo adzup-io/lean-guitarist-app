@@ -1,0 +1,25 @@
+/* C5: offer cards, the More from Lean Guitarist screen, Recommended next and the purchase wait (js/more.js). */
+.c5-sec{font-family:var(--serif);font-size:20px;font-weight:400;color:var(--ink);margin:18px 0 10px}
+.c5-sec:first-child{margin-top:4px}
+.c5-card{display:flex;gap:14px;align-items:flex-start;padding:12px}
+.c5-pic{position:relative;flex:0 0 104px;width:104px;height:64px;border-radius:10px;overflow:hidden;background:var(--ink);border:0;padding:0;display:block;cursor:default}
+button.c5-pic{cursor:pointer}
+.c5-pic img{width:100%;height:100%;object-fit:cover;display:block}
+.c5-ph{display:flex;align-items:center;justify-content:center;width:100%;height:100%;color:#fff;font-family:var(--serif);font-size:30px;background:var(--red)}
+.c5-lock{position:absolute;right:6px;bottom:6px;width:26px;height:26px;border-radius:50%;background:rgba(20,20,20,.78);color:#fff;display:flex;align-items:center;justify-content:center}
+.c5-body{flex:1;min-width:0}
+.c5-body h3{font-size:16px;margin:0 0 4px;color:var(--ink)}
+.c5-body p{margin:0 0 10px;color:var(--muted);font-size:13.5px;line-height:1.45}
+.c5-btn{text-decoration:none;justify-content:center;min-height:44px}
+.c5-note{margin:6px 0 0 !important;font-size:12.5px !important}
+.c5-tip{color:var(--ink) !important;font-weight:600}
+.c5-link{display:flex;width:100%;align-items:center;justify-content:space-between;text-align:left;cursor:pointer;font:inherit;color:inherit;margin-top:6px}
+.c5-link b{display:block;font-size:16px}
+.c5-link small{display:block;color:var(--muted);font-size:12.5px;margin-top:2px}
+.c5-chev{font-size:28px;color:var(--muted);line-height:1}
+.c5-rec .k,.c5-wait .k{color:var(--red);font-weight:700;font-size:11px;letter-spacing:.08em;text-transform:uppercase}
+.c5-rec h3,.c5-wait h3{font-size:16px;margin:4px 0}
+.c5-rec p,.c5-wait p{margin:0 0 10px;color:var(--muted);font-size:13.5px;line-height:1.45}
+.c5-wait{border-color:var(--blue)}
+.c5-empty{color:var(--muted);font-size:14px}
+@media (max-width:360px){.c5-pic{flex-basis:84px;width:84px;height:52px}}

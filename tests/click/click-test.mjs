@@ -70,6 +70,18 @@ let held = 0;
 const heldHosts = new Set();
 // Supabase's answers for the pretend buyer: the buyer check finds the email, the account has no saved
 // progress yet, every save is accepted (and counted as held back). Nothing is sent to Supabase.
+// C5: the offers the walk sees (public.offers, filled by n8n from the Baserow Offers list). Made-up words and
+// prices for the courses (the test checks the app shows what the table says, not the real prices); the
+// teacher check offers carry their real buy links, which section 6 checks.
+const OFFERS_FIX = [
+  { key: 'core-chord-formula', name: 'Core Chord Formula', line: 'The beginner course.', button: 'Get it · $67', note: null, price: 67, checkout_url: 'https://example.com/ct-ccf', picture_url: null, sort: 1 },
+  { key: 'finger-autopilot', name: 'Finger Autopilot', line: 'Finger drills.', button: 'Get it · $47', note: null, price: 47, checkout_url: 'https://example.com/ct-fa', picture_url: null, sort: 2 },
+  { key: 'rhythm-range-system', name: 'Rhythm Range System', line: 'Strum patterns.', button: 'Get it · $27', note: null, price: 27, checkout_url: 'https://example.com/ct-rrs', picture_url: null, sort: 3 },
+  { key: 'club', name: 'Lean Guitarist Club', line: 'The full lesson library.', button: 'Try 7 days for $1', note: 'Then $19 a month.', price: 19, checkout_url: 'https://leanguitarist.com/club-checkout', picture_url: null, sort: 4 },
+  { key: 'teacher-check', name: 'Teacher check', line: '45 minutes on Zoom.', button: 'Book · $47', note: null, price: 47, checkout_url: 'https://api.leadconnectorhq.com/widget/bookings/teacher-check', picture_url: null, sort: 5 },
+  { key: 'teacher-check-4', name: '4 teacher checks', line: 'Within 12 months.', button: 'Get 4 · $159', note: null, price: 159, checkout_url: 'https://link.fastpaydirect.com/payment-link/6b0e5ba921a48a3872d2add4', picture_url: null, sort: 6 },
+  { key: 'coaching-room', name: 'The Guitar Coaching Room', line: '13 weeks of live coaching.', button: 'Join · $637', note: null, price: 637, checkout_url: 'https://link.fastpaydirect.com/payment-link/6b0e5e3821a48a3872d2addf', picture_url: null, sort: 7 },
+];
 const WALK_LESSONS = [
   { id: 9101, shelf: 'course', position: 1, level: 1, skill: 'getting started', title: 'Walk test lesson one', exercises: null, seconds: 120, summary: 'Walk test summary.', chords: null, app_tools: [], free: true },
   { id: 9102, shelf: 'course', position: 2, level: 1, skill: 'picking', title: 'Walk test lesson two', exercises: '1', seconds: 90, summary: null, chords: 'Em', app_tools: [], free: false },
@@ -92,6 +104,7 @@ function buyerAnswer(req) {
   const one = /vnd\.pgrst\.object/.test(req.headers()['accept'] || '');
   // FL: the library the walk sees (the pretend buyer is not in the club: lesson 1 is free, the rest locked)
   if (m === 'GET' && table === 'lessons') return json(200, WALK_LESSONS);
+  if (m === 'GET' && table === 'offers') return json(200, OFFERS_FIX); // C5
   if (table === 'lesson_play') return json(200, { ok: false, reason: 'club' });
   if (table === 'lesson_progress_save') { let b = {}; try { b = JSON.parse(req.postData() || '{}'); } catch (_) {} return json(200, { lesson_id: b.p_lesson, position_s: b.p_position || 0, seen: b.p_seen || '', watched_s: 0, done_at: null }); }
   const rows = m === 'GET' ? (table === 'access' ? [{ email: BUYER.email, first_name: 'Test' }] : []) : (table === 'progress' ? [{ user_id: BUYER.id }] : []);
@@ -1102,7 +1115,7 @@ try {
   await p.route(/\/rest\/v1\/rpc\/lesson_play/, r => { held++; return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, signed: true, expires: Math.floor(Date.now() / 1000) + 21600, url: 'https://iframe.mediadelivery.net/embed/825533/as-test?token=x&expires=1' }) }); });
   await p.route(/iframe\.mediadelivery\.net\//, r => r.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>test player</title>' }));
   await p.route(/assets\.mediadelivery\.net\/playerjs\//, r => r.fulfill({ status: 200, contentType: 'text/javascript', body: 'window.playerjs={Player:function(){var h={};return {on:function(e,f){h[e]=f;if(e==="ready")setTimeout(f,0);},off:function(){},setCurrentTime:function(){}};}};' }));
-  const signIn = () => p.evaluate(async () => { sbUser = { id: 'as-test-user', email: 'as-test@example.com' }; accessOk = true; localStorage.removeItem('lg_as_skip:as-test-user'); LGAssess._clearSkips(); await LGClub.refresh(); await LGLessons.load(true); await LGLessons.loadProg(true); renderHome(); });
+  const signIn = () => p.evaluate(async () => { sbUser = { id: 'as-test-user', email: 'as-test@example.com' }; accessOk = true; localStorage.removeItem('lg_as_skip:as-test-user'); LGAssess._clearSkips(); await LGClub.refresh(); if (typeof LGMore !== 'undefined') await LGMore.load(true); await LGLessons.load(true); await LGLessons.loadProg(true); renderHome(); });
   const txt = sel => p.evaluate(s => { const e = document.querySelector(s); return e ? e.innerText.replace(/\s+/g, ' ').trim() : ''; }, sel);
   const gate = () => p.evaluate(() => getComputedStyle(document.getElementById('loginGate')).display !== 'none');
 
@@ -2153,6 +2166,7 @@ try {
   const ownedLessons = () => CCF.filter(l => keys.includes(l.product)).concat(FA.filter(l => keys.includes(l.product)));
   const findLesson = id => ownedLessons().concat(CLUB).find(l => l.id === id);
   await p.route(/\/rest\/v1\/rpc\/my_products/, r => r.request().method() === 'OPTIONS' ? J(r, 200, {}) : J(r, 200, keys));
+  await p.route(/\/rest\/v1\/offers/, r => J(r, 200, [])); // the shelves on their own: C5's offer cards are section 13
   await p.route(/\/rest\/v1\/lessons\?/, r => {
     if (r.request().method() === 'OPTIONS') return J(r, 200, {});
     const productQuery = /product=not\.is\.null/.test(r.request().url());
@@ -2266,6 +2280,122 @@ try {
   t = await txt('#t-lesson');
   row(/isn't in the library/.test(t), 'Course: a club member who opens a course lesson by its number is kept out', t.slice(0, 80));
 } catch (e) { row(false, 'Course shelves', String(e.message || e).split('\n')[0]); }
+
+// ---------- 13. every offer in the app (C5) ----------
+// A signed-in player, with what they own, the club and the offers table answered here the way the database
+// answers them. Buy buttons are checked (address, new tab), not opened; the trip to a checkout is made by
+// tapping the button with window.open and new tabs held back. Nothing is written to Supabase.
+if (process.env.CT_PROGRESS) console.error('[section 13: offers]', Math.round((Date.now() - t0) / 1000), 's');
+try {
+  const p = await makeWorker(); allSigned.push(p);
+  const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*', 'content-type': 'application/json' };
+  const J = (r, status, body) => r.fulfill({ status, headers: cors, body: body === undefined ? '' : JSON.stringify(body) });
+  const v = (id, module, position, title, product = 'core-chord-formula') => ({ id, shelf: 'product', product, module, position, title, seconds: 60, vault: false, words: null, downloads: [], links: [], practice_tool: null, practice_setting: null, practice_bpm: null, summary: null, chords: null, free: false });
+  const LES = [
+    v(75, 'Module 1: Your First Song (Days 1-2)', 1, 'Pick'), v(77, 'Module 2: Doubling Your Catalog (Days 3-7)', 2, 'The C chord'),
+    v(80, 'Module 3: The Unlock (Days 8-14)', 3, 'The E minor chord'), v(81, 'Module 4: Performance Ready (Days 15-21)', 4, 'Common mistakes'),
+    v(84, 'Finger Autopilot', 1, 'Finger Autopilot', 'finger-autopilot'),
+  ];
+  let keys = [], member = false, founder = false, offers = OFFERS_FIX, srvProg = [];
+  await p.route(/\/rest\/v1\/rpc\/my_products/, r => r.request().method() === 'OPTIONS' ? J(r, 200, {}) : J(r, 200, keys));
+  await p.route(/\/rest\/v1\/offers/, r => r.request().method() === 'OPTIONS' ? J(r, 200, {}) : J(r, 200, offers));
+  await p.route(/\/rest\/v1\/lessons\?/, r => r.request().method() === 'OPTIONS' ? J(r, 200, {}) : J(r, 200, /product=not\.is\.null/.test(r.request().url()) ? LES.filter(l => keys.includes(l.product)) : []));
+  await p.route(/\/rest\/v1\/access\?/, r => {
+    if (r.request().method() === 'OPTIONS') return J(r, 200, {});
+    const one = /vnd\.pgrst\.object/.test(r.request().headers()['accept'] || '');
+    const row = { email: BUYER.email, first_name: 'Test', founder, library_granted: false, club_until: member ? new Date(Date.now() + 7 * 864e5).toISOString() : null, club_status: member ? 'active' : null };
+    return J(r, 200, one ? row : [row]);
+  });
+  await p.route(/\/rest\/v1\/lesson_progress/, r => r.request().method() === 'GET' ? J(r, 200, srvProg) : (held++, J(r, 201, [])));
+  await p.route(/\/rest\/v1\/rpc\/lesson_play/, r => { held++; return J(r, 200, { ok: true, signed: true, expires: Math.floor(Date.now() / 1000) + 21600, url: 'https://iframe.mediadelivery.net/embed/825533/c5?token=x&expires=1' }); });
+  await p.route(/iframe\.mediadelivery\.net\//, r => r.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>test player</title>' }));
+  await p.route(/assets\.mediadelivery\.net\/playerjs\//, r => r.fulfill({ status: 200, contentType: 'text/javascript', body: 'window.playerjs={Player:function(){var h={};return {on:function(){},off:function(){},setCurrentTime:function(){}};}};' }));
+  await p.route(/example\.com\/ct-/, r => r.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>checkout</title>' }));
+  await fresh(p);
+  const txt = sel => p.evaluate(s => { const e = document.querySelector(s); return e ? e.innerText.replace(/\s+/g, ' ').trim() : ''; }, sel);
+  const show = async tab => { await p.evaluate(async t => { await LGClub.refresh(); await LGCourse.load(true); await LGMore.load(true); await LGLessons.load(true); await LGLessons.loadProg(true); switchTab(t); }, tab || 'lessons'); await sleep(400); };
+
+  // a buyer who owns nothing: Courses with three locked cards, the Club library below, the More link
+  await show();
+  let t = await txt('#t-lessons');
+  const order = await p.evaluate(() => { const b = document.getElementById('t-lessons').innerText; return [b.indexOf('Courses'), b.indexOf('Core Chord Formula'), b.indexOf('Club library'), b.indexOf('More from Lean Guitarist')]; });
+  row(order.every((x, i) => x >= 0 && (!i || x > order[i - 1])) && /Get it · \$67/.test(t) && /Get it · \$47/.test(t) && /Get it · \$27/.test(t), 'Offers: Lessons shows Courses with the three locked cards and their table prices, the Club library, then the More link', order.join(', '));
+  const lockedCards = await p.evaluate(() => [...document.querySelectorAll('#t-lessons .c5-card')].map(c => c.dataset.offer + ':' + !!c.querySelector('.c5-lock') + ':' + c.querySelectorAll('a.c5-btn').length));
+  row(lockedCards.join(',') === 'core-chord-formula:true:1,finger-autopilot:true:1,rhythm-range-system:true:1', 'Offers: each locked card has a lock on its picture and one button', lockedCards.join(', '));
+  const btn = await p.evaluate(() => { const a = document.querySelector('#t-lessons .c5-card[data-offer="finger-autopilot"] a.c5-btn'); return a ? [a.href, a.target, a.rel, a.innerText] : []; });
+  row(btn[0] === 'https://example.com/ct-fa' && btn[1] === '_blank' && /noopener/.test(btn[2]) && btn[3] === 'Get it · $47', 'Offers: a buy button goes to the table\'s checkout in a new tab, its price said once', btn.join(' '));
+  const once = await p.evaluate(() => { const c = document.querySelector('#t-lessons .c5-card[data-offer="finger-autopilot"]'); return (c.innerText.match(/\$47/g) || []).length; });
+  row(once === 1 && !/not yours yet|US dollars/i.test(t), 'Offers: the price shows once on a card, with no "not yours yet" and no currency line', once + ' time(s)');
+  await p.tap('#t-lessons .c5-card[data-offer="finger-autopilot"] .c5-pic'); await sleep(150);
+  row(/Tap the button below to get it/.test(await txt('#t-lessons .c5-card[data-offer="finger-autopilot"]')), 'Offers: tapping the lock says to use the button', await txt('#t-lessons .c5-card[data-offer="finger-autopilot"] .c5-tip'));
+
+  // the More screen: every offer, the ones to get first; Back goes to Lessons
+  await p.tap('#t-lessons .c5-link'); await sleep(300);
+  t = await txt('#t-more');
+  const tabNow = await p.evaluate(() => (document.querySelector('.tab.active') || {}).id + ' ' + (document.querySelector('#nav .on') || {}).id);
+  const moreKeys = await p.evaluate(() => [...document.querySelectorAll('#t-more .c5-card')].map(c => c.dataset.offer).join(','));
+  row(tabNow === 't-more nav-lessons' && moreKeys === OFFERS_FIX.map(o => o.key).join(',') && !/Yours/.test(t), 'Offers: the More link opens More from Lean Guitarist with all 7 offers, under Lessons', tabNow + ' | ' + moreKeys);
+  const club = await p.evaluate(() => { const c = document.querySelector('#t-more .c5-card[data-offer="club"]'); return c ? c.innerText.replace(/\s+/g, ' ') : ''; });
+  row(/Try 7 days for \$1/.test(club) && /Then \$19 a month/.test(club), 'Offers: the club card shows the trial button and the monthly price under it', club.slice(0, 100));
+  await p.tap('#t-more .fl-back'); await sleep(200);
+  row((await p.evaluate(() => document.querySelector('.tab.active').id)) === 't-lessons', 'Offers: Back on More goes to Lessons', 'Lessons');
+  await p.evaluate(() => { location.hash = '#more'; }); await sleep(300);
+  row((await p.evaluate(() => document.querySelector('.tab.active').id)) === 't-more', 'Offers: the #more address (the portal button) opens More', 'More');
+
+  // a course checkout: the trip, the wait on return, and the product opening once the buyer list has it
+  await p.evaluate(() => { window.open = () => null; document.querySelectorAll('#t-more a.c5-btn').forEach(a => a.addEventListener('click', e => e.preventDefault())); });
+  await p.tap('#t-more .c5-card[data-offer="finger-autopilot"] a.c5-btn'); await sleep(100);
+  const trip = await p.evaluate(() => JSON.parse(localStorage.getItem('lg_c5_trip') || 'null'));
+  row(!!trip && trip.key === 'finger-autopilot' && trip.user === sbUser.id, 'Offers: tapping a course\'s button remembers the trip to its checkout', JSON.stringify(trip));
+  await p.evaluate(() => { Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }); await sleep(400);
+  t = await txt('#t-more .c5-wait');
+  row(/Waiting for your purchase/.test(t) && /Finger Autopilot opens here/.test(t) && /every 20 seconds/.test(t), 'Offers: back in the app, More shows "Waiting for your purchase"', t.slice(0, 120));
+  await p.evaluate(() => switchTab('home')); await sleep(200);
+  row(/Waiting for your purchase/.test(await txt('#t-home')), 'Offers: Home shows the wait too', 'shown');
+  keys = ['finger-autopilot'];
+  await p.evaluate(() => LGMore.checkNow()); await sleep(500);
+  const after = await p.evaluate(() => ({ wait: !!document.querySelector('.c5-wait'), trip: localStorage.getItem('lg_c5_trip') }));
+  row(!after.wait && !after.trip, 'Offers: once the buyer list has it, the wait ends', JSON.stringify(after));
+  await p.evaluate(() => switchTab('more')); await sleep(300);
+  const yours = await p.evaluate(() => { const b = document.getElementById('t-more'); const h = [...b.querySelectorAll('.c5-sec')].find(e => /Yours/.test(e.innerText)); const c = b.querySelector('.c5-card[data-offer="finger-autopilot"]'); return { after: !!(h && c && (h.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING)), open: c ? c.innerText.replace(/\s+/g, ' ') : '', lock: c ? !!c.querySelector('.c5-lock') : true }; });
+  row(yours.after && /Open/.test(yours.open) && !/\$47/.test(yours.open) && !yours.lock, 'Offers: a product you own moves to Yours, open, with no price', yours.open.slice(0, 80));
+  await p.tap('#t-more .c5-card[data-offer="finger-autopilot"] .c5-btn'); await sleep(300);
+  row(/Finger Autopilot/.test(await txt('#t-lesson h2')), 'Offers: Open on an owned course opens its lesson', await txt('#t-lesson h2'));
+
+  // Recommended next: Module 3 names Finger Autopilot (not to its owner), Module 4 Rhythm Range System
+  keys = ['core-chord-formula']; await show('home');
+  await p.evaluate(() => flOpen(80)); await sleep(300);
+  t = await txt('#c5Rec');
+  row(/Recommended next/.test(t) && /Finger Autopilot/.test(t) && /\$47/.test(t), 'Offers: a Module 3 lesson recommends Finger Autopilot', t.slice(0, 100));
+  await p.evaluate(() => flOpen(81)); await sleep(300);
+  t = await txt('#c5Rec');
+  row(/Rhythm Range System/.test(t) && !/Finger Autopilot/.test(t), 'Offers: a Module 4 lesson recommends Rhythm Range System, one at a time', t.slice(0, 100));
+  await p.evaluate(() => flOpen(77)); await sleep(300);
+  row(!(await txt('#c5Rec')), 'Offers: a Module 2 lesson recommends nothing', 'none');
+  keys = ['core-chord-formula', 'finger-autopilot']; await show('home');
+  await p.evaluate(() => flOpen(80)); await sleep(300);
+  row(!(await txt('#c5Rec')), 'Offers: never recommended to its owner', 'none');
+
+  // Home after every Core Chord Formula lesson: the club, unless the library is open
+  srvProg = [75, 77, 80, 81].map(id => ({ lesson_id: id, position_s: 0, seen: '', watched_s: 60, done_at: new Date().toISOString(), rev: 0 }));
+  await show('home');
+  t = await txt('#t-home .c5-rec');
+  row(/Core Chord Formula done/.test(t) && /Lean Guitarist Club/.test(t) && /Try 7 days for \$1/.test(t), 'Offers: Home recommends the club once every course lesson is done', t.slice(0, 120));
+  member = true; await show('home');
+  row(!(await txt('#t-home .c5-rec')), 'Offers: not to a club member', 'none');
+
+  // Core Chord Formula is never priced to a club member or a founder who does not own it
+  keys = []; srvProg = []; member = true; founder = false; await show('more');
+  t = await txt('#t-more');
+  row(!/Core Chord Formula/.test(t) && /Finger Autopilot/.test(t) && /Open the library/.test(t), 'Offers: a club member sees no Core Chord Formula price, and the club as open', t.slice(0, 120));
+  member = false; founder = true; await show('lessons');
+  row(!/Core Chord Formula|\$67/.test(await txt('#t-lessons')), 'Offers: nor does a founder', 'none');
+
+  // an empty table: no card, no link, no price anywhere
+  founder = false; offers = []; await show('lessons');
+  t = await txt('#t-lessons');
+  row(!(await p.$('#t-lessons .c5-card')) && !(await p.$('#t-lessons .c5-link')) && !/\$\d/.test(t), 'Offers: with no rows in the table, no card, no link and no price show', 'none');
+} catch (e) { row(false, 'Offers', String(e.message || e).split('\n')[0]); }
 
 const ee = allErrs();
 row(true, 'Page loads refused by the host', refused.loads ? `${refused.loads} refused and loaded again on a later try (Netlify limiting repeated loads)` : 'none');
