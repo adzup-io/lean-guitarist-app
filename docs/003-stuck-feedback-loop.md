@@ -147,13 +147,13 @@ handoff with `waits_on` cliff and stops.
 
 | Part | What | Needs | Done means | Status | Session | Pull request | Preview tested | Outside check | Notes |
 |---|---|---|---|---|---|---|---|---|---|
-| S1 | Privacy policy lines and the "Usage data" wording (decision 11) | none | Cliff's yes on the wording is recorded here; the live policy names PostHog, recordings, Resend and AI | Not started | | |
-| S2 | Tracking: F13 (PR #7) with section 4's events and the "Usage data" switch | none to build and test on the preview; S1 live before the merge | A test player's new events show in PostHog under the account number only; switch off sends nothing; live test gate passed | Not started | | |
-| S3 | Stuck finder: daily n8n job, the five rules and the detail finder | none for the Supabase rules; S2 merged and the PostHog key for the PostHog rules | On the test player, each rule writes one row with its detail to "LEA112 \| Stuck points" | Not started | | |
-| S4 | Question emails, one-tap answers, limits (section 7) | S3 (Supabase rules) | Cliff's yes on every template recorded here; a test player gets the right email once, the limits hold, a tap is saved | Not started | | |
-| S5 | Patterns and proposed fixes (decision 9) | S3 (Supabase rules) | A run on test data writes a proposal to "LEA112 \| App fix proposals" and stays under the cap | Not started | | |
-| S6 | "Where players get stuck" in the morning report (section 8) | S3 (Supabase rules) | The desk report shows the item and passes `check_desk_report.py` | Not started | | |
-| S7 | App record, engagement email index, one full day checked end to end | S1 to S6 | The record file exists; one real day shows in the morning report | Not started | | |
+| S1 | Privacy policy lines and the "Usage data" wording (decision 11) | none | Cliff's yes on the wording is recorded here; the live policy names PostHog, recordings, Resend and AI | Not started | | | | | |
+| S2 | Tracking: F13 (PR #7) with section 4's events and the "Usage data" switch | none to build and test on the preview; S1 live before the merge | A test player's new events show in PostHog under the account number only; switch off sends nothing; live test gate passed | Not started | | | | | |
+| S3 | Stuck finder: daily n8n job, the five rules and the detail finder | none for the Supabase rules; S2 merged and the PostHog key for the PostHog rules | On the test player, each rule writes one row with its detail to "LEA112 \| Stuck points" | Not started | | | | | |
+| S4 | Question emails, one-tap answers, limits (section 7) | S3 (Supabase rules) | Cliff's yes on every template recorded here; a test player gets the right email once, the limits hold, a tap is saved | Not started | | | | | |
+| S5 | Patterns and proposed fixes (decision 9) | S3 (Supabase rules) | A run on test data writes a proposal to "LEA112 \| App fix proposals" and stays under the cap | Not started | | | | | |
+| S6 | "Where players get stuck" in the morning report (section 8) | S3 (Supabase rules) | The desk report shows the item and passes `check_desk_report.py` | Not started | | | | | |
+| S7 | App record, engagement email index, one full day checked end to end | S1 to S6 | The record file exists; one real day shows in the morning report | Not started | | | | | |
 
 ### Approvals
 
