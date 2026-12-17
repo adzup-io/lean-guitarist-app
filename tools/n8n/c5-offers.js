@@ -37,7 +37,7 @@ function c5Says(words, amount) {
 /* every dollar amount in the words is one of the allowed amounts (the row's price or its trial price) */
 function c5OnlyThese(words, allowed) {
   const s = String(words || '');
-  if (/dollar|\busd\b|\uff04|%|\d\s*k\b/i.test(s)) return false; /* a price written another way */
+  if (/dollar|\busd\b|＄|%|\d\s*k\b/i.test(s)) return false; /* a price written another way */
   const found = s.match(/\$\s*\d[\d,]*(?:\.\d+)?/g) || [];
   return found.every(a => allowed.indexOf(a.replace(/\s+/g, '')) >= 0);
 }
