@@ -57,6 +57,12 @@ async function leave(P) {
   await P.p.click('#bdSaveBtn'); await sleep(2000);
 }
 
+// the code the preview serves is this checkout's: js/board.js on the preview must match the file here byte for byte
+{ const { createHash } = await import('node:crypto'); const { execSync } = await import('node:child_process');
+  const here = readFileSync(new URL('../../js/board.js', import.meta.url)); const there = Buffer.from(await (await fetch(base + 'js/board.js', { cache: 'no-store' })).arrayBuffer());
+  const h = b => createHash('sha256').update(b).digest('hex').slice(0, 12);
+  const head = execSync('git rev-parse --short HEAD', { cwd: new URL('../..', import.meta.url) }).toString().trim();
+  row(h(here) === h(there), 'the preview serves this checkout\'s js/board.js (commit ' + head + ')', 'here ' + h(here) + ', preview ' + h(there)); }
 const A = await signIn('club'), B = await signIn('buyer'), C = await signIn('founder');
 const ids = {};
 for (const P of [A, B, C]) ids[P.as] = await P.p.evaluate(() => ({ id: sbUser.id, email: sbUser.email }));
@@ -64,7 +70,18 @@ row(ids.club.id !== ids.buyer.id && ids.buyer.id !== ids.founder.id, 'three diff
 
 // each player's board choice before the run, put back at the end
 const prior = {};
-for (const P of [A, B, C]) prior[P.as] = await P.p.evaluate(async () => { const r = await sb.from('player_settings').select('on_board,board_name_style,nickname,board_first,board_initial,time_zone').eq('user_id', sbUser.id).maybeSingle(); return r.data || null; });
+for (const P of [A, B, C]) prior[P.as] = await P.p.evaluate(async () => { const r = await sb.from('player_settings').select('on_board,board_name_style,nickname,board_first,board_initial,time_zone').eq('user_id', sbUser.id).maybeSingle(); if (r.error) throw new Error('could not read the board choice before the run: ' + r.error.message); return r.data || null; });
+// whatever happens below, each account's board choice is put back as it was
+async function restore() {
+  for (const P of [A, B, C]) {
+    const res = await P.p.evaluate(async pr => {
+      const row = pr ? Object.assign({}, pr, { user_id: sbUser.id }) : { user_id: sbUser.id, on_board: false, board_name_style: 'first', nickname: null, board_first: null, board_initial: null, time_zone: null };
+      const r = await sb.from('player_settings').upsert(row, { onConflict: 'user_id' }); return r.error ? r.error.message : 'ok';
+    }, prior[P.as]).catch(e => String(e.message || e));
+    row(res === 'ok', P.as + ': board choice put back as it was before the run', res);
+  }
+}
+try {
 // start from a clean board for these three
 for (const P of [A, B, C]) await P.p.evaluate(async () => { await sb.from('player_settings').upsert({ user_id: sbUser.id, on_board: false }, { onConflict: 'user_id' }); });
 
@@ -117,10 +134,10 @@ await leave(B);
 const afterA = await rpc(A), sB2 = await seen(B);
 row(Array.isArray(afterA) && !afterA.some(r => r.name === 'Strum Tester') && !sB2.some(x => x.endsWith('|me')), 'leaving the board removes the player at once (the next read, by another player and by them)', JSON.stringify(afterA) + '; B sees ' + sB2.join(', '));
 await shot(B, 'f15-B-left');
-// C's open board, as the app's one-minute refresh reads it (the refresh calls bdLoad(false) once the last read is a minute old)
-await C.p.evaluate(async () => { bd.at = 0; await bdLoad(false); }); await sleep(400);
+// C's open board at the app's own one-minute refresh: no test call, just wait for the timer (at most about 2 minutes)
+await C.p.waitForFunction(() => ![...document.querySelectorAll('#bdBox .bd-row .bd-nm')].some(n => n.childNodes[0].textContent.trim() === 'Strum Tester'), null, { timeout: 130000 }).catch(() => {});
 const openAfter = await C.p.evaluate(() => [...document.querySelectorAll('#bdBox .bd-row .bd-nm')].map(n => n.childNodes[0].textContent.trim()));
-row(openBefore.some(x => x.startsWith('Strum Tester|')) && !openAfter.includes('Strum Tester'), "a board already open on another player's screen drops the player who left at its next minute refresh", 'before: ' + openBefore.join(', ') + '; after: ' + openAfter.join(', '));
+row(openBefore.some(x => x.startsWith('Strum Tester|')) && !openAfter.includes('Strum Tester'), "a board already open on another player's screen drops the player who left by itself, at the app's minute refresh", 'before: ' + openBefore.join(', ') + '; after: ' + openAfter.join(', '));
 
 // C's key: no other player's practice rows or emails
 const priv = await C.p.evaluate(async ([a, b]) => {
@@ -137,7 +154,8 @@ row(priv.pl === 0 && priv.pl2 === 0 && priv.ps === 0 && Array.isArray(priv.ac) &
 await leave(A);
 const end = await rpc(C);
 row(Array.isArray(end) && end.length === 0, 'the test players are off the board at the end of the checks', JSON.stringify(end));
-for (const P of [A, B, C]) await P.p.evaluate(async pr => { const base = { user_id: sbUser.id, on_board: false, board_name_style: 'first', nickname: null, board_first: null, board_initial: null }; await sb.from('player_settings').upsert(Object.assign(base, pr || {}, { user_id: sbUser.id }), { onConflict: 'user_id' }); }, prior[P.as]);
+} catch (e) { row(false, 'the run stopped early', String(e.message || e).split('\n')[0]); }
+finally { await restore(); }
 for (const P of [A, B, C]) row(P.errs.length === 0, P.as + ': no page errors', P.errs.join(' | '));
 await browser.close();
 console.log(out.join('\n')); console.log(fails ? fails + ' FAILED' : 'all passed');

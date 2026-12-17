@@ -224,8 +224,8 @@ let bdDraft=null, bdSaving=false, bdProblem="";
 function bdOpenSettings(){
   if(!bdSignedIn()){ toast("Sign in to join the weekly board"); if(typeof showSignin==="function") showSignin("signin"); return; }
   const uid=sbUser.id; if(bd.who!==uid) bdReset(uid);
-  if(bdSaving && bdDraft){ bdRenderSettings(); return; }   /* a save is still on its way: show it */
-  bdDraft=bdDraftFrom(uid); bdDraft.ready=false; bdDraft.since=Date.now();
+  if(bdSaving && bdDraft && bdDraft.uid===uid){ bdRenderSettings(); return; }   /* a save is still on its way: show it */
+  bdDraft=bdDraftFrom(uid); bdDraft.uid=uid; bdDraft.ready=false; bdDraft.since=Date.now();
   bdProblem=""; bdSaving=false;
   bdRenderSettings();
   /* the form stays locked until the account's saved choice has been read again, so this device
@@ -239,7 +239,7 @@ function bdDraftFrom(uid){
 }
 function bdSettingsArrived(uid){
   if(!bdDraft||!bdSignedIn()||sbUser.id!==uid) return;
-  if(bd.settingsAt>=bdDraft.since){ const since=bdDraft.since; bdDraft=bdDraftFrom(uid); bdDraft.since=since; bdDraft.ready=true; bdProblem=""; }
+  if(bd.settingsAt>=bdDraft.since){ const since=bdDraft.since; bdDraft=bdDraftFrom(uid); bdDraft.uid=uid; bdDraft.since=since; bdDraft.ready=true; bdProblem=""; }
   else bdProblem=bd.off?"The weekly board is not open yet. Please try again later.":"We couldn't load your board settings. Check your connection, then open this again.";
   bdRenderSettings();
 }
@@ -312,7 +312,7 @@ async function bdSave(){
     bdCost("board: save");
     const {error}=await sb.from("player_settings").upsert(row,{onConflict:"user_id"});
     if(error) throw error;
-    if(!bdSignedIn()||sbUser.id!==uid) return;
+    if(!bdSignedIn()||sbUser.id!==uid){ bdSaving=false; if(bdDraft===d) bdDraft=null; return; }   /* signed out or another account meanwhile */
     bdKeep(uid,{on:row.on_board, style:row.board_name_style, nick:nick, first:first, initial:row.board_initial||""});
     if(row.on_board && !d.was){ try{ if(window.LGActivity) LGActivity.track("board_joined",{name_style:row.board_name_style}); }catch(_){} }
     const msg=row.on_board?(d.was?"Saved":"You're on the weekly board"):(d.was?"You've left the weekly board":"Saved");
@@ -321,6 +321,7 @@ async function bdSave(){
     bd.board=null; bdRender(); bdLoad(true);
   }catch(e){
     bdSaving=false;
+    if(bdDraft!==d||!bdSignedIn()||sbUser.id!==uid){ if(bdDraft===d) bdDraft=null; return; }
     if(String((e&&e.code)||"")==="23514"||/cannot be used|nickname|first name/i.test(String((e&&e.message)||""))) bdProblem="That name can't be used on the board. Please choose another.";
     else if(bdMissing(e)) bdProblem="The weekly board is not open yet. Please try again later.";
     else{ bdProblem=d.on?"We couldn't save that. Check your connection and try again.":"We couldn't take you off the board. Check your connection and try again."; bdErr("board: save",e); }
@@ -331,5 +332,5 @@ if(typeof window!=="undefined" && window.addEventListener && typeof document!=="
   document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="visible" && bdSignedIn() && bdIsReady()) bdLoad(true); });
   /* while the board is on screen it is read again every minute (one call), so a player who left
      on another phone drops off here too */
-  setInterval(()=>{ if(document.visibilityState==="visible" && bdSignedIn() && bdIsReady() && !bdDraft) bdLoad(false); },60000);
+  setInterval(()=>{ if(document.visibilityState==="visible" && bdSignedIn() && bdIsReady() && !bdDraft && !bd.loading && Date.now()-bd.at>=50000){ bd.at=0; bdLoad(false); } },60000);
 }

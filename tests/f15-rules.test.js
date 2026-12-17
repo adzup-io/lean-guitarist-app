@@ -46,7 +46,7 @@ eq("no first name on record: the typed one", B.bdShownName({style:"first",record
 eq("a name on record wins over a typed one", B.bdShownName({style:"first",record:"JOHN",first:"Sam"}), "John");
 eq("a hyphenated name keeps both capitals", B.bdRecordFirst("mary-jane smith"), "Mary-Jane");
 eq("an email in the first-name field is never used", B.bdRecordFirst("jo@x.co"), "");
-eq("a tab between names counts as a space, as in the database", B.bdRecordFirst("mary\tjane"), "Mary");
+eq("a tab between names counts as a space, as in the database", B.bdRecordFirst("\tmary\tjane"), "Mary");
 eq("digits in the first-name field: not a name", B.bdRecordFirst("ab12 smith"), "");
 eq("a rude word in the first-name field is not used", B.bdRecordFirst("shit"), "");
 eq("an email on record: the player types a first name", B.bdShownName({style:"first",record:"jo@x.co",first:"Joanne"}), "Joanne");

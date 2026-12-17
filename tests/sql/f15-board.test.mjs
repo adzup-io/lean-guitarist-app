@@ -165,7 +165,7 @@ ok(t130 && t131 && t130.minutes === 10 && t131.minutes === 10 && t130.days === 2
   'level on minutes, more days practised ranks higher', JSON.stringify([tieTz, t130, t131]));
 
 // ---------- a first name on record that is not a name is never shown ----------
-for (const [n, rec, typed] of [[140, 'jo@x.co', 'Joanne'], [141, 'ab12@mail.com', null], [142, 'shit', null], [143, 'mary\tjane', null]]) {
+for (const [n, rec, typed] of [[140, 'jo@x.co', 'Joanne'], [141, 'ab12@mail.com', null], [142, 'shit', null], [143, '\tmary\tjane', null]]) {
   await db.query(`insert into auth.users values ($1, $2)`, [U(n), `p${n}@x.com`]);
   await db.query(`insert into public.access values ($1, $2)`, [`p${n}@x.com`, rec]);
   await log(n, mon, 300);

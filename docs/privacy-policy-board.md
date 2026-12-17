@@ -12,7 +12,7 @@ Put it under the heading about the Lean Guitarist app, after the paragraph on pr
 > **Weekly practice board (Lean Guitarist app).** The board is off unless you join it in the app
 > (Progress, or your account screen, then "Weekly practice board"). If you join, other customers
 > signed in to the Lean Guitarist app can see the name you choose (your first name, your first name
-> and the initial you type, or a nickname), your place on the board, your practice minutes this week
+> and one initial letter, or a nickname), your place on the board, your practice minutes this week
 > as the board counts them (from the practice you log in the app, up to 2 hours a day) and how many
 > days you practised. Your first name comes from your purchase record
 > unless you type one. We keep your choice and your device's time zone with your account so your
