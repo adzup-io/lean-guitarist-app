@@ -2267,6 +2267,84 @@ try {
   row(/isn't in the library/.test(t), 'Course: a club member who opens a course lesson by its number is kept out', t.slice(0, 80));
 } catch (e) { row(false, 'Course shelves', String(e.message || e).split('\n')[0]); }
 
+// ---------- links to one lesson: #lesson-<id> (js/deeplink.js) ----------
+// The portal's buttons open app.leanguitarist.com/#lesson-<id>. Each case is its own context that keeps its
+// storage across loads (unlike the walk's), with every Supabase request answered here.
+if (process.env.CT_PROGRESS) console.error('[section: lesson links]', Math.round((Date.now() - t0) / 1000), 's');
+try {
+  const prod = { id: 9201, shelf: 'product', product: 'core-chord-formula', module: 'Module 1', position: 2, title: 'Link test course lesson', seconds: 100, vault: false, words: '<p>Words.</p>', downloads: [], links: [], practice_tool: null, practice_setting: null, practice_bpm: null, summary: null, chords: null, free: false };
+  const token = () => { const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url'); const exp = Math.floor(Date.now() / 1000) + 3600; return b64({ alg: 'HS256', typ: 'JWT' }) + '.' + b64({ sub: BUYER.id, email: BUYER.email, role: 'authenticated', aud: 'authenticated', exp }) + '.click-test'; };
+  const user = { id: BUYER.id, aud: 'authenticated', role: 'authenticated', email: BUYER.email, app_metadata: {}, user_metadata: {} };
+  const errs = [];
+  async function linkCase({ signedIn = true, owns = true } = {}) {
+    const c = await browser.newContext({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
+    if (signedIn) await c.addInitScript(({ key, access, user }) => { try { if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ access_token: access, token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, refresh_token: 'click-test-refresh', user })); } catch (_) {} }, { key: SB_KEY, access: token(), user });
+    const J = (r, body) => r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }, body: JSON.stringify(body) });
+    await c.route('**/*', async r => {
+      const req = r.request(), u = req.url(), m = req.method();
+      if (/\/\.netlify\/scripts\/cdp|app\.netlify\.com\/cdp/.test(u)) return r.abort();
+      if (/iframe\.mediadelivery\.net\//.test(u)) return r.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html>' });
+      if (/assets\.mediadelivery\.net\/playerjs\//.test(u)) return r.fulfill({ status: 200, contentType: 'text/javascript', body: 'window.playerjs={Player:function(){this.on=this.off=this.setCurrentTime=function(){}}};' });
+      if (/supabase\.co\/(auth|rest)\/v1\//.test(u)) {
+        if (m === 'OPTIONS') return J(r, {});
+        if (/\/rpc\/my_products/.test(u)) { await sleep(1200); return J(r, owns ? ['core-chord-formula'] : []); } // the course arrives late
+        if (/\/rest\/v1\/lessons\?/.test(u)) return J(r, /product=not\.is\.null/.test(u) ? (owns ? [prod] : []) : WALK_LESSONS);
+        if (/\/rpc\/lesson_play/.test(u)) return J(r, { ok: true, signed: true, expires: Math.floor(Date.now() / 1000) + 21600, url: 'https://iframe.mediadelivery.net/embed/825533/link-test?token=x&expires=1' });
+        if (/\/auth\/v1\/verify/.test(u)) return J(r, { access_token: token(), token_type: 'bearer', expires_in: 3600, refresh_token: 'click-test-refresh', user });
+        return r.fulfill(buyerAnswer(req));
+      }
+      if (['GET', 'HEAD', 'OPTIONS'].includes(m)) return r.continue();
+      held++; return r.fulfill({ status: 201, contentType: 'application/json', body: '[]' });
+    });
+    const open = async url => { const p = await c.newPage(); p.on('pageerror', e => errs.push(String(e.message || e).split('\n')[0])); await p.goto(url, { waitUntil: 'load' }); return p; };
+    return { c, open };
+  }
+  const at = p => p.evaluate(() => ({ tab: (document.querySelector('.tab.active') || {}).id, title: (document.querySelector('#t-lesson.active h2') || {}).textContent || '', gate: document.getElementById('loginGate').style.display === 'flex', hash: location.hash, tuner: !!document.querySelector('#tunerView.show'), kept: localStorage.getItem('lg-wanted-lesson') }));
+  const settle = async (p, tab) => { await p.waitForFunction(t => (document.querySelector('.tab.active') || {}).id === t && !localStorage.getItem('lg-wanted-lesson'), tab, { timeout: 8000 }).catch(() => {}); await sleep(300); return at(p); };
+  const say = a => `tab ${a.tab}, "${a.title}", gate ${a.gate}, address "${a.hash}"`;
+
+  let k = await linkCase(), p = await k.open(base + '#lesson-9101'), a = await settle(p, 't-lesson');
+  row(a.tab === 't-lesson' && a.title === 'Walk test lesson one' && !a.gate && a.hash === '', 'Lesson link: signed in, a club lesson the player may watch opens', say(a));
+  await p.evaluate(() => { switchTab('home'); location.hash = 'lesson-9201'; }); a = await settle(p, 't-lesson');
+  row(a.title === 'Link test course lesson' && !!(await p.$('#flFrame')), 'Lesson link: followed on an open app, a course lesson that loads late opens with its player', say(a));
+  for (const [id, what] of [[9102, 'a locked lesson'], [424242, 'an unknown number']]) {
+    await p.evaluate(h => { switchTab('home'); location.hash = h; }, 'lesson-' + id); await sleep(2000); a = await at(p);
+    row(a.tab === 't-lessons' && !a.gate && !a.kept && (await p.$$('#t-lessons .fl-row')).length >= 3, `Lesson link: ${what} stays on the Lessons tab`, say(a));
+  }
+  await p.evaluate(() => { switchTab('home'); location.hash = 'lessons'; }); await sleep(600); a = await at(p);
+  row(a.tab === 't-lessons', 'Lesson link: #lessons still opens the Lessons tab', say(a));
+  await p.evaluate(() => { location.hash = 'tuner'; }); await sleep(900); a = await at(p);
+  row(a.tuner, 'Lesson link: #tuner still opens the tuner', `tuner ${a.tuner}`);
+  await k.c.close();
+
+  k = await linkCase({ owns: false }); p = await k.open(base + '#lesson-9201'); await sleep(3000); a = await at(p);
+  row(a.tab === 't-lessons' && !a.title && !a.kept, "Lesson link: a course lesson the player doesn't own stays on the Lessons tab", say(a));
+  await k.c.close();
+
+  k = await linkCase({ signedIn: false }); p = await k.open(base + '#lesson-9201'); await sleep(1500); a = await at(p);
+  row(a.gate && a.tab === 't-lessons' && !!a.kept, 'Lesson link: signed out, the gate shows and the lesson is kept', say(a));
+  await p.fill('#siEmail', BUYER.email); await p.tap('#siSend'); await p.waitForSelector('#siCode', { timeout: 8000 });
+  await p.fill('#siCode', '123456'); await p.tap('#siVerify');
+  await p.waitForFunction(() => document.getElementById('loginGate').dataset.screen === 'moved', null, { timeout: 10000 }); a = await settle(p, 't-lesson');
+  await p.tap('#siBody .sibtn'); await sleep(300); a = await at(p);
+  row(!a.gate && a.tab === 't-lesson' && a.title === 'Link test course lesson', 'Lesson link: after the 6-digit code, "Back to the app" shows the lesson', say(a));
+  await k.c.close();
+
+  k = await linkCase({ signedIn: false }); p = await k.open(base + '#lesson-9201'); await sleep(1500);
+  // the emailed link: a new tab on the app's address without the lesson, the session in the hash
+  const mail = await k.open(base + `#access_token=${token()}&expires_in=3600&refresh_token=click-test-refresh&token_type=bearer&type=magiclink`);
+  a = await settle(mail, 't-lesson');
+  row(!a.gate && a.title === 'Link test course lesson' && !a.kept, 'Lesson link: after the emailed link, which drops the lesson from the address, it opens', say(a));
+  await k.c.close();
+
+  k = await linkCase();
+  await k.c.addInitScript(() => { try { localStorage.setItem('lg-wanted-lesson', JSON.stringify({ id: 9101, at: Date.now() - 61 * 60000 })); } catch (_) {} });
+  p = await k.open(base); await sleep(2500); a = await at(p);
+  row(a.tab === 't-home' && !a.kept, 'Lesson link: a lesson kept over an hour ago is forgotten', say(a));
+  await k.c.close();
+  row(!errs.length, 'Lesson link: no script error', errs.length ? errs.slice(0, 3).join(' | ') : 'none');
+} catch (e) { row(false, 'Lesson links', String(e.message || e).split('\n')[0]); }
+
 const ee = allErrs();
 row(true, 'Page loads refused by the host', refused.loads ? `${refused.loads} refused and loaded again on a later try (Netlify limiting repeated loads)` : 'none');
 row(ee.length === 0, 'Error log over the whole run', (ee.length ? ee.length + ' errors; different ones: ' + [...new Set(ee)].slice(0, 5).join(' | ') : 'empty') + (cutByReload ? `; ${cutByReload} save(s) cancelled by the test's own page reload, not counted` : ''));
