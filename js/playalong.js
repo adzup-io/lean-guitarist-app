@@ -206,8 +206,10 @@ function paStop(){
   pa.playing=false; paButtons(); paMark(-1,-1);
   const st=document.getElementById("paStatus"); if(st) st.textContent="Stopped";
   if(typeof smStopped==="function") smStopped(); /* F7b */
+  if(typeof LGRec!=="undefined") LGRec.paStopped(); /* F10: the take ends with the music */
 }
-function paToggle(){ pa.playing?paStop():paPlay(); }
+/* F10: with Record on, Play along asks for the microphone first (once), then plays and records together */
+function paToggle(){ if(pa.playing){ paStop(); return; } if(typeof LGRec!=="undefined"&&LGRec.isOn()) LGRec.paStart(paPlay); else paPlay(); }
 function paButtons(){ const b=document.getElementById("paGo"); if(b){ b.innerHTML=pa.playing?STOP_SVG+" Stop":PLAY_SVG+" Play along"; b.classList.toggle("playing",pa.playing); } }
 function paSpeed(v){ pa.bpm=+v; const o=document.getElementById("paBpm"); if(o) o.textContent=v; if(pa.playing){ paCutBass(); paClock().setBpm(pa.bpm); } }
 function paPart(k,btn){ pa.parts[k]=!pa.parts[k]; btn.classList.toggle("on",pa.parts[k]); paSetParts(); }
@@ -242,7 +244,9 @@ function openPlayAlong(encK){
       +'<button class="chip '+(pa.countIn?'on':'')+'" onclick="paCountToggle(this)">Count-in</button>'
       +(typeof smMapToggle==="function"?'<button class="chip '+(pa.map?'on':'')+'" onclick="smMapToggle(this)">Song map</button>':'')
       +(typeof LGHands!=="undefined"?LGHands.chip("paStopAfter"):'')
+      +(typeof LGRec!=="undefined"?LGRec.paChip():'')
     +'</div>'
+    +'<div class="patake" id="paTake" aria-live="polite"></div>'
     +'<div class="panote">A practice arrangement made by the app for '+esc(list)+': its own song map, not the record\'s. Turn off Guide chords to play the chords yourself, or Song map to loop the chords.</div>'
     +'</div>';
   if(typeof smOpenLibrary==="function") smOpenLibrary(s); /* F7b: draws the song map */

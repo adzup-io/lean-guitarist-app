@@ -22,12 +22,17 @@
 <link rel="stylesheet" href="css/songmap.css">
 <link rel="stylesheet" href="css/strumvis.css">
 <link rel="stylesheet" href="css/fc.css">
+<link rel="stylesheet" href="css/fd.css">
 <link rel="stylesheet" href="css/fl.css">
 <link rel="stylesheet" href="css/fe.css">
 <link rel="stylesheet" href="css/f12.css">
+<link rel="stylesheet" href="css/f10.css">
 <link rel="stylesheet" href="css/assess.css">
 <link rel="stylesheet" href="css/fp.css">
 <link rel="stylesheet" href="css/fm.css">
+<link rel="stylesheet" href="css/course.css">
+<link rel="stylesheet" href="css/onboard.css">
+<link rel="stylesheet" href="css/f14.css">
 <!-- Pinned: sb_publishable_ keys require supabase-js >= 2.111.0. Do not float this to @2. -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.112.4/dist/umd/supabase.js"></script>
 <!-- Sign-in gate before the first paint: when the sign-in library loaded and no session is
@@ -55,6 +60,7 @@
   <!-- ROUTINE and DRILL (F6, js/routine.js and js/drill.js) -->
   <section id="t-routine" class="tab"><div class="tabhead"><div class="k">10 minutes a day</div><h2>Today's Routine</h2></div><div id="routineBox"></div></section>
   <section id="t-drill" class="tab"><div class="tabhead"><div class="k">1 minute, 2 chords</div><h2>Chord Change Drill</h2><p>How many clean changes can you make in a minute? The app counts them by ear, or you tap once for each one. Your scores make the graph below.</p></div><div id="drillBox"></div></section>
+  <section id="t-record" class="tab"><div class="tabhead"><div class="k">Hear yourself</div><h2>Record and listen</h2><p>Record yourself playing, then listen back. Takes stay on this phone only.</p></div><div id="recBox"></div></section>
   <section id="t-check" class="tab"><div class="tabhead"><div class="k">String by string</div><h2>Chord Check</h2><p>Hold a chord and pick each string. The app hears which strings ring and which are muted, and tells you which finger to move.</p></div><div id="checkBox"></div></section>
 
   <!-- CHORDS -->
@@ -185,9 +191,11 @@
 <script src="js/practice.js"></script>
 <script src="js/fingers.js"></script>
 <script src="js/ready.js"></script>
+<script src="js/pending-code.js"></script>
 <script src="js/account.js"></script>
 <script src="js/reminders.js"></script>
 <script src="js/club.js"></script>
+<script src="js/fd.js"></script>
 <script src="js/clock.js"></script>
 <script src="js/strumvis.js"></script>
 <script src="js/metronome.js"></script>
@@ -204,10 +212,14 @@
 <script src="js/exercises.js"></script>
 <script src="js/drill.js"></script>
 <script src="js/chordcheck.js"></script>
+<script src="js/record.js"></script>
 <script src="js/fp.js"></script>
+<script src="js/course.js"></script>
 <script src="js/tempoladder.js"></script>
+<script src="js/milestones.js"></script>
 <script src="js/routine.js"></script>
 <script src="js/assess.js"></script>
+<script src="js/onboard.js"></script>
 <script src="js/home.js"></script>
 <script src="js/main.js"></script>
 </body>

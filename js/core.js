@@ -160,6 +160,7 @@ const TABS=[
  {id:"tools",label:"Tools",nav:4,icon:`<path d="M22.7 19 13.6 9.9a6.3 6.3 0 0 0-1.5-6.7A6.5 6.5 0 0 0 5 1.8l4.3 4.3-3 3L1.8 4.9a6.4 6.4 0 0 0 1.4 7.2 6.3 6.3 0 0 0 6.7 1.5l9.1 9.1a1 1 0 0 0 1.4 0l2.3-2.3a1 1 0 0 0 0-1.4z"/>`},
  {id:"routine",label:"10-minute routine",parent:"tools",desc:"Today's routine from the 21-day plan, step by step",icon:`<path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm1 11h-5v-2h3V6h2z"/>`},
  {id:"drill",label:"Chord drill",parent:"tools",desc:"One minute, two chords: count your changes",icon:`<path d="M7 7h10l-3-3 1.4-1.4L21 8l-5.6 5.4L14 12l3-3H7zm10 10H7l3 3-1.4 1.4L3 16l5.6-5.4L10 12l-3 3h10z"/>`},
+ {id:"record",label:"Record and listen",parent:"tools",desc:"Record a take, then hear how it really sounds",icon:`<path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm0-6a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16z"/>`},
  {id:"check",label:"Chord check",parent:"tools",desc:"Pick each string: find a muted one",icon:`<path d="M5 3h2v18H5zm4 0h2v18H9zm4 0h2v18h-2zm4 0h2v9h-2zm1.6 12.6L21 18l-4 4-2.4-2.4 1.4-1.4 1 1 2.6-2.6z"/>`},
  {id:"chords",label:"Chords",parent:"tools",desc:"Your four chords: shapes and sound",icon:`<path d="M6 3v13.5a3 3 0 1 0 2 2.8V8h9V5H8V3z"/>`},
  {id:"songs",label:"Songs",nav:3,icon:`<path d="M4 6h13v2H4zm0 5h13v2H4zm0 5h9v2H4zM19 5v8.2a2.6 2.6 0 1 0 1.6 2.4V5z"/>`},

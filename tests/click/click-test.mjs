@@ -24,6 +24,7 @@ import { chromium } from 'playwright';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { extname, join, normalize, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -36,6 +37,9 @@ const SB_KEY = 'sb-xoyatbnihfnbovnstewu-auth-token';
 const BUYER = { id: '00000000-0000-4000-8000-00000000c7e5', email: 'click-test-buyer@example.com' };
 const rows = [];
 let failed = 0;
+// the $12 Level 1 practice pack's checkout; packOnSale is set from the shipped config in the teacher check block
+const PACK_URL = 'https://link.fastpaydirect.com/payment-link/6b0e5bdf21a48a3872d2add6';
+let packOnSale = false;
 const row = (pass, control, what) => { rows.push([pass ? 'PASS' : 'FAIL', control, what]); if (!pass) failed++; };
 
 // ---------- where the app is ----------
@@ -75,6 +79,8 @@ function buyerAnswer(req) {
   const u = new URL(req.url()), m = req.method(), path = u.pathname;
   const json = (status, body) => ({ status, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*', 'access-control-expose-headers': '*' }, body: body === undefined ? '' : JSON.stringify(body) });
   if (m === 'OPTIONS') return json(200, {});
+  // C2: what this player owns. The pretend buyer owns nothing, so no course shelf is drawn on the walk.
+  if (path.endsWith('/rpc/my_products')) return json(200, []);
   if (!['GET', 'HEAD'].includes(m)) { held++; heldHosts.add(u.host); }
   const user = { id: BUYER.id, aud: 'authenticated', role: 'authenticated', email: BUYER.email, app_metadata: { provider: 'email' }, user_metadata: {} };
   if (path.endsWith('/auth/v1/user')) return json(200, user);
@@ -94,12 +100,14 @@ function buyerAnswer(req) {
 }
 // The click pass runs with service workers blocked, so every request goes through the guard below
 // (a service worker's own requests can bypass it); the service worker is checked in its own tab.
-async function makeWorker({ sw = false, signedIn = true } = {}) {
-  const ctx = await browser.newContext({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true, permissions: ['microphone'], serviceWorkers: sw ? 'allow' : 'block' });
+async function makeWorker({ sw = false, signedIn = true, b = browser, keepTakes = false } = {}) {
+  const ctx = await b.newContext({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true, permissions: ['microphone'], serviceWorkers: sw ? 'allow' : 'block' });
   // Count sounds, opened windows and media plays, so a Play button that makes no sound is seen
-  await ctx.addInitScript(({ signedIn, key, buyer }) => {
+  await ctx.addInitScript(({ signedIn, key, buyer, keepTakes }) => {
     // every load starts as a new player on a new phone, so one trial's saved choices never change the next
     try { localStorage.clear(); sessionStorage.clear(); } catch (_) {}
+    // F10: and with no takes kept on it
+    if (!keepTakes) try { indexedDB.deleteDatabase('lg_takes'); } catch (_) {}   // F10's reload test keeps them
     // the pretend buyer's session, as supabase-js stores it after a real sign-in (the token is made up and
     // only ever shown to the test's own answers below)
     if (signedIn) try {
@@ -131,7 +139,7 @@ async function makeWorker({ sw = false, signedIn = true } = {}) {
     const top = inOv.filter(e => { const r = e.getBoundingClientRect(); const x = Math.min(Math.max(r.left + r.width / 2, 1), innerWidth - 1), y = r.top + r.height / 2; if (y < 0 || y > innerHeight) return !topOv || topOv.contains(e); const h = document.elementFromPoint(x, y); return h && (h === e || e.contains(h) || h.contains(e) || (e.tagName === 'INPUT' && e.labels && [...e.labels].some(l => l.contains(h)))); });
       return top;
     };
-  }, { signedIn, key: SB_KEY, buyer: BUYER });
+  }, { signedIn, key: SB_KEY, buyer: BUYER, keepTakes });
   // Netlify's own preview toolbar (an iframe over the bottom bar on preview addresses) is not part of the app
   await ctx.route(/\/\.netlify\/scripts\/cdp|app\.netlify\.com\/cdp/, route => route.abort());
   // Fail closed: nothing but reads leaves the browser, to any address. Supabase's sign-in email and
@@ -447,6 +455,14 @@ try {
   await out.goto(base + '#tuner', { waitUntil: 'load' }); await sleep(1500);
   const tun = await out.evaluate(() => { const t = document.querySelector('#tunerView.show'); return { tuner: !!t, gate: document.getElementById('loginGate').style.display === 'flex' }; });
   row(tun.gate && !tun.tuner, 'signed out: the #tuner address does not open the tuner behind the gate', `gate ${tun.gate}, tuner open ${tun.tuner}`);
+  // a first load (the query makes it a real page load, not a hash change on the open page), then a hash change
+  await out.goto(base + '?from=portal#lessons', { waitUntil: 'load' }); await sleep(1500);
+  const les1 = await out.evaluate(() => ({ tab: (document.querySelector('.tab.active') || {}).id || '', gate: document.getElementById('loginGate').style.display === 'flex', on: (document.querySelector('#nav button.on') || {}).id || '' }));
+  row(les1.gate && les1.tab === 't-lessons' && les1.on === 'nav-lessons', 'signed out: opening the #lessons address fresh (the portal button) picks the Lessons tab behind the gate', `gate ${les1.gate}, tab ${les1.tab}, bottom bar ${les1.on}`);
+  await out.goto(base + '?from=app', { waitUntil: 'load' }); await sleep(800);   // a fresh load on Home first
+  await out.evaluate(() => { location.hash = 'lessons'; }); await sleep(800);
+  const les = await out.evaluate(() => ({ tab: (document.querySelector('.tab.active') || {}).id || '', gate: document.getElementById('loginGate').style.display === 'flex', nav: (document.querySelector('#nav button.on') || {}).id || '' }));
+  row(les.gate && les.tab === 't-lessons' && les.nav === 'nav-lessons', 'signed out: changing the address to #lessons on an open page picks the Lessons tab behind the gate', `gate ${les.gate}, tab ${les.tab}, bottom bar ${les.nav}`);
 } catch (e) { row(false, 'signed out: gate checks', String(e.message || e).split('\n')[0]); }
 allSigned.push(out);
 
@@ -878,8 +894,9 @@ try {
     if (mark === 'undo') { row.done_at = null; row.rev = (row.rev || 0) + 1; } else if (mark === 'done' || mark === 'auto') row.done_at = row.done_at || new Date().toISOString();
     return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(Object.assign({}, row, { rev: row.rev || 0, stale })) });
   });
-  await p.route(/\/rest\/v1\/access\?.*club_until/, r => { const row = member ? { club_until: iso(7 * 864e5), club_status: 'trial' } : { club_until: null, club_status: null }; const one = /vnd\.pgrst\.object/.test(r.request().headers()['accept'] || ''); return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(one ? row : [row]) }); });
-  await p.route(/\/rest\/v1\/rpc\/lesson_play/, r => { held++; let id = 0; try { id = JSON.parse(r.request().postData() || '{}').p_lesson; } catch (_) {} const l = L.find(x => x.id === id); const ok = !!l && (member || l.free); return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(ok ? { ok: true, signed: true, expires: Math.floor(Date.now() / 1000) + 21600, url: 'https://iframe.mediadelivery.net/embed/825533/click-test-video?token=x&expires=1' } : { ok: false, reason: 'club' }) }); });
+  let fd = {}; // FD: { founder, library_granted } on the access row
+  await p.route(/\/rest\/v1\/access\?.*club_until/, r => { if (fd === 'nocolumn' && /founder|library_granted/.test(r.request().url())) return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: '42703', message: 'column access.founder does not exist' }) }); const row = Object.assign(member ? { club_until: iso(7 * 864e5), club_status: 'trial' } : { club_until: null, club_status: null }, fd === 'nocolumn' ? {} : fd); const one = /vnd\.pgrst\.object/.test(r.request().headers()['accept'] || ''); return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(one ? row : [row]) }); });
+  await p.route(/\/rest\/v1\/rpc\/lesson_play/, r => { held++; let id = 0; try { id = JSON.parse(r.request().postData() || '{}').p_lesson; } catch (_) {} const l = L.find(x => x.id === id); const ok = !!l && (member || fd.library_granted === true || l.free); return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(ok ? { ok: true, signed: true, expires: Math.floor(Date.now() / 1000) + 21600, url: 'https://iframe.mediadelivery.net/embed/825533/click-test-video?token=x&expires=1' } : { ok: false, reason: 'club' }) }); });
   await p.route(/iframe\.mediadelivery\.net\//, r => r.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>test player</title>' }));
   await p.route(/assets\.mediadelivery\.net\/playerjs\//, r => r.fulfill({ status: 200, contentType: 'text/javascript', body: 'window.playerjs={Player:function(){var h={};return {on:function(e,f){h[e]=f;if(e==="ready")setTimeout(f,0);},off:function(){},setCurrentTime:function(t){window.__flSeek=t;}};}};' }));
   const signIn = () => p.evaluate(async () => { sbUser = { id: 'click-test-user', email: 'click-test@example.com' }; accessOk = true; await LGClub.refresh(); await LGLessons.load(true); await LGLessons.loadProg(true); renderHome(); });
@@ -983,6 +1000,72 @@ try {
   // the membership ends while the lesson screen is open: the player goes, the card comes
   member = false; await p.evaluate(() => LGClub.refresh()); await sleep(400);
   row(!(await p.$('#flFrame')) && /Join the Lean Guitarist Club/.test(await txt('#t-lesson')), 'Lessons: membership ends while watching, the lesson locks', (await txt('#t-lesson')).slice(0, 70));
+  // FD (9 Dec 2026): founding members. A founder outside the club sees the founders' card (not the club
+  // card) on Home, the Lessons tab and the account screen, and only the free lessons; a founder with
+  // "library granted" plays every lesson and is still not a club member; a buyer who is neither keeps
+  // today's club card.
+  await p.evaluate(() => { LGClub.JOIN_URL = LGClub.JOIN_URL || 'https://offers.leanguitarist.com/club/'; });
+  member = false; fd = { founder: true, library_granted: false }; await signIn();
+  await p.evaluate(() => switchTab('home')); await sleep(200);
+  let fh = await txt('#t-home .fc-card');
+  row(/Founding member/i.test(fh) && /Your app stays free/.test(fh) && /100\+ songs/.test(fh) && /paid upgrade/.test(fh) && /\$1 for 7 days, then \$19 a month/.test(fh) && /info@leanguitarist\.com/.test(fh) && !/Join the Lean Guitarist Club/.test(fh), "Founders: Home shows the founders' card, not the club card", fh.slice(0, 120));
+  await p.evaluate(() => { switchTab('lessons'); flShelf('course'); flLevel(0); flSkill(''); }); await sleep(300);
+  t = await txt('#t-lessons');
+  row(/lesson one/.test(t) && !/lesson two/.test(t) && !/lesson three/.test(t) && /Founding member/i.test(t) && !/Join the Lean Guitarist Club/.test(t), "Founders: Lessons tab lists only the free lesson, with the founders' card", t.slice(0, 120));
+  await p.evaluate(() => flOpen(9001)); await sleep(800);
+  row(!!(await p.$('#flFrame')), 'Founders: the free lesson plays', String(!!(await p.$('#flFrame'))));
+  await p.evaluate(() => flOpen(9002)); await sleep(500);
+  t = await txt('#t-lesson');
+  row(!(await p.$('#flFrame')) && /Founding member/i.test(t) && !/Join the Lean Guitarist Club/.test(t), "Founders: a club lesson opened by its address shows the founders' card, no player", t.slice(0, 100));
+  await p.evaluate(() => switchTab('home')); await sleep(200);
+  t = await txt('#t-home .fl-today');
+  row(!/lesson two|lesson three/.test(t), "Founders: Today's lesson never points at a hidden lesson", t.slice(0, 80) || '(no card)');
+  await p.evaluate(() => showSignin('account')); await sleep(200);
+  let fa = await p.evaluate(() => (document.getElementById('fcAcct') || {}).innerText || '');
+  row(/founding member/.test(fa) && /See the upgrade/.test(fa) && !/Manage my membership/.test(fa), 'Founders: account screen says founding member, offers the upgrade', fa.replace(/\s+/g, ' ').slice(0, 110));
+  await p.evaluate(() => closeSignin());
+  await p.tap('#t-home .fd-card .fc-btn'); await sleep(300);
+  const fs = await p.evaluate(() => ({ shown: getComputedStyle(document.getElementById('loginGate')).display !== 'none', join: !!document.getElementById('fcJoin') }));
+  row(fs.shown && fs.join, "Founders: See the upgrade opens the club sheet with the $1 checkout", `sheet ${fs.shown ? 'open' : 'closed'}, join ${fs.join}`);
+  await p.evaluate(() => closeSignin());
+  const fm = await p.evaluate(() => LGClub.isMember());
+  row(!fm, 'Founders: a founder is never a club member', String(fm));
+  // (outside check, PR 5 round 2) back from the club checkout without paying: the founders' card stays, with a status line
+  await p.evaluate(() => { LGClub.cfg.pollMs = 400; LGClub.cfg.pollForMs = 2500; localStorage.setItem('lg_club_checkout', JSON.stringify({ at: Date.now(), user: 'click-test-user' })); lastPull = Date.now(); plLastPull = Date.now(); Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' }); document.dispatchEvent(new Event('visibilitychange')); });
+  await sleep(500); const fw = await txt('#t-home .fd-card');
+  row(/Your app stays free/.test(fw) && /See the upgrade/.test(fw) && /up to 30 minutes/.test(fw) && /Check again/.test(fw) && !/on its way/.test(fw), "Founders: back from the club checkout without paying, the founders' card stays, with a status line", fw.slice(0, 120));
+  await p.evaluate(() => { LGClub.stopWaiting(); renderHome(); }); await sleep(200);
+  // library granted by hand
+  fd = { founder: true, library_granted: true }; await signIn();
+  await p.evaluate(() => switchTab('home')); await sleep(200);
+  fh = await txt('#t-home .fc-card');
+  await p.evaluate(() => switchTab('lessons')); await sleep(300); t = await txt('#t-lessons');
+  row(/library is open for you/.test(fh) && /Your app stays free/.test(fh) && /Founding member/i.test(fh) && !/paid upgrade/.test(fh) && /lesson two/.test(t) && /lesson three/.test(t) && !/Founding member/i.test(t) && !/Join the Lean Guitarist Club/.test(t), "Founders: library granted, Home keeps the founders' card with the library open; every lesson listed, no lock card", `${fh.slice(0, 60)} | ${t.slice(0, 60)}`);
+  await p.evaluate(() => flOpen(9003)); await sleep(800);
+  const gm = await p.evaluate(() => LGClub.isMember());
+  row(!!(await p.$('#flFrame')) && !gm, 'Founders: library granted plays a club lesson and is still not a club member', `player ${!!(await p.$('#flFrame'))}, member ${gm}`);
+  await p.evaluate(() => showSignin('account')); await sleep(300); const ga = await p.evaluate(() => (document.getElementById('fcAcct') || {}).innerText || '');
+  row(/founding member/.test(ga) && /library is open for you/.test(ga) && /See the upgrade/.test(ga) && !/Join the Lean Guitarist Club|Manage my membership/.test(ga), 'Founders: library granted, account screen says founding member with the library open, offers the upgrade', ga.replace(/\s+/g, ' ').slice(0, 120));
+  await p.evaluate(() => closeSignin());
+  // the granted tag removed while the lesson is open: it locks again
+  fd = { founder: true, library_granted: false }; await p.evaluate(() => LGClub.refresh()); await sleep(400);
+  row(!(await p.$('#flFrame')) && /Founding member/i.test(await txt('#t-lesson')), 'Founders: library taken away while watching, the lesson locks with the founders\' card', (await txt('#t-lesson')).slice(0, 70));
+  // neither a founder nor granted: today's club card
+  fd = { founder: false, library_granted: false }; await signIn();
+  await p.evaluate(() => { switchTab('lessons'); }); await sleep(300); t = await txt('#t-lessons');
+  row(/lesson two/.test(t) && /Join the Lean Guitarist Club/.test(t) && !/Founding member/i.test(t), 'Founders: a buyer who is not a founder keeps the club card and sees every lesson title', t.slice(0, 100));
+  // the columns not added yet (before docs/sql/006-fd-founders.sql runs): the app still reads the club
+  fd = {}; member = true; await signIn(); const pre = await p.evaluate(() => LGClub.isMember());
+  row(pre, 'Founders: club members unaffected', String(pre));
+  // FD: before docs/sql/006 runs the two columns are missing (42703); the app reads the club columns alone
+  fd = 'nocolumn'; member = true; await signIn();
+  let nc = await p.evaluate(() => ({ m: LGClub.isMember(), f: LGClub.isFounder(), g: LGClub.isGranted() }));
+  row(nc.m && !nc.f && !nc.g, 'Founders: columns missing (42703), a club member is still a member, not a founder', JSON.stringify(nc));
+  member = false; await signIn(); await p.evaluate(() => switchTab('home')); await sleep(200);
+  nc = await p.evaluate(() => ({ m: LGClub.isMember(), f: LGClub.isFounder(), h: ((document.querySelector('#t-home .fc-card') || {}).innerText || '') }));
+  row(!nc.m && !nc.f && /Join the Lean Guitarist Club/.test(nc.h) && !/Founding member/i.test(nc.h), 'Founders: columns missing (42703), a buyer gets today\'s club card', nc.h.replace(/\s+/g, ' ').slice(0, 60));
+  fd = {};
+  member = false; fd = {};
   await p.evaluate(() => { sbUser = null; accessOk = false; LGClub.refresh(); renderHome(); switchTab('home'); });
   for (const re of [/\/rest\/v1\/rpc\/lesson_progress_save/, /\/rest\/v1\/practice_log/, /\/rest\/v1\/lessons\?/, /\/rest\/v1\/lesson_progress/, /\/rest\/v1\/access\?.*club_until/, /\/rest\/v1\/rpc\/lesson_play/, /iframe\.mediadelivery\.net\//, /assets\.mediadelivery\.net\/playerjs\//]) await p.unroute(re);
 } catch (e) { row(false, 'Lesson library checks', String(e.message || e).split('\n')[0]); }
@@ -1024,6 +1107,14 @@ try {
   const gate = () => p.evaluate(() => getComputedStyle(document.getElementById('loginGate')).display !== 'none');
 
   await signIn();
+  // as shipped: switched on (3 Dec 2026). The $12 practice pack is either still without a checkout or on its own
+  // checkout (PACK_URL); the checks read which and expect that. The preview job runs this file from main against a
+  // pull request's preview, so it must pass for both states. The checks below turn the switch off and on themselves,
+  // and put it back as shipped at the end.
+  const shipped = await p.evaluate(() => ({ live: LGAssess.cfg.live, pack: LGAssess.cfg.practicePack.url }));
+  packOnSale = shipped.pack === PACK_URL;
+  row(shipped.live === true && (!shipped.pack || packOnSale), 'Teacher check: shipped switched on, with the practice pack ' + (packOnSale ? 'on its $12 checkout' : 'still off'), JSON.stringify(shipped));
+  await p.evaluate(() => { LGAssess.cfg.live = false; });
   const cp = await p.evaluate(() => [9101, 9102, 9103].map(id => LGAssess.checkpointOf(LGLessons.byId(id))));
   row(cp[0] === 0 && cp[1] === 10 && cp[2] === 0, 'Teacher check: the lesson reaching exercise 10 is checkpoint 1, the others are not', cp.join(', '));
   // the real course order and exercise numbers (Baserow lesson cards, table 876, 71 lessons, 2 Dec 2026): each of the
@@ -1102,11 +1193,16 @@ try {
   await shot('4-pause-step');
   await p.tap('#siBody button:has-text("No thanks")'); await sleep(200);
   sh = await txt('#siBody');
-  row(/Level 1 practice pack \$12/.test(sh) && /No thanks, cancel my club/.test(sh) && /Charged in US dollars/.test(sh), 'Cancel steps: No thanks shows the practice pack', sh.slice(0, 110));
+  row(/Level 1 practice pack \$12/.test(sh) && /cancel my club/i.test(sh) && /Charged in US dollars/.test(sh) && (!packOnSale || (/Buying the pack does not cancel your club/.test(sh) && /after your club ends/.test(sh))), 'Cancel steps: No thanks shows the practice pack' + (packOnSale ? ', saying buying it does not cancel the club' : ''), sh.slice(0, 110));
   await shot('5-practice-pack');
   const packBtn = await p.evaluate(() => { const b = [...document.querySelectorAll('#siBody .as-btn')]; return b.filter(x => x.disabled && /Opening soon/.test(x.innerText)).length + ' disabled, links ' + document.querySelectorAll('#siBody a.as-btn').length; });
   row(packBtn === '1 disabled, links 0', 'Cancel steps: while the switch is off, the practice pack reads Opening soon with no checkout link', packBtn);
-  await p.tap('#siBody button:has-text("No thanks, cancel my club")'); await sleep(200);
+  await p.evaluate(() => { LGAssess.cfg.live = true; asManage('pack'); }); await sleep(150);
+  const packOn = await p.evaluate((u) => [...document.querySelectorAll('#siBody .as-btn')].filter(x => x.disabled && /Opening soon/.test(x.innerText)).length + ' disabled, links ' + [...document.querySelectorAll('#siBody a.as-btn')].filter(a => a.href === u && a.target === '_blank').length, PACK_URL);
+  await p.evaluate(() => { LGAssess.cfg.live = false; asManage('pack'); }); await sleep(150);
+  if (packOnSale) row(packOn === '0 disabled, links 1', 'Cancel steps: switched on, Get the practice pack opens its $12 checkout in a new tab', packOn);
+  else row(packOn === '1 disabled, links 0', 'Cancel steps: switched on, the practice pack still reads Opening soon with no checkout link', packOn);
+  await p.tap('#siBody button:has-text("cancel my club")'); await sleep(200);
   sh = await txt('#siBody');
   row(/stay open until \d+ \w+ 20\d\d/.test(sh) && /info@leanguitarist\.com/.test(sh), 'Cancel steps: Cancel my membership shows the end date and how to cancel', sh.slice(0, 130));
   await shot('6-cancel-step');
@@ -1151,7 +1247,7 @@ try {
   await p.evaluate(() => { closeSignin(); LGAssess.cfg.live = false; });
   member = false; await signIn(); await p.evaluate(() => showSignin('account')); await sleep(200);
   row(!/Manage my membership/.test(await txt('#siBody')), 'Cancel steps: not offered outside the club', 'no button');
-  await p.evaluate(() => { closeSignin(); LGAssess.cfg.live = false; sbUser = null; accessOk = false; LGClub.refresh(); renderHome(); switchTab('home'); });
+  await p.evaluate(live => { closeSignin(); LGAssess.cfg.live = live; sbUser = null; accessOk = false; LGClub.refresh(); renderHome(); switchTab('home'); }, shipped.live);
   for (const re of [/\/rest\/v1\/rpc\/lesson_progress_save/, /\/rest\/v1\/practice_log/, /\/rest\/v1\/lessons\?/, /\/rest\/v1\/lesson_progress/, /\/rest\/v1\/access\?.*club_until/, /\/rest\/v1\/rpc\/lesson_play/, /iframe\.mediadelivery\.net\//, /assets\.mediadelivery\.net\/playerjs\//]) await p.unroute(re);
 } catch (e) { row(false, 'Teacher check checks', String(e.message || e).split('\n')[0]); }
 
@@ -1693,6 +1789,483 @@ try {
   await p.evaluate(() => { renderHome(); switchTab('home'); });
   for (const re of [/\/rest\/v1\/exercise_progress/, /\/rest\/v1\/rpc\/lesson_progress_save/, /\/rest\/v1\/practice_log/, /\/rest\/v1\/lessons\?/, /\/rest\/v1\/lesson_progress/, /\/rest\/v1\/access\?.*club_until/, /\/rest\/v1\/rpc\/lesson_play/, /iframe\.mediadelivery\.net\//, /assets\.mediadelivery\.net\/playerjs\//]) await p.unroute(re);
 } catch (e) { row(false, 'Tempo ladder checks', String(e.message || e).split('\n')[0]); }
+
+// ---------- 10. record and listen (F10) ----------
+// A second browser whose microphone plays a sound file once: 3.5 s of a quiet room, 4 s of plucked notes,
+// then silence. Start, the count-in, the take stopping by itself on quiet, the take saved on the device and
+// played back by itself, Play and Pause, Keep, Delete, the cap of 20, another account seeing none, a silent
+// microphone keeping nothing, and a take recorded with play-along. Every request in the section is watched:
+// no sound and no large body may leave the browser.
+if (process.env.CT_PROGRESS) console.error('[section 10: record and listen]', Math.round((Date.now() - t0) / 1000), 's');
+function wavFile(name, parts) {
+  const sr = 48000, segs = [];
+  for (const [kind, secs] of parts) {
+    const n = Math.round(sr * secs), a = new Float32Array(n);
+    if (kind === 'room') for (let i = 0; i < n; i++) a[i] = (Math.random() * 2 - 1) * 0.0006;
+    // a metronome click heard back through the phone's speaker: 50 ms, loud, every third of a second
+    if (kind === 'clicks') for (let i = 0; i < n; i++) { const t = (i / sr) % 0.333; a[i] = t < 0.05 ? 0.5 * Math.exp(-t * 60) * Math.sign(Math.sin(2 * Math.PI * 1000 * t)) : (Math.random() * 2 - 1) * 0.0006; }
+    if (kind === 'notes') { const f = [196, 247, 294, 392]; for (let i = 0; i < n; i++) { const k = Math.floor(i / (sr * 0.5)), t = (i % (sr * 0.5)) / sr, fr = f[k % 4]; a[i] = 0.45 * Math.exp(-t * 3) * (Math.sin(2 * Math.PI * fr * t) + 0.5 * Math.sin(4 * Math.PI * fr * t)) / 1.5; } }
+    segs.push(a);
+  }
+  const total = segs.reduce((m, x) => m + x.length, 0), buf = Buffer.alloc(44 + total * 2);
+  buf.write('RIFF', 0); buf.writeUInt32LE(36 + total * 2, 4); buf.write('WAVE', 8); buf.write('fmt ', 12); buf.writeUInt32LE(16, 16); buf.writeUInt16LE(1, 20); buf.writeUInt16LE(1, 22);
+  buf.writeUInt32LE(sr, 24); buf.writeUInt32LE(sr * 2, 28); buf.writeUInt16LE(2, 32); buf.writeUInt16LE(16, 34); buf.write('data', 36); buf.writeUInt32LE(total * 2, 40);
+  let o = 44; for (const a of segs) for (const v of a) { buf.writeInt16LE(Math.max(-32767, Math.min(32767, Math.round(v * 32767))), o); o += 2; }
+  const f = join(tmpdir(), name); writeFileSync(f, buf); return f;
+}
+// A browser whose microphone plays a sound file. On Linux (the CI) the file runs from the browser's start, not from
+// each new recording, so a scenario that needs the file's start gets its own browser; loop=true repeats the file.
+async function micBrowser(file, loop = false) {
+  return chromium.launch({
+    ...(process.env.PW_CHANNEL ? { channel: process.env.PW_CHANNEL } : {}),
+    args: ['--autoplay-policy=no-user-gesture-required', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${file}${loop ? '' : '%noloop'}`],
+  });
+}
+const b10 = [];
+// what a saved take holds: it is decoded, and the loudest 2048 samples give its level and pitch
+async function takeSound(pg, id) {
+  return pg.evaluate(async (id) => {
+    const buf = await new Promise(r => { const q = indexedDB.open('lg_takes'); q.onsuccess = () => { const g = q.result.transaction('audio').objectStore('audio').get(id); g.onsuccess = () => r(g.result); g.onerror = () => r(null); }; q.onerror = () => r(null); });
+    if (!buf) return { peak: 0, pitch: 0, note: false };
+    const ac = new OfflineAudioContext(1, 48000, 48000); const ab = await ac.decodeAudioData(buf.slice(0)); const d = ab.getChannelData(0), W = 2048, sr = ab.sampleRate;
+    let best = 0, at = 0; for (let i = 0; i + W < d.length; i += 512) { let e = 0; for (let j = 0; j < W; j++) e += d[i + j] * d[i + j]; e = Math.sqrt(e / W); if (e > best) { best = e; at = i; } }
+    let bl = 0, bc = -1; for (let lag = Math.floor(sr / 1000); lag < Math.floor(sr / 80); lag++) { let c = 0; for (let j = 0; j + lag < W; j++) c += d[at + j] * d[at + j + lag]; if (c > bc) { bc = c; bl = lag; } }
+    const pitch = bl ? sr / bl : 0, notes = [196, 247, 294, 392];
+    return { peak: +best.toFixed(3), pitch: Math.round(pitch), note: notes.some(f => [f, f * 2, f / 2].some(g => Math.abs(pitch - g) / g < 0.05)) };
+  }, id);
+}
+let cur10 = null;   // the page section 10 is on, for the state shown if a step times out
+try {
+  const playFile = wavFile('lg-f10-play.wav', [['room', 3.5], ['notes', 4], ['room', 14]]);
+  const quietFile = wavFile('lg-f10-quiet.wav', [['room', 1.5], ['clicks', 3], ['room', 26]]);   // clicks across the moment recording starts
+  const bp = await micBrowser(playFile); b10.push(bp);
+  const p = await makeWorker({ b: bp }); allSigned.push(p); cur10 = p;
+  const sent = [];
+  const watchSent = pg => pg.on('request', r => { const d = r.postDataBuffer(); const ct = (r.headers()['content-type'] || ''); if (r.url().startsWith('data:') || r.url().startsWith('blob:')) return; if (d && d.length) sent.push({ u: r.url().slice(0, 80), n: d.length, ct }); if (/audio|octet|multipart/.test(ct)) sent.push({ u: r.url().slice(0, 80), n: d ? d.length : 0, ct, audio: true }); });
+  watchSent(p);
+  await fresh(p);
+  // the tool is on the Tools screen
+  await p.evaluate(() => switchTab('tools')); await sleep(300);
+  const onTools = await p.evaluate(() => [...document.querySelectorAll('#t-tools *')].some(e => /Record and listen/.test(e.textContent) && e.children.length < 4));
+  row(onTools, 'Record and listen: shows on the Tools screen', String(onTools));
+  await p.evaluate(() => switchTab('record')); await sleep(400);
+  row(await p.isVisible('#recStart') && /No takes yet/.test(await p.textContent('#recBox')), 'Record and listen: opens with Start and no takes', (await p.textContent('#recBox')).slice(0, 60));
+  // Start: the app's own microphone question first (only the first time), then the count-in
+  await p.evaluate(() => { window.__ct.sounds = 0; window.__ct.media = 0; });
+  await p.click('#recStart');
+  await p.waitForSelector('#micSheet.show', { timeout: 5000 });
+  const askTxt = await p.textContent('#micSheet');
+  row(/this phone only/.test(askTxt) && /Nothing is uploaded/.test(askTxt), 'Record and listen: asks for the microphone the first time, saying takes stay on the phone', askTxt.replace(/\s+/g, ' ').slice(0, 80));
+  await p.click('#micSheet button:has-text("Allow microphone")');
+  await p.waitForSelector('#recCount', { timeout: 5000 });
+  // when does the screen show 1, and when does recording start?
+  // the screen counts 4, 3, 2, 1 a beat apart (90 bpm, 667 ms); recording must start on the 1, one beat after the 2
+  const timing = await p.evaluate(() => new Promise(res => { let two = 0; const t = setInterval(() => { const c = document.getElementById('recCount'); if (!two && c && c.textContent === '2') two = performance.now(); if (LGRec.state().phase === 'rec') { clearInterval(t); res({ two, rec: performance.now() }); } }, 10); setTimeout(() => { clearInterval(t); res({ two, rec: 0 }); }, 6000); }));
+  const clicks = await p.evaluate(() => window.__ct.sounds);
+  row(clicks >= 4, 'Record and listen: counts in with 4 clicks', `${clicks} sounds`);
+  const lag = timing.rec && timing.two ? Math.round(timing.rec - timing.two - 667) : null;
+  row(lag !== null && Math.abs(lag) < 200, 'Record and listen: recording starts on the 1 of the count-in, with no tap', `recording ${lag} ms from the beat the screen shows 1`);
+  // the take stops by itself 4 s after the notes end, is saved and plays back by itself
+  await p.waitForFunction(() => LGRec.state().phase === 'idle' && LGRec.state().takes >= 1, null, { timeout: 25000 });
+  const t1 = await p.evaluate(async () => (await LGRec.list())[0]);
+  row(t1 && t1.secs >= 3 && t1.secs <= 8 && t1.bytes > 1000, 'Record and listen: the take stops by itself when the playing stops, and is saved', t1 ? `${t1.secs} s, ${t1.bytes} bytes, ${t1.mime}` : 'no take');
+  const snd1 = t1 ? await takeSound(p, t1.id) : {};
+  row(snd1.peak > 0.03 && snd1.note, 'Record and listen: the saved take holds the notes that were played (level and pitch)', JSON.stringify(snd1));
+  await sleep(700);
+  const auto = await p.evaluate(() => ({ playing: LGRec.state().playing, media: window.__ct.media }));
+  row(!!auto.playing, 'Record and listen: the take plays back by itself', JSON.stringify(auto));
+  const at = await p.evaluate(() => ([...document.querySelectorAll('audio')].find(x => x.src.startsWith('blob:')) || {}).currentTime);
+  row(at > 0.3, 'Record and listen: the saved take is a playable sound (playback moves on)', `at ${at && at.toFixed(2)} s`);
+  // Pause, then Play
+  await p.click(`#recPlay_${t1.id}`); await sleep(300);
+  const paused = await p.evaluate(() => LGRec.state().playing);
+  await p.click(`#recPlay_${t1.id}`); await sleep(800);
+  const playing = await p.evaluate(() => ({ id: LGRec.state().playing, t: ([...document.querySelectorAll('audio')].find(x => x.src.startsWith('blob:')) || {}).currentTime }));
+  row(paused === null && playing.id === t1.id && playing.t > 0.2, 'Record and listen: Pause stops it, Play plays it from the start', `paused ${paused === null}, playing at ${playing.t && playing.t.toFixed(2)} s`);
+  await p.click(`#recPlay_${t1.id}`); await sleep(200);
+  // Keep
+  await p.click('.rec-keep'); await sleep(400);
+  const kept = await p.evaluate(async () => (await LGRec.list())[0].kept);
+  row(kept === true && /Kept/.test(await p.textContent('.rec-keep')), 'Record and listen: Keep marks the take', String(kept));
+  // a second take: no microphone question; leaving the screen while playing saves what was heard
+  await p.click('#recStart'); await sleep(400);
+  const asked2 = await p.isVisible('#micSheet.show');
+  row(!asked2, 'Record and listen: the second take does not ask for the microphone again', asked2 ? 'asked again' : 'not asked');
+  await p.waitForFunction(() => LGRec.state().phase === 'rec' && LGRec.state().heard, null, { timeout: 12000 });
+  await sleep(800);
+  await p.evaluate(() => switchTab('home')); await sleep(1500);
+  const left = await p.evaluate(async () => ({ phase: LGRec.state().phase, n: (await LGRec.list()).length }));
+  row(left.phase === 'idle' && left.n === 2, 'Record and listen: leaving the screen mid-take ends it and keeps what was played', JSON.stringify(left));
+  await p.evaluate(() => switchTab('record')); await sleep(500);
+  await p.evaluate(async () => { const l = await LGRec.list(); LGRec.stopPlayback(); }); 
+  // remove the second take so the counts below start from the kept one
+  await p.evaluate(async () => { const l = await LGRec.list(); const x = l.find(t => !t.kept); if (x) { await LGRec.remove(x.id); await LGRec.remove(x.id); } });
+  await sleep(300);
+  // the account changes while a take is recording: it stops and nothing is kept for either account
+  await p.click('#recStart');
+  await p.waitForFunction(() => LGRec.state().phase === 'rec', null, { timeout: 8000 });
+  const mid = await p.evaluate(async () => { const me = sbUser; sbUser = { ...me, id: '00000000-0000-4000-8000-0000000000cc' }; await new Promise(r => setTimeout(r, 1600)); const st = LGRec.state(); const other = (await LGRec.list()).length; sbUser = me; await new Promise(r => setTimeout(r, 1300)); return { phase: st.phase, msg: st.msg, other, mine: (await LGRec.list()).length }; });
+  row(mid.phase === 'idle' && /not kept/.test(mid.msg) && mid.other === 0 && mid.mine === 1, 'Record and listen: when the account changes mid-take, the take stops and is not kept', JSON.stringify(mid));
+  // the cap of 20: 19 more takes, then one more replaces the oldest take not kept (the kept one stays)
+  await p.evaluate(async () => { const b = new Uint8Array(64).buffer; for (let i = 0; i < 19; i++) await LGRec._save({ id: 'ct' + i, owner: sbUser.id, at: Date.now() - 1e6 + i, kind: 'any', label: null, song: null, from: 'tool', secs: 2, mime: 'audio/webm', bytes: 64, kept: false }, b); await LGRec.refresh(); });
+  const r20 = await p.evaluate(async () => { const b = new Uint8Array(64).buffer; const r = await LGRec._save({ id: 'ct20', owner: sbUser.id, at: Date.now(), kind: 'any', label: null, song: null, from: 'tool', secs: 2, mime: 'audio/webm', bytes: 64, kept: false }, b); const l = await LGRec.list(); return { n: l.length, dropped: r.dropped.map(x => x.id), keptStays: l.some(x => x.kept) }; });
+  row(r20.n === 20 && r20.dropped.join() === 'ct0' && r20.keptStays, 'Record and listen: at most 20 takes; a new one replaces the oldest take not kept', JSON.stringify(r20));
+  // another account on the same phone sees none of these takes
+  const other = await p.evaluate(async () => { const me = sbUser; sbUser = { ...me, id: '00000000-0000-4000-8000-0000000000aa' }; const n = (await LGRec.list()).length; sbUser = me; return n; });
+  row(other === 0, 'Record and listen: another account on the same phone sees none of the takes', `${other} seen`);
+  // another account signs in on this page with the list open: the list empties and the first account's takes can't be played or deleted
+  const a1 = await p.evaluate(async () => (await LGRec.list()).map(x => x.id));
+  const sw = await p.evaluate(async (ids) => { const me = sbUser; sbUser = { ...me, id: '00000000-0000-4000-8000-0000000000bb' }; await new Promise(r => setTimeout(r, 1300)); const shown = document.querySelectorAll('.rec-take').length; await LGRec.play(ids[0]); await new Promise(r => setTimeout(r, 300)); const played = LGRec.state().playing; await LGRec.remove(ids[0]); await LGRec.remove(ids[0]); sbUser = me; await LGRec.refresh(); return { shown, played, still: (await LGRec.list()).length }; }, a1);
+  row(sw.shown === 0 && !sw.played && sw.still === a1.length, 'Record and listen: when another account signs in on the page, the list empties and the takes can\'t be played or deleted', JSON.stringify(sw));
+  // with all 20 kept, Start says to delete one and keeps every take
+  const allKept = await p.evaluate(async () => { const l = await LGRec.list(); for (const t of l) if (!t.kept) await LGRec.keep(t.id); await LGRec.refresh(); return (await LGRec.list()).filter(t => t.kept).length; });
+  await p.click('#recStart'); await sleep(800);
+  const fullMsg = (await p.textContent('#recBox'));
+  const stillKept = await p.evaluate(async () => (await LGRec.list()).filter(t => t.kept).length);
+  row(allKept === 20 && stillKept === 20 && /kept 20 takes/i.test(fullMsg) && await p.evaluate(() => LGRec.state().phase === 'idle'), 'Record and listen: with 20 takes kept, Start asks to delete one and no kept take is lost', `${stillKept} kept`);
+  // Delete: two taps; Delete all: two taps
+  await p.evaluate(() => LGRec.refresh()); await sleep(300);
+  const del = p.locator('.rec-del').first();
+  await del.click(); await sleep(150);
+  const asks = await del.textContent();
+  await del.click(); await sleep(500);
+  const after = await p.evaluate(async () => (await LGRec.list()).length);
+  row(/Tap again/.test(asks) && after === 19, 'Record and listen: Delete asks for a second tap, then removes the take from the phone', `"${asks}", ${after} left`);
+  await p.evaluate(async () => { await LGRec._save({ id: 'ctOtherTab', owner: sbUser.id, at: Date.now(), kind: 'any', label: null, song: null, from: 'tool', secs: 2, mime: 'audio/webm', bytes: 64, kept: false }, new Uint8Array(64).buffer); });   // saved in another tab: not in this list
+  await p.click('.rec-delall'); await sleep(150); await p.click('.rec-delall'); await sleep(600);
+  const none = await p.evaluate(async () => (await LGRec.list()).length);
+  const audioLeft = await p.evaluate(() => new Promise(r => { const q = indexedDB.open('lg_takes'); q.onsuccess = () => { const g = q.result.transaction('audio').objectStore('audio').count(); g.onsuccess = () => r(g.result); }; }));
+  row(none === 0 && audioLeft === 0 && /No takes yet/.test(await p.textContent('#recBox')), 'Record and listen: Delete all removes every take, one saved in another tab too, and its sound', `${none} left, ${audioLeft} sounds left`);
+  // play-along with Record on, in its own browser whose microphone plays notes on a loop (a song outlasts the file)
+  const loopFile = wavFile('lg-f10-loop.wav', [['room', 1], ['notes', 4]]);
+  const bl = await micBrowser(loopFile, true); b10.push(bl);
+  const pl = await makeWorker({ b: bl }); allSigned.push(pl); cur10 = pl; watchSent(pl);
+  {
+  const p = pl;
+  await fresh(p);
+  // the take starts with the music, ends when it stops, labelled with the song
+  await p.evaluate(() => { switchTab('songs'); openPlayAlong(encodeURIComponent(songKey(SONGS[0]))); }); await sleep(500);
+  await p.click('.rec-pachip'); await sleep(150);
+  await p.evaluate(() => { window.__paPlays = []; const f = window.paPlay; window.paPlay = function () { window.__paPlays.push(LGRec.state().phase); return f.apply(this, arguments); }; });
+  await p.click('#paGo');
+  await p.waitForSelector('#micSheet.show', { timeout: 5000 });
+  await p.click('#micSheet button:has-text("Allow microphone")');
+  await p.waitForFunction(() => pa.playing && LGRec.state().phase === 'rec', null, { timeout: 8000 });
+  row(/Recording/.test(await p.textContent('#paTake')) && (await p.evaluate(() => window.__paPlays)).join() === 'rec', 'Play along with Record: asks for the microphone, then plays and records together', (await p.textContent('#paTake')).slice(0, 50));
+  await sleep(6000);
+  await p.click('#paGo');
+  await p.waitForSelector('#paListen', { timeout: 8000 });
+  const pt = await p.evaluate(async () => ({ t: (await LGRec.list())[0], song: pa.song.title }));
+  row(pt.t && pt.t.label === pt.song && pt.t.from === 'playalong' && pt.t.secs >= 4, 'Play along with Record: Stop ends the take, saved under the song\'s name', pt.t ? `"${pt.t.label}", ${pt.t.secs} s` : 'no take');
+  const sndP = pt.t ? await takeSound(p, pt.t.id) : {};
+  row(sndP.peak > 0.03 && sndP.note, 'Play along with Record: the take holds the notes that were played', JSON.stringify(sndP));
+  await p.click('#paListen'); await sleep(1500);
+  const lb = await p.evaluate(() => { const a = [...document.querySelectorAll('audio')].find(x => x.src.startsWith('blob:')); return { playing: LGRec.state().playing, t: a ? a.currentTime : 0, paused: a ? a.paused : true }; });
+  row(lb.playing === pt.t.id && !lb.paused && lb.t > 0.5, 'Play along with Record: Listen back plays that take (playback moves on)', `at ${lb.t.toFixed(2)} s`);
+  await p.evaluate(() => { LGRec.stopPlayback(); });
+  // a quick double tap, with the microphone already allowed: the music starts once, and only once the take is recording
+  // the microphone is held 0.9 s as it starts (as on a slow phone), so the second tap lands while it starts
+  await p.evaluate(() => { window.__paPlays = []; const o = LGMic.open; window.__micOpen2 = o; LGMic.open = async (...a) => { await new Promise(r => setTimeout(r, 900)); return o(...a); }; });
+  await p.click('#paGo'); await sleep(150); await p.click('#paGo');
+  await p.waitForFunction(() => pa.playing && LGRec.state().phase === 'rec', null, { timeout: 8000 });
+  await p.evaluate(() => { LGMic.open = window.__micOpen2; });
+  await sleep(600);
+  const plays = await p.evaluate(() => window.__paPlays);
+  row(plays.length === 1 && plays[0] === 'rec' && await p.evaluate(() => pa.playing), 'Play along with Record: a double tap starts the music once, after the take is recording', JSON.stringify(plays));
+  await sleep(1500);   // a take under 1 s is not kept
+  await p.click('#paGo'); await p.waitForSelector('#paListen', { timeout: 8000 });
+  await p.evaluate(() => { LGRec.stopPlayback(); });
+  // Record turned off while the microphone is starting: the music plays once, nothing is recorded
+  const nOff = await p.evaluate(async () => (await LGRec.list()).length);
+  await p.evaluate(() => { window.__paPlays = []; const o = LGMic.open; window.__micOpen = o; LGMic.open = async (...a) => { await new Promise(r => setTimeout(r, 900)); return o(...a); }; });
+  await p.click('#paGo'); await sleep(150);
+  await p.click('.rec-pachip'); await sleep(1600);
+  const off = await p.evaluate(async () => ({ plays: window.__paPlays, playing: pa.playing, phase: LGRec.state().phase, on: LGRec.isOn() }));
+  await p.click('#paGo'); await sleep(500);
+  const offN = await p.evaluate(async () => (await LGRec.list()).length);
+  await p.evaluate(() => { LGMic.open = window.__micOpen; });
+  row(off.plays.length === 1 && off.playing && off.phase !== 'rec' && !off.on && offN === nOff, 'Play along with Record: turning Record off while the microphone starts plays the music once and records nothing', JSON.stringify({ ...off, newTakes: offN - nOff }));
+  await p.click('.rec-pachip'); await sleep(150);   // Record back on for the next check
+  // hands-free: the song map plays to its end and the take is saved, with no tap
+  const nBefore = await p.evaluate(async () => (await LGRec.list()).length);
+  const song = await p.evaluate(() => { const s = SONGS.slice().sort((a, b) => a.progression.split('-').length - b.progression.split('-').length)[0]; closePlayAlong(); openPlayAlong(encodeURIComponent(songKey(s))); paSpeed(140); return s.title; });
+  await sleep(400);
+  const recOn = await p.evaluate(() => LGRec.isOn() && pa.map);
+  await p.click('#paGo');
+  await p.waitForFunction(() => pa.playing && LGRec.state().phase === 'rec', null, { timeout: 8000 });
+  await p.waitForFunction(() => !pa.playing, null, { timeout: 120000 });
+  await p.waitForSelector('#paListen', { timeout: 8000 });
+  const ended = await p.evaluate(async () => ({ n: (await LGRec.list()).length, t: (await LGRec.list())[0], status: document.getElementById('paStatus').textContent }));
+  row(recOn && ended.n === nBefore + 1 && ended.t.label === song && /whole song/.test(ended.status), 'Play along with Record: the song plays to its end and the take is saved, with no tap', `"${ended.t && ended.t.label}", ${ended.t && ended.t.secs} s, ${ended.n - nBefore} new`);
+  await p.evaluate(() => closePlayAlong());
+  }
+  // nothing left the browser: no sound, no large body
+  const bad = sent.filter(x => x.audio || x.n > 4096);
+  row(bad.length === 0, 'Record and listen: no sound and nothing large leaves the phone', bad.length ? JSON.stringify(bad.slice(0, 3)) : `${sent.length} small requests, none with sound`);
+  // a kept take is still there after the app is opened again, and plays; once deleted it stays gone
+  const bk = await micBrowser(playFile); b10.push(bk);
+  const k = await makeWorker({ b: bk, keepTakes: true }); allSigned.push(k); cur10 = k;
+  await fresh(k);
+  await k.evaluate(() => switchTab('record')); await sleep(300);
+  await k.click('#recStart');
+  await k.waitForSelector('#micSheet.show', { timeout: 5000 });
+  await k.click('#micSheet button:has-text("Allow microphone")');
+  await k.waitForFunction(() => LGRec.state().phase === 'idle' && LGRec.state().takes >= 1, null, { timeout: 30000 });
+  await k.evaluate(() => LGRec.stopPlayback());
+  await k.click('.rec-keep'); await sleep(400);
+  await fresh(k);
+  await k.evaluate(() => switchTab('record')); await sleep(800);
+  const back = await k.evaluate(async () => (await LGRec.list())[0]);
+  if (back) { await k.click(`#recPlay_${back.id}`); await sleep(1200); }
+  const kp = await k.evaluate(() => ({ playing: LGRec.state().playing, t: ([...document.querySelectorAll('audio')].find(x => x.src.startsWith('blob:')) || {}).currentTime }));
+  const sndK = back ? await takeSound(k, back.id) : {};
+  row(back && back.kept && kp.playing === back.id && kp.t > 0.3 && sndK.peak > 0.03 && sndK.note, 'Record and listen: a kept take is still there after the app is opened again, plays, and holds the notes', back ? `kept ${back.kept}, playing at ${kp.t && kp.t.toFixed(2)} s, ${JSON.stringify(sndK)}` : 'gone');
+  if (back) { await k.click(`#recPlay_${back.id}`); await k.locator('.rec-del').first().click(); await sleep(150); await k.locator('.rec-del').first().click(); await sleep(500); }
+  await fresh(k);
+  await k.evaluate(() => switchTab('record')); await sleep(800);
+  const gone = await k.evaluate(async () => { const l = await LGRec.list(); const d = await new Promise(r => { const q = indexedDB.open('lg_takes'); q.onsuccess = () => { const g = q.result.transaction('audio').objectStore('audio').count(); g.onsuccess = () => r(g.result); }; q.onerror = () => r(-1); }); return { n: l.length, audio: d }; });
+  row(gone.n === 0 && gone.audio === 0, 'Record and listen: a deleted take and its sound are gone after the app is opened again', JSON.stringify(gone));
+  // a microphone that hears nothing keeps nothing
+  const bq = await micBrowser(quietFile); b10.push(bq);
+  const q = await makeWorker({ b: bq }); allSigned.push(q); cur10 = q;
+  await fresh(q);
+  await q.evaluate(() => switchTab('record')); await sleep(300);
+  await q.click('#recStart');
+  await q.waitForSelector('#micSheet.show', { timeout: 5000 });
+  await q.click('#micSheet button:has-text("Allow microphone")');
+  await q.waitForFunction(() => LGRec.state().phase === 'idle' && /Nothing was heard/.test(LGRec.state().msg), null, { timeout: 30000 });
+  const qn = await q.evaluate(async () => (await LGRec.list()).length);
+  row(qn === 0, 'Record and listen: when only count-in clicks and the room are heard, it stops after 20 s and keeps nothing', `${qn} takes; "${(await q.textContent('#recMsg')).slice(0, 50)}"`);
+} catch (e) {
+  let st = ''; try { st = JSON.stringify(await cur10.evaluate(() => ({ rec: LGRec.state(), pa: typeof pa !== 'undefined' ? { open: pa.open, playing: pa.playing } : null, take: (document.getElementById('paTake') || {}).textContent, msg: (document.getElementById('recMsg') || {}).textContent }))); } catch (_) {}
+  row(false, 'Record and listen checks', String(e.message || e).split('\n')[0] + (st ? ' | state: ' + st.slice(0, 400) : ''));
+}
+for (const b of b10) await b.close().catch(() => {});
+
+// ---------- 12. milestones, the weekly goal and points (F14) ----------
+// Two phones signed in to one account, with the account's practice log, milestones and settings answered here as
+// the database answers them (public.milestones, public.player_settings, the practice_points_before function). The
+// log holds 12 minutes on each of the last 7 days. The first phone earns and shows the milestones once; a reload
+// is a new phone (the test clears the device), so it must show them earned without a second pop-up. Points stay
+// hidden until switched on, then match the rule (1 a minute, 25 a milestone); the weekly goal changes and holds.
+if (process.env.CT_PROGRESS) console.error('[section 12: milestones]', Math.round((Date.now() - t0) / 1000), 's');
+try {
+  const p = pages[1] || page;
+  const J = (r, s, b) => r.fulfill({ status: s, contentType: 'application/json', body: JSON.stringify(b) });
+  const one = r => /vnd\.pgrst\.object/.test(r.request().headers()['accept'] || '');
+  const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  const log = []; for (let i = 6; i >= 0; i--) { const d = new Date(); d.setDate(d.getDate() - i); log.push({ id: '00000000-0000-4000-8000-0000000014' + String(i).padStart(2, '0'), day: ymd(d), kind: 'timer', seconds: 720, routine_day: null }); }
+  let ms = [], set = null, setWrites = [];
+  await p.route(/\/rest\/v1\/practice_log/, r => { if (r.request().method() !== 'GET') { held++; return J(r, 201, []); } return J(r, 200, log); });
+  await p.route(/\/rest\/v1\/rpc\/practice_points_before/, r => J(r, 200, [{ minutes: 0, plan_days: [] }]));
+  await p.route(/\/rest\/v1\/milestones/, r => {
+    const q = r.request(), m = q.method(), u = new URL(q.url());
+    if (m === 'GET') return J(r, 200, ms.map(x => ({ code: x.code, earned_on: x.earned_on, shown_at: x.shown_at })));
+    held++;
+    if (m === 'POST') { let b = []; try { b = [].concat(JSON.parse(q.postData() || '[]')); } catch (_) {} b.forEach(x => { if (!ms.some(y => y.code === x.code)) ms.push({ code: x.code, earned_on: x.earned_on, shown_at: x.shown_at || null }); }); return J(r, 201, []); }
+    if (m === 'PATCH') { const codes = ((u.searchParams.get('code') || '').match(/^in\.\((.*)\)$/) || [, ''])[1].split(',').map(s => s.replace(/"/g, '')); let b = {}; try { b = JSON.parse(q.postData() || '{}'); } catch (_) {} ms.forEach(x => { if (codes.includes(x.code) && !x.shown_at) x.shown_at = b.shown_at; }); return J(r, 204, null); }
+    return J(r, 405, {});
+  });
+  await p.route(/\/rest\/v1\/player_settings/, r => {
+    const q = r.request();
+    if (q.method() === 'GET') return one(r) ? J(r, 200, set) : J(r, 200, set ? [set] : []);
+    held++; let b = {}; try { b = JSON.parse(q.postData() || '{}'); } catch (_) {} b = Array.isArray(b) ? b[0] : b; setWrites.push(b); set = { weekly_goal_min: 70, show_points: false, ...(set || {}), ...b }; return J(r, 201, []);
+  });
+  const popUp = () => p.evaluate(() => { const e = document.getElementById('msPop'); return e ? e.textContent : ''; });
+  // the first phone
+  await fresh(p);
+  await p.waitForFunction(() => document.getElementById('msPop'), null, { timeout: 15000 }).catch(() => {});
+  const pop1 = await popUp();
+  await sleep(2500);   // the shown mark goes to the account
+  const codes = ms.map(x => x.code).sort();
+  const want = ['first', 'h1', 'streak3', 'streak7'];
+  row(want.every(c => codes.includes(c)), 'Milestones: 12 minutes on 7 days in a row earns first practice, 3 and 7 day streaks and 1 hour, saved to the account', codes.join(', ') || 'none saved');
+  row(/new milestones/.test(pop1) && !!(await p.$('#msPop button:has-text("See your milestones")')), 'Milestones: one pop-up names the new milestones, with See your milestones and Close', pop1.slice(0, 120) || 'no pop-up');
+  row(ms.length > 0 && ms.every(x => x.shown_at), 'Milestones: each one is marked shown on the account once the pop-up appears', ms.map(x => x.code + (x.shown_at ? ' shown' : ' not shown')).join(', '));
+  await p.click('#msPop button:has-text("See your milestones")'); await sleep(500);
+  const tab = await p.evaluate(() => { const t = document.getElementById('t-ready'); return t && getComputedStyle(t).display !== 'none'; });
+  const list = await p.evaluate(() => { const b = document.getElementById('msBox'); return b ? { head: b.querySelector('.ms-head span').textContent, earned: [...b.querySelectorAll('.ms-bd:not(.lock)')].map(x => x.dataset.ms), locked: b.querySelectorAll('.ms-bd.lock').length, toGo: (b.querySelector('[data-ms="streak30"] small') || {}).textContent } : null; });
+  row(tab && list && list.earned.length === ms.length && list.locked === 17 - ms.length && !(await p.$('#msPop')), 'Milestones: See your milestones opens Progress with the list, earned and still to come', list ? `${list.head}; earned ${list.earned.join(', ')}; 30 day streak: ${list.toGo}` : 'no list');
+  // points: hidden until switched on
+  await p.evaluate(() => switchTab('home')); await sleep(300);
+  const ptsOff = !(await p.$('#msPts'));
+  await p.click('#msGoal .ms-change'); await p.waitForSelector('#msPtsSw', { timeout: 5000 });
+  const swOff = await p.getAttribute('#msPtsSw', 'aria-checked');
+  await p.click('#msPtsSw'); await p.click('#msSaveBtn'); await sleep(1500);
+  const pts = await p.evaluate(() => { const e = document.querySelector('#msPts b'); return e ? Number(e.textContent.replace(/,/g, '')) : null; });
+  const wantPts = 84 + 25 * ms.length;
+  row(ptsOff && swOff === 'false' && pts === wantPts && setWrites.some(b => b.show_points === true), 'Points: hidden to start; Show my points on shows 84 for 84 minutes plus 25 for each milestone, and saves to the account', `hidden first ${ptsOff}, switch ${swOff}, then ${pts} (rule says ${wantPts})`);
+  // the weekly goal: 70 to start, + twice is 90, held on the account
+  const ring0 = await p.getAttribute('#msGoal .ms-ring', 'aria-label');
+  await p.click('#msGoal .ms-change'); await p.waitForSelector('#msGoalOut', { timeout: 5000 });
+  await p.click('button[aria-label="10 minutes more"]'); await p.click('button[aria-label="10 minutes more"]');
+  const out = await p.textContent('#msGoalOut');
+  await p.click('#msSaveBtn'); await sleep(1500);
+  const ring1 = await p.getAttribute('#msGoal .ms-ring', 'aria-label');
+  row(/of 70 minutes/.test(ring0) && /90/.test(out) && /of 90 minutes/.test(ring1) && setWrites.some(b => b.weekly_goal_min === 90), 'Weekly goal: starts at 70 minutes, + twice makes 90 and the Home ring follows, saved to the account', `${ring0} -> ${ring1}`);
+  // the lowest goal is 30: − stops there
+  await p.click('#msGoal .ms-change'); await p.waitForSelector('#msGoalOut');
+  for (let i = 0; i < 8; i++) { const b = await p.$('button[aria-label="10 minutes less"]:not([disabled])'); if (!b) break; await b.click(); }
+  const low = await p.textContent('#msGoalOut'), lowOff = await p.$('button[aria-label="10 minutes less"][disabled]');
+  await p.click('.gate button:has-text("Back to the app")'); await sleep(300);
+  const ring2 = await p.getAttribute('#msGoal .ms-ring', 'aria-label');
+  row(/30/.test(low) && !!lowOff && /of 90 minutes/.test(ring2), 'Weekly goal: the lowest is 30 minutes, and Back leaves the saved goal as it was', `${low.trim()}, minus ${lowOff ? 'off' : 'on'}; ring ${ring2}`);
+  // the second phone: the same account on a fresh device
+  await fresh(p); await sleep(3000);
+  const pop2 = await popUp();
+  await p.evaluate(() => switchTab('ready')); await sleep(300);
+  const earned2 = await p.evaluate(() => [...document.querySelectorAll('#msBox .ms-bd:not(.lock)')].map(x => x.dataset.ms));
+  await p.evaluate(() => switchTab('home')); await sleep(300);
+  const ring3 = await p.getAttribute('#msGoal .ms-ring', 'aria-label'), pts3 = await p.evaluate(() => { const e = document.querySelector('#msPts b'); return e ? Number(e.textContent.replace(/,/g, '')) : null; });
+  row(!pop2 && earned2.length === ms.length, 'Milestones: a second phone on the account shows them earned and does not pop them up again', `pop-up ${pop2 ? 'shown' : 'none'}; earned ${earned2.join(', ')}`);
+  row(/of 90 minutes/.test(ring3) && pts3 === wantPts, 'Weekly goal and points: the second phone shows the 90 minute goal and the same points', `${ring3}; points ${pts3}`);
+  for (const re of [/\/rest\/v1\/practice_log/, /\/rest\/v1\/rpc\/practice_points_before/, /\/rest\/v1\/milestones/, /\/rest\/v1\/player_settings/]) await p.unroute(re);
+} catch (e) { row(false, 'Milestones checks', String(e.message || e).split('\n')[0]); }
+
+// ---------- 11. the course shelves (C2) ----------
+// A signed-in player, with the course and its bumps answered here the way the database answers them:
+// a product's lessons come back only for an owner, a course video address is refused with reason
+// "product" when asked, and a tick saved on the account shows on this device. Nothing is written to Supabase.
+if (process.env.CT_PROGRESS) console.error('[section 11: course shelves]', Math.round((Date.now() - t0) / 1000), 's');
+try {
+  const p = await makeWorker(); allSigned.push(p);
+  const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*', 'content-type': 'application/json' };
+  const J = (r, status, body) => r.fulfill({ status, headers: cors, body: body === undefined ? '' : JSON.stringify(body) });
+  const video = (id, module, position, title, seconds, tool, setting) => ({ id, shelf: 'product', product: 'core-chord-formula', module, position, title, seconds, vault: false, words: '<p>Words for ' + title + '.</p><script>alert(1)</script>', downloads: [], links: [], practice_tool: tool, practice_setting: setting, practice_bpm: null, summary: null, chords: null, free: false });
+  const CCF = [
+    { id: 74, shelf: 'product', product: 'core-chord-formula', module: 'Start Here', position: 1, title: 'Welcome: how this works', seconds: null, vault: false, words: '<p>Welcome words.</p><script>alert(1)</script>', downloads: [], links: [], practice_tool: null, practice_setting: null, free: false },
+    video(75, 'Module 1: Your First Song (Days 1-2)', 2, 'Getting started with your pick', 92, null, null),
+    video(76, 'Module 1: Your First Song (Days 1-2)', 3, 'Your first two chords', 100, 'chords', 'G and D chord shapes'),
+    video(77, 'Module 2: Doubling Your Catalog (Days 3-7)', 4, 'The C chord', 80, 'chords', 'C chord shape and the C-to-G change'),
+    video(78, 'Module 2: Doubling Your Catalog (Days 3-7)', 5, 'Two more songs', 60, null, null),
+    video(79, 'Module 2: Doubling Your Catalog (Days 3-7)', 6, 'Wrap-up', 49, null, null),
+    video(80, 'Module 3: The Unlock (Days 8-14)', 7, 'The E minor chord', 90, 'chords', 'E minor chord and the changes from E minor to C'),
+    video(81, 'Module 4: Performance Ready (Days 15-21)', 8, 'Common mistakes', 70, null, null),
+    video(82, 'Module 4: Performance Ready (Days 15-21)', 9, 'How to learn any song', 50, null, null),
+    { id: 83, shelf: 'product', product: 'core-chord-formula', module: 'Bonus Vault', position: 10, title: 'Your bonus downloads', seconds: null, vault: true, words: null, downloads: ['core-chord-formula/campfire-ready-checklist.pdf'], links: [{ title: 'Getting-Started Sheet', url: 'https://offers.leanguitarist.com/free/first/' }], free: false },
+  ];
+  const FA = [{ id: 84, shelf: 'product', product: 'finger-autopilot', module: 'Finger Autopilot', position: 1, title: 'Finger Autopilot', seconds: 1056, vault: false, words: '<p>Fingers.</p>', downloads: [], links: [], practice_tool: 'drill', practice_setting: 'Three drills', free: false }];
+  const CLUB = [{ id: 9101, shelf: 'course', position: 1, level: 1, skill: 'getting started', title: 'Club lesson one', exercises: null, seconds: 120, summary: null, chords: null, app_tools: [], free: true }];
+  let keys = ['core-chord-formula'];
+  let member = false;
+  let refuse = false;
+  let srvProg = [];
+  const ownedLessons = () => CCF.filter(l => keys.includes(l.product)).concat(FA.filter(l => keys.includes(l.product)));
+  const findLesson = id => ownedLessons().concat(CLUB).find(l => l.id === id);
+  await p.route(/\/rest\/v1\/rpc\/my_products/, r => r.request().method() === 'OPTIONS' ? J(r, 200, {}) : J(r, 200, keys));
+  await p.route(/\/rest\/v1\/lessons\?/, r => {
+    if (r.request().method() === 'OPTIONS') return J(r, 200, {});
+    const productQuery = /product=not\.is\.null/.test(r.request().url());
+    return J(r, 200, productQuery ? ownedLessons() : CLUB);
+  });
+  await p.route(/\/rest\/v1\/access\?/, r => {
+    if (r.request().method() === 'OPTIONS') return J(r, 200, {});
+    const one = /vnd\.pgrst\.object/.test(r.request().headers()['accept'] || '');
+    const row = { email: BUYER.email, first_name: 'Test', products: keys.includes('core-chord-formula') ? 'Core Chord Formula' : '', founder: false, library_granted: false, club_until: member ? new Date(Date.now() + 7 * 864e5).toISOString() : null, club_status: member ? 'active' : null };
+    return J(r, 200, one ? row : [row]);
+  });
+  await p.route(/\/rest\/v1\/lesson_progress/, r => {
+    if (r.request().method() === 'OPTIONS') return J(r, 200, {});
+    if (r.request().method() !== 'GET') { held++; return J(r, 201, []); }
+    return J(r, 200, srvProg);
+  });
+  await p.route(/\/rest\/v1\/rpc\/lesson_progress_save/, r => {
+    held++; let b = {}; try { b = JSON.parse(r.request().postData() || '{}'); } catch (_) {}
+    let row = srvProg.find(x => x.lesson_id === b.p_lesson);
+    if (!row) { row = { lesson_id: b.p_lesson, position_s: 0, seen: '', watched_s: 0, done_at: null, rev: 0 }; srvProg.push(row); }
+    row.position_s = b.p_position || 0; row.seen = b.p_seen || '';
+    if (b.p_mark === 'done' || b.p_mark === 'auto') row.done_at = row.done_at || new Date().toISOString();
+    if (b.p_mark === 'undo') { row.done_at = null; row.rev = (row.rev || 0) + 1; row.seen = ''; }
+    return J(r, 200, Object.assign({ stale: false }, row));
+  });
+  await p.route(/\/rest\/v1\/rpc\/lesson_play/, r => {
+    held++; let id = 0; try { id = JSON.parse(r.request().postData() || '{}').p_lesson; } catch (_) {}
+    const l = findLesson(id);
+    if (!l) return J(r, 200, { ok: false, reason: 'missing' });
+    if (l.shelf === 'product') {
+      if (refuse || !keys.includes(l.product)) return J(r, 200, { ok: false, reason: 'product' });
+      return J(r, 200, { ok: true, signed: true, expires: Math.floor(Date.now() / 1000) + 21600, url: 'https://iframe.mediadelivery.net/embed/825533/course-' + id + '?token=x&expires=1' });
+    }
+    return J(r, 200, (member || l.free) ? { ok: true, signed: true, expires: Math.floor(Date.now() / 1000) + 21600, url: 'https://iframe.mediadelivery.net/embed/825533/club?token=x&expires=1' } : { ok: false, reason: 'club' });
+  });
+  await p.route(/\/rest\/v1\/practice_log/, r => r.request().method() === 'GET' ? J(r, 200, []) : (held++, J(r, 201, [])));
+  await p.route(/\/storage\/v1\/object\/sign\/printables\//, r => { held++; const path = decodeURIComponent((r.request().url().split('/printables/')[1] || '').split('?')[0]); return J(r, 200, { signedURL: '/object/sign/printables/' + path + '?token=click' }); });
+  await p.route(/iframe\.mediadelivery\.net\//, r => r.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>test player</title>' }));
+  await p.route(/assets\.mediadelivery\.net\/playerjs\//, r => r.fulfill({ status: 200, contentType: 'text/javascript', body: 'window.playerjs={Player:function(){var h={};return {on:function(e,f){h[e]=f;if(e==="ready")setTimeout(f,0);},off:function(){},setCurrentTime:function(t){window.__flSeek=t;}};}};' }));
+  await fresh(p);
+  const show = async () => { await p.evaluate(async () => { await LGClub.refresh(); await LGCourse.load(true); await LGLessons.load(true); await LGLessons.loadProg(true); if (typeof LGOnboard !== 'undefined') LGOnboard.sessionReady(sbUser); switchTab('lessons'); }); await sleep(500); };
+  await show();
+  const txt = sel => p.evaluate(s => { const e = document.querySelector(s); return e ? e.innerText.replace(/\s+/g, ' ').trim() : ''; }, sel);
+  let t = await txt('#t-lessons');
+  const shelfBits = await p.evaluate(() => {
+    const box = document.getElementById('t-lessons'); const shelf = box.querySelector('.c2-shelf'); const sum = box.querySelector('.fl-sum');
+    const text = box.innerText.replace(/\s+/g, ' ');
+    return {
+      above: !!(shelf && sum && (shelf.compareDocumentPosition(sum) & Node.DOCUMENT_POSITION_FOLLOWING)),
+      hasSum: !!sum,
+      module: /module 1: your first song/i.test(text),
+      welcome: /Welcome: how this works/.test(text),
+      vault: /Your bonus downloads/.test(text),
+      bump: /Finger Autopilot/.test(text),
+      count: /0 of 8 done/.test(text)
+    };
+  });
+  row(shelfBits.above && shelfBits.count && shelfBits.module && shelfBits.welcome && shelfBits.vault && !shelfBits.bump, 'Course: a Core Chord Formula owner sees that shelf at the top, by module, 0 of 8 done, and not the bumps', JSON.stringify(shelfBits));
+  const homeCard = await txt('#t-home');
+  row(!/Start lesson 1 now/.test(t) && !/Start lesson 1 now/.test(homeCard) && !/members' area/.test(t + homeCard), 'Course: the portal "Start lesson 1 now" card is gone once the course is in the app', 'no portal card');
+  await p.evaluate(() => switchTab('home')); await sleep(200);
+  t = await txt('#t-home .fl-today');
+  row(/today's lesson/i.test(t) && /welcome: how this works/i.test(t) && /core chord formula/i.test(t), "Course: Home's Today's lesson is the owner's next course lesson", t.slice(0, 140));
+  await p.evaluate(() => flOpen(74)); await sleep(300);
+  const welcome = await p.evaluate(() => ({ text: document.getElementById('t-lesson').innerText, html: document.querySelector('.c2-words') ? document.querySelector('.c2-words').innerHTML : '', frame: !!document.getElementById('flFrame') }));
+  row(/Welcome words/.test(welcome.text) && !/script|alert/.test(welcome.html) && !welcome.frame, 'Course: the welcome lesson shows its words, with no video and no script', welcome.text.slice(0, 80));
+  await p.evaluate(() => flOpen(76)); await sleep(700);
+  t = await txt('#t-lesson .fp-box');
+  row(/Practise this/.test(t) && /Chord library: G/.test(t), 'Course: Practise this reads the lesson sentence as chord names', t.slice(0, 80));
+  await p.tap('#fpGo'); await sleep(250);
+  const chord = await p.evaluate(() => { const d = document.getElementById('chordDetail'); return d && d.classList.contains('show') ? d.innerText.slice(0, 40) : ''; });
+  await p.evaluate(() => { if (typeof closeChordDetail === 'function') closeChordDetail(); });
+  row(/^G\b/.test(chord), 'Course: Practise this opens the G chord', chord);
+  await p.waitForFunction(() => { const c = LGLessons._cur(); return !!(c && c.player); }, null, { timeout: 5000 });
+  await p.evaluate(async () => { const c = LGLessons._cur(); c.playing = true; c.last = null; for (let s = 0; s <= 91; s++) LGLessons._onTime(s, 100); });
+  for (let i = 0; i < 20 && !(srvProg.find(x => x.lesson_id === 76 && x.done_at)); i++) await sleep(100);
+  const watched = await p.evaluate(() => ({ done: LGLessons.isDone(76), share: LGLessons.share(76, 100) }));
+  row(watched.done && watched.share >= 0.9 && !!(srvProg.find(x => x.lesson_id === 76 && x.done_at)), 'Course: watching 90% ticks the lesson and saves it to the account', Math.round(watched.share * 100) + '%');
+  await p.evaluate(() => switchTab('lessons')); await sleep(300);
+  const ticked = await p.evaluate(() => { const rows = [...document.querySelectorAll('#t-lessons .c2-shelf .fl-row')]; const row = rows.find(e => /Your first two chords/.test(e.innerText)); return row ? row.className : ''; });
+  row(/\bdone\b/.test(ticked), 'Course: the tick shows on the shelf', ticked);
+  srvProg = srvProg.filter(x => x.lesson_id !== 77).concat([{ lesson_id: 77, position_s: 40, seen: '', watched_s: 0, done_at: null, rev: 0 }]);
+  await p.evaluate(async () => { await LGLessons.loadProg(true); switchTab('lessons'); }); await sleep(300);
+  const resume = await p.evaluate(() => { const rows = [...document.querySelectorAll('#t-lessons .c2-shelf .fl-row')]; const row = rows.find(e => /The C chord/.test(e.innerText)); return row ? row.innerText.replace(/\s+/g, ' ') : ''; });
+  row(/resume at 0:40/.test(resume), 'Course: a lesson resumes where the other device got to', resume.slice(0, 80));
+  srvProg = srvProg.map(x => x.lesson_id === 77 ? Object.assign({}, x, { done_at: new Date().toISOString() }) : x);
+  await p.evaluate(async () => { await LGLessons.loadProg(true); switchTab('lessons'); }); await sleep(300);
+  const other = await p.evaluate(() => ({ done: LGLessons.isDone(77), text: (() => { const rows = [...document.querySelectorAll('#t-lessons .c2-shelf .fl-row')]; const row = rows.find(e => /The C chord/.test(e.innerText)); return row ? row.className : ''; })() }));
+  row(other.done && /done/.test(other.text), 'Course: a tick saved on another device shows on this one', other.text);
+  await p.evaluate(() => { window.__fpTabs = []; window.open = () => { const w = { closed: false, document: { write() {}, close() {} }, location: {}, close() { w.closed = true; } }; window.__fpTabs.push(w); return w; }; flOpen(83); });
+  await sleep(300);
+  t = await txt('#t-lesson');
+  row(/Campfire ready checklist/.test(t) && /Getting-Started Sheet/.test(t) && /offers\.leanguitarist\.com/.test(await p.content()), 'Course: the Bonus Vault lists its download and the getting-started link', t.slice(0, 120));
+  await p.tap('#t-lesson .c2-file'); await sleep(400);
+  const file = await p.evaluate(() => { const w = window.__fpTabs[window.__fpTabs.length - 1]; return w ? (w.location.href || '') : ''; });
+  row(/campfire-ready-checklist\.pdf/.test(file), 'Course: an owner opens a Bonus Vault file through a signed link', file.slice(0, 100));
+  refuse = true;
+  await p.evaluate(() => flOpen(76)); await sleep(500);
+  t = await txt('#t-lesson');
+  row(/part of Core Chord Formula/.test(t) && /bought it/.test(t) && !(await p.$('#flFrame')), 'Course: a refused video address shows the course lock, not the club card', t.slice(0, 140));
+  keys = ['finger-autopilot']; refuse = false; member = false;
+  await show();
+  t = await txt('#t-lessons');
+  row(/Finger Autopilot/.test(t) && /0 of 1 done/.test(t) && !/Core Chord Formula/.test(t) && !/Getting started with your pick/.test(t) && !/Rhythm Range/.test(t), 'Course: a Finger Autopilot owner sees only that bump', t.slice(0, 140));
+  keys = []; member = true;
+  await show();
+  t = await txt('#t-lessons');
+  const noShelf = await p.evaluate(() => !document.querySelector('#t-lessons .c2-shelf'));
+  row(noShelf && /Club lesson one/.test(t) && !/Core Chord Formula/.test(t) && !/Finger Autopilot/.test(t) && !/Getting started with your pick/.test(t), 'Course: a club member who does not own a course sees no course shelf', t.slice(0, 140));
+  await p.evaluate(() => flOpen(75)); await sleep(200);
+  t = await txt('#t-lesson');
+  row(/isn't in the library/.test(t), 'Course: a club member who opens a course lesson by its number is kept out', t.slice(0, 80));
+} catch (e) { row(false, 'Course shelves', String(e.message || e).split('\n')[0]); }
 
 const ee = allErrs();
 row(true, 'Page loads refused by the host', refused.loads ? `${refused.loads} refused and loaded again on a later try (Netlify limiting repeated loads)` : 'none');

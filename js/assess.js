@@ -14,12 +14,15 @@ const AS_CFG={
   name:"Teacher check",
   minutes:45,
   /* live: false keeps every buy, pause and cancel button on "Opening soon" or the email address.
-     Set true on Cliff's yes, once the GHL calendar is Active and payments are Live. */
-  live:false,
+     On since 3 Dec 2026 (Cliff's yes: calendar Active, payments Live, n8n jobs on). An offer with no url
+     still reads "Opening soon". */
+  live:true,
   single:{price:"$47", url:"https://api.leadconnectorhq.com/widget/bookings/teacher-check"},   /* Joakim's GHL calendar, $47 at booking */
   pack:{price:"$159", url:"https://link.fastpaydirect.com/payment-link/6b0e5ba921a48a3872d2add4"}, /* 4 teacher checks, within 12 months */
   gcr:{price:"$637", url:"https://link.fastpaydirect.com/payment-link/6b0e5e3821a48a3872d2addf"}, /* The Guitar Coaching Room, 13 weeks */
-  practicePack:{price:"$12", url:"https://link.fastpaydirect.com/payment-link/6b0e5bdf21a48a3872d2add6"}, /* Level 1 practice pack */
+  /* Level 1 practice pack: off until its sheets can be delivered after payment (the printables, FP).
+     Its checkout, in Test mode: https://link.fastpaydirect.com/payment-link/6b0e5bdf21a48a3872d2add6 */
+  practicePack:{price:"$12", url:null},
   leaveUrl:"https://n8n.srv895579.hstgr.cloud/webhook/lea112-club-leave-4b7e2d19", /* pause or cancel: n8n tags the contact and gives the team a task */
   help:"info@leanguitarist.com",
   checkpoints:[10,44,112,153,193,209,234,259]
@@ -110,7 +113,7 @@ const LGAssess=(()=>{
   /* the offers sheet is for members: it closes if club access ends while it is open */
   function offersClose(){
     const g=document.getElementById("loginGate"), b=document.getElementById("siBody");
-    if(!member()&&g&&b&&g.style.display!=="none"&&b.querySelector(".as-sheet:not(.as-manage)")&&typeof closeSignin==="function") closeSignin();
+    if(!member()&&g&&b&&g.style.display!=="none"&&b.querySelector(".as-sheet:not(.as-manage):not(.as-single)")&&typeof closeSignin==="function") closeSignin();
   }
 
   /* ---------- the sheet ---------- */
@@ -125,6 +128,17 @@ const LGAssess=(()=>{
       '<h2 class="gateh" id="siTitle">Get a teacher\'s plan for your next level</h2>'+
       '<p class="gatep">A Lean Guitarist teacher watches you play, answers your questions and tells you what to fix and what to practise to reach the next level.</p>'+
       offers()+guide()+siBtn("Not now","closeSignin()","ghost"));
+  }
+
+  /* The single teacher check on its own, for any signed-in player (js/onboard.js, the day-7 card for
+     players who have ticked 4 or more plan days). The same offer, price and buy link as above. */
+  function openSingle(){
+    sheet('<div class="k as-sheet as-single">'+esc(AS_CFG.name)+'</div>'+
+      '<h2 class="gateh" id="siTitle">A week in. Want a teacher\'s eye on your playing?</h2>'+
+      '<div class="as-opt"><div class="as-row"><b>One teacher check</b><span class="as-price">'+AS_CFG.single.price+'</span></div>'+
+        '<p>'+AS_CFG.minutes+' minutes on Zoom. A teacher watches you play, answers your questions and gives you a plan for what to work on next.</p>'+
+        buy(AS_CFG.single,"Book my teacher check")+'<p class="as-usd">'+AS_USD+'</p></div>'+
+      guide()+siBtn("Not now","closeSignin()","ghost"));
   }
 
   /* ---------- the cancel steps ---------- */
@@ -204,7 +218,7 @@ const LGAssess=(()=>{
     manage(member()?manageStep:"");
   }
 
-  return { extras, refresh, open, manage, leave, checkpointOf, lastEx, skip:c=>{ skip(c); refresh(); }, _clearSkips:()=>{ Object.keys(skipMem).forEach(k=>delete skipMem[k]); }, cfg:AS_CFG };
+  return { extras, refresh, open, openSingle, manage, leave, checkpointOf, lastEx, skip:c=>{ skip(c); refresh(); }, _clearSkips:()=>{ Object.keys(skipMem).forEach(k=>delete skipMem[k]); }, cfg:AS_CFG };
 })();
 
 function asLessonExtras(l){ return LGAssess.extras(l); }

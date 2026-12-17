@@ -1,0 +1,31 @@
+/* OB (js/onboard.js): Day 1 first, the reminder notice, Core Chord Formula lesson 1, and the
+   Mark complete prompt at the end of a lesson (js/lessons.js). */
+.ob-day1{border-color:var(--red)}
+.ob-day1 .k{color:var(--red);font-weight:700;font-size:11px;letter-spacing:.08em;text-transform:uppercase}
+.ob-day1 p{font-size:16px;line-height:1.5;margin:6px 0 10px}
+.ob-steps{margin:0 0 16px;padding-left:20px;color:var(--muted);font-size:13.5px;line-height:1.7}
+.ob-start{width:100%;justify-content:center;min-height:52px;font-size:17px}
+
+.ob-rm{display:flex;flex-direction:column;gap:10px;border-color:var(--green)}
+.ob-rmtxt b{display:block;font-size:14.5px}
+.ob-rmtxt small{display:block;color:var(--muted);font-size:12.5px;margin-top:2px;line-height:1.5}
+.ob-rmbtns{display:flex;align-items:center;gap:10px}
+.ob-rmbtns .btn{min-height:44px;flex:1 1 auto;justify-content:center}
+
+.ob-l1{display:block;width:100%;text-align:left;text-decoration:none;color:var(--ink)}
+.ob-l1 .k{display:block;color:var(--red);font-weight:700;font-size:11px;letter-spacing:.08em;text-transform:uppercase}
+.ob-l1 b{display:block;font-size:18px;margin:4px 0 2px;font-family:var(--serif,inherit);font-weight:400}
+.ob-l1 small{display:block;color:var(--muted);font-size:12.5px;margin-bottom:10px;line-height:1.5}
+.ob-l1btn{width:100%;justify-content:center;min-height:44px}
+
+.fl-ask{border-color:var(--green);margin:8px 0}
+.fl-ask b{display:block;font-size:15px}
+.fl-ask p{margin:4px 0 10px;color:var(--muted);font-size:13px}
+.fl-ask .btn{width:100%;justify-content:center;min-height:44px}
+
+/* the day-7 teacher check card on Home (gap 5) */
+.ob-tc{display:flex;flex-direction:column;gap:8px;border-color:var(--red)}
+.ob-tc .k{color:var(--red);font-weight:700;font-size:11px;letter-spacing:.08em;text-transform:uppercase}
+.ob-tc b{font-size:17px;line-height:1.3}
+.ob-tc small{color:var(--muted);font-size:12.5px;line-height:1.5}
+.ob-tc .ob-rmbtns .btn{min-height:44px;flex:1 1 auto;justify-content:center}
