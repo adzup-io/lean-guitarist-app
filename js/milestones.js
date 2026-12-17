@@ -25,10 +25,10 @@ const MS_LIST=[
   {c:"streak30", g:"Showing up",     t:"30-day streak",                  face:"30",  say:"30 days of practice logged in a row."},
   {c:"weeks4",   g:"Showing up",     t:"4 weeks of 3 days or more",      face:"4w",  say:"Four weeks in a row with 3 or more practice days."},
   {c:"h1",       g:"Practice time",  t:"1 hour of practice",                  face:"1h",  say:"Your first full hour of practice logged."},
-  {c:"h5",       g:"Practice time",  t:"5 hours of practice",                 face:"5h",  say:"Five hours of practice, one session at a time."},
+  {c:"h5",       g:"Practice time",  t:"5 hours of practice",                 face:"5h",  say:"Five hours of practice logged."},
   {c:"h10",      g:"Practice time",  t:"10 hours of practice",                face:"10h", say:"Ten hours of practice logged."},
-  {c:"h25",      g:"Practice time",  t:"25 hours of practice",                face:"25h", say:"Twenty-five hours of practice."},
-  {c:"h50",      g:"Practice time",  t:"50 hours of practice",                face:"50h", say:"Fifty hours of practice."},
+  {c:"h25",      g:"Practice time",  t:"25 hours of practice",                face:"25h", say:"Twenty-five hours of practice logged."},
+  {c:"h50",      g:"Practice time",  t:"50 hours of practice",                face:"50h", say:"Fifty hours of practice logged."},
   {c:"plan21",   g:"Getting better", t:"21-day plan finished",           face:"21",  say:"Every day of the 21-day plan is ticked."},
   {c:"campfire", g:"Getting better", t:"Campfire-ready score of 80",     face:"80",  say:"Your campfire-ready score reached 80."},
   {c:"lesson1",  g:"Getting better", t:"First lesson done",              face:"L1",  say:"Your first lesson is done."},
@@ -317,7 +317,7 @@ function msRenderProgress(S,st){
   st=st||msState(S);
   const n=MS_CODES.filter(c=>st.o.codes[c]).length;
   let h='<div class="card ms-list"><div class="ms-head"><b>Your milestones</b><span>'+n+' of '+MS_CODES.length+' earned</span></div>'+
-    '<p class="hm-note">Earned from what your practice log records. Once earned, never taken away.</p>';
+    '<p class="hm-note">Earned from what your practice log records.</p>';
   let group="";
   MS_LIST.forEach(m=>{
     if(m.g!==group){ h+=(group?'</div>':'')+'<div class="ms-sect">'+esc(m.g)+'</div><div class="ms-grid">'; group=m.g; }
