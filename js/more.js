@@ -17,7 +17,7 @@
    only when it is there. */
 
 const C5_COURSES=["core-chord-formula","finger-autopilot","rhythm-range-system"];
-const C5_CACHE="lg_c5_offers";
+const C5_CACHE="lg_c5_offers", C5_CACHE_MS=3*86400000; /* an old copy is not shown: its prices and links may have changed */
 const C5_TRIP="lg_c5_trip";
 const C5_TRIP_MS=30*60000, C5_POLL_MS=20000, C5_POLL_FOR_MS=180000;
 const C5_HELP="info@leanguitarist.com";
@@ -35,7 +35,7 @@ function c5RecFor(l){
 function c5Url(u){ const s=String(u||"").trim(); return /^https:\/\/[^\s"'<>`]+$/.test(s)?s:""; }
 
 const LGMore=(()=>{
-  let offers=[], lastLoad=0, loading=null, tip=null, waiting=null, pollTimer=null, endTimer=null;
+  let offers=[], lastLoad=0, failed=false, loading=null, tip=null, waiting=null, pollTimer=null, endTimer=null;
   function signedIn(){ return !!(typeof sb!=="undefined"&&sb&&typeof sbUser!=="undefined"&&sbUser&&typeof accessOk!=="undefined"&&accessOk); }
   function uid(){ return signedIn()?sbUser.id:""; }
   function err(task,e){ try{ if(window.LGOps) LGOps.logError(task,e); }catch(_){} }
@@ -51,7 +51,7 @@ const LGMore=(()=>{
         price:Number(o.price)||0, url:c5Url(o.checkout_url), pic:c5Url(o.picture_url), sort:Number(o.sort)||100}))
       .sort((a,b)=>a.sort-b.sort);
   }
-  (function read(){ try{ offers=clean(JSON.parse(localStorage.getItem(C5_CACHE))); }catch(_){ offers=[]; } })();
+  (function read(){ try{ const c=JSON.parse(localStorage.getItem(C5_CACHE)); offers=(c&&Array.isArray(c.rows)&&Date.now()-Number(c.at)<C5_CACHE_MS)?clean(c.rows):[]; }catch(_){ offers=[]; } })();
 
   function load(force){
     if(!signedIn()) return Promise.resolve(offers);
@@ -64,11 +64,12 @@ const LGMore=(()=>{
         const r=await sb.from("offers").select("key,name,line,button,note,price,checkout_url,picture_url,sort").order("sort");
         if(r.error) throw r.error;
         offers=clean(r.data); lastLoad=Date.now();
-        try{ localStorage.setItem(C5_CACHE,JSON.stringify(r.data||[])); }catch(_){}
-      }catch(e){ if(missing(e)){ offers=[]; lastLoad=Date.now(); } else err("more: read offers",e); }
+        failed=false;
+        try{ localStorage.setItem(C5_CACHE,JSON.stringify({at:Date.now(), rows:r.data||[]})); }catch(_){}
+      }catch(e){ if(missing(e)){ offers=[]; lastLoad=Date.now(); failed=false; } else { failed=true; err("more: read offers",e); } }
       return offers;
     })();
-    loading.finally(()=>{ loading=null; if(JSON.stringify(offers)!==before) redrawAll(); });
+    loading.finally(()=>{ loading=null; if(JSON.stringify(offers)!==before||failed||before==="[]") redrawAll(); /* also ends "Loading..." */ });
     return loading;
   }
 
@@ -135,7 +136,8 @@ const LGMore=(()=>{
     }else{
       const list=shown(), rest=list.filter(o=>!owns(o.key)), mine=list.filter(o=>owns(o.key));
       h+=waitHtml();
-      if(!list.length) h+='<div class="card c5-empty">'+(lastLoad?"Nothing to show right now.":"Loading...")+'</div>';
+      if(!list.length) h+=failed?'<div class="card c5-empty"><p>The offers didn\'t load. Check your connection and try again.</p><button class="btn ghost" type="button" onclick="c5Retry()">Try again</button></div>'
+        :'<div class="card c5-empty">'+(lastLoad?"Nothing to show right now.":"Loading...")+'</div>';
       h+=rest.map(o=>card(o)).join("");
       if(mine.length) h+='<h3 class="c5-sec">Yours</h3>'+mine.map(o=>card(o)).join("");
       if(rest.length) h+='<p class="c5-foot">Prices in US dollars. Questions? Email <a href="mailto:'+esc(C5_HELP)+'">'+esc(C5_HELP)+'</a>.</p>';
@@ -179,7 +181,7 @@ const LGMore=(()=>{
 
   /* ---------- after a checkout ---------- */
   function trip(){ let t=null; try{ t=JSON.parse(localStorage.getItem(C5_TRIP)); }catch(_){} return t&&t.at&&t.key?t:null; }
-  function clearTrip(){ try{ localStorage.removeItem(C5_TRIP); }catch(_){} }
+  function clearTrip(w){ const t=trip(); if(w&&t&&(t.key!==w.key||t.at!==w.at)) return; /* a newer checkout's trip stays */ try{ localStorage.removeItem(C5_TRIP); }catch(_){} }
   function go(k){
     const c=club();
     if(k==="club"){ if(c&&c.wentToCheckout) c.wentToCheckout(); return; } /* the club has its own waiting card (js/club.js) */
@@ -189,9 +191,10 @@ const LGMore=(()=>{
   function stopWaiting(redraw){
     if(pollTimer){ clearInterval(pollTimer); pollTimer=null; }
     if(endTimer){ clearTimeout(endTimer); endTimer=null; }
-    const had=!!waiting; waiting=null; clearTrip();
+    const had=waiting; waiting=null; if(had) clearTrip(had);
     if(had&&redraw!==false) redrawAll();
   }
+  function pause(){ if(pollTimer){ clearInterval(pollTimer); pollTimer=null; } if(endTimer){ clearTimeout(endTimer); endTimer=null; } const had=!!waiting; waiting=null; if(had) redrawAll(); }
   function arrived(){ return !!waiting&&owns(waiting.key); }
   async function checkNow(){
     if(!waiting) return false;
@@ -201,7 +204,8 @@ const LGMore=(()=>{
   }
   function tick(){
     if(!waiting) return;
-    if(!signedIn()||uid()!==waiting.user){ stopWaiting(); return; }
+    if(!signedIn()){ pause(); return; } /* signed out or not signed in yet: the trip stays for when sign-in is back */
+    if(uid()!==waiting.user){ stopWaiting(); return; }
     if(Date.now()-waiting.since>=C5_POLL_FOR_MS){ if(pollTimer){ clearInterval(pollTimer); pollTimer=null; } waiting.slow=true; redrawAll(); return; }
     checkNow();
   }
@@ -209,8 +213,10 @@ const LGMore=(()=>{
     if(document.visibilityState==="hidden") return;
     const t=trip(), me=uid();
     if(!t) return;
-    if(Date.now()-t.at>=C5_TRIP_MS||!me||(t.user&&t.user!==me)){ if(Date.now()-t.at>=C5_TRIP_MS||(t.user&&t.user!==me)) clearTrip(); return; }
+    if(Date.now()-t.at>=C5_TRIP_MS||(me&&t.user&&t.user!==me)){ clearTrip(); return; } /* too old, or another player's */
+    if(!me) return; /* sign-in not back yet: the trip waits for it */
     if(owns(t.key)){ clearTrip(); return; }
+    if(waiting&&(waiting.key!==t.key||waiting.at!==t.at)){ if(pollTimer){ clearInterval(pollTimer); pollTimer=null; } waiting=null; } /* a newer checkout replaces the wait */
     if(!waiting){ waiting={key:t.key, since:Date.now(), slow:false, user:me, at:t.at}; redrawAll(); }
     if(!pollTimer&&!waiting.slow) pollTimer=setInterval(tick,C5_POLL_MS);
     if(endTimer) clearTimeout(endTimer);
@@ -228,7 +234,7 @@ const LGMore=(()=>{
 
   document.addEventListener("visibilitychange",onReturn);
   window.addEventListener("pageshow",onReturn);
-  if(club()&&club().onChange) club().onChange(()=>{ if(!signedIn()&&waiting) stopWaiting(false); load(); onReturn(); redrawAll(); });
+  if(club()&&club().onChange) club().onChange(()=>{ if(!signedIn()&&waiting) pause(); load(); onReturn(); redrawAll(); });
 
   return { load, offer, offers:()=>shown().slice(), owns, hidden, card, coursesHtml, linkHtml, render, shown:shownTab, recHtml, homeHtml, go, onReturn,
     checkNow:()=>checkNow().then(ok=>{ if(!ok&&waiting) toast("Not there yet"); }),
@@ -239,6 +245,7 @@ function c5More(){ if(typeof switchTab==="function"&&document.getElementById("t-
 function c5Lessons(){ if(typeof switchTab==="function") switchTab("lessons"); }
 function c5Go(k){ LGMore.go(k); }
 function c5Tip(k){ LGMore.tip(k); }
+function c5Retry(){ toast("Loading..."); LGMore.load(true); }
 function c5CheckNow(){ toast("Checking..."); LGMore.checkNow(); }
 /* The #more address opens the More screen: the "More from Lean Guitarist" button in the members'
    portal (m.leanguitarist.com) links to app.leanguitarist.com/#more. */

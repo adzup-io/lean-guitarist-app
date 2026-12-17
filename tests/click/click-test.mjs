@@ -2355,6 +2355,17 @@ try {
   row(/Waiting for your purchase/i.test(t) && /Finger Autopilot opens here/.test(t) && /every 20 seconds/.test(t), 'Offers: back in the app, More shows "Waiting for your purchase"', t.slice(0, 120));
   await p.evaluate(() => switchTab('home')); await sleep(200);
   row(/Waiting for your purchase/i.test(await txt('#t-home')), 'Offers: Home shows the wait too', 'shown');
+  // a second course checkout replaces the wait; a page load before sign-in is back keeps the trip
+  await p.evaluate(() => switchTab('more')); await sleep(200);
+  await p.evaluate(() => { document.querySelectorAll('#t-more a.c5-btn').forEach(a => a.addEventListener('click', e => e.preventDefault())); });
+  await p.tap('#t-more .c5-card[data-offer="rhythm-range-system"] a.c5-btn'); await sleep(100);
+  await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await sleep(400);
+  const second = await p.evaluate(() => ({ wait: (LGMore._waiting() || {}).key, trip: (JSON.parse(localStorage.getItem('lg_c5_trip') || 'null') || {}).key, txt: (document.querySelector('#t-more .c5-wait') || {}).innerText || '' }));
+  row(second.wait === 'rhythm-range-system' && second.trip === 'rhythm-range-system' && /Rhythm Range System opens here/.test(second.txt), 'Offers: a second course checkout replaces the wait with the newer course', JSON.stringify(second).slice(0, 120));
+  const early = await p.evaluate(() => { const s = sbUser; sbUser = null; LGMore.onReturn(); const kept = !!localStorage.getItem('lg_c5_trip'); sbUser = s; return kept; });
+  row(early, 'Offers: a return before sign-in is back keeps the trip for after sign-in', String(early));
+  await p.tap('#t-more .c5-card[data-offer="finger-autopilot"] a.c5-btn'); await sleep(100);
+  await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await sleep(400);
   keys = ['finger-autopilot'];
   await p.evaluate(() => LGMore.checkNow()); await sleep(500);
   const after = await p.evaluate(() => ({ wait: !!document.querySelector('.c5-wait'), trip: localStorage.getItem('lg_c5_trip') }));
@@ -2393,6 +2404,19 @@ try {
   row(!/Core Chord Formula/.test(t) && /Finger Autopilot/.test(t) && /Open the library/.test(t), 'Offers: a club member sees no Core Chord Formula price, and the club as open', t.slice(0, 120));
   member = false; founder = true; await show('lessons');
   row(!(await p.$('#t-lessons .c5-card[data-offer="core-chord-formula"]')) && !/\$67/.test(await txt('#t-lessons')), 'Offers: nor does a founder', 'none');
+
+  // the offers fail to load with no copy on the device: More says so and offers Try again
+  const e0 = p.__errs.length; offers = 'FAIL';
+  await p.evaluate(async () => { localStorage.removeItem('lg_c5_offers'); switchTab('more'); });
+  await p.unroute(/\/rest\/v1\/offers/);
+  await p.route(/\/rest\/v1\/offers/, r => r.request().method() === 'OPTIONS' ? J(r, 200, {}) : offers === 'FAIL' ? J(r, 503, { message: 'test: offers down' }) : J(r, 200, offers));
+  await p.evaluate(async () => { await LGMore.load(true); }); await sleep(300);
+  const downOk = await p.evaluate(() => LGMore.offers().length);
+  t = await txt('#t-more');
+  row(downOk > 0 || /didn't load/.test(t), 'Offers: a failed load never leaves "Loading..." with nothing to tap', t.slice(0, 100));
+  p.__errs.splice(e0); // the app logs the failed read on purpose
+  offers = OFFERS_FIX; await p.evaluate(async () => { await LGMore.load(true); }); await sleep(300);
+  row((await p.evaluate(() => LGMore.offers().length)) === OFFERS_FIX.length, 'Offers: Try again loads them once the table answers', 'loaded');
 
   // an empty table: no card, no link, no price anywhere
   founder = false; offers = []; await show('lessons');
