@@ -1,0 +1,37 @@
+/* F14: milestones, the weekly goal ring and points (js/milestones.js) */
+.ms-goal{display:flex;align-items:center;gap:14px}
+.ms-ring{width:84px;height:84px;flex:0 0 auto}
+.ms-goaltxt{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.ms-goaltxt .k{color:var(--red);font-weight:700;font-size:11px;letter-spacing:.08em;text-transform:uppercase}
+.ms-goaltxt b{font-size:16px}
+.ms-goaltxt small{color:var(--muted);font-size:12px}
+.ms-change{align-self:flex-start;border:none;background:none;color:var(--blue);font-size:13px;font-weight:600;text-decoration:underline;padding:6px 0;min-height:32px}
+.ms-pts{flex:0 0 auto;text-align:center;border-left:1px solid var(--line);padding-left:12px;display:flex;flex-direction:column}
+.ms-pts b{font-family:var(--serif,Georgia,serif);font-size:24px;line-height:1}
+.ms-pts span{font-size:12px;font-weight:700}
+.ms-pts small{font-size:10px;color:var(--muted);max-width:76px}
+@media (max-width:380px){.ms-goal{flex-wrap:wrap}.ms-pts{border-left:none;padding-left:0;flex-direction:row;gap:6px;align-items:baseline;width:100%}}
+.ms-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.ms-head b{font-size:17px}
+.ms-head span{font-size:13px;color:var(--muted)}
+.ms-sect{margin:14px 0 6px;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--red)}
+.ms-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}
+.ms-bd{border:1px solid var(--line);border-radius:12px;padding:10px 6px;text-align:center;font-size:12px;font-weight:700;display:flex;flex-direction:column;align-items:center;gap:4px;background:#fff}
+.ms-bd small{font-weight:400;color:var(--muted);font-size:11px}
+.ms-bd.lock{background:#faf8f5;color:#8a8178}
+.ms-bd.lock .ms-medal{background:#ece7e1;color:#8a8178;border-color:#ddd6cd}
+.ms-medal{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:#fff6e0;border:2px solid #e8b931;font-size:18px;line-height:1}
+.ms-set{margin-top:14px;width:100%;justify-content:center}
+.ms-step{display:flex;align-items:center;justify-content:center;gap:12px;margin:6px 0}
+.ms-step .btn{width:48px;height:48px;justify-content:center;font-size:22px;padding:0}
+.ms-step output{font-size:15px;min-width:150px;text-align:center}
+.ms-step output b{font-size:22px}
+.gate .ms-left{text-align:left;margin-bottom:12px}
+.mspop{position:fixed;left:0;right:0;bottom:calc(76px + env(safe-area-inset-bottom,0px));z-index:60;display:flex;justify-content:center;padding:0 12px;pointer-events:none}
+.mspop-card{pointer-events:auto;max-width:460px;width:100%;background:#fff;border:1px solid var(--line);border-radius:16px;box-shadow:0 10px 30px rgba(0,0,0,.18);padding:14px;display:grid;grid-template-columns:auto 1fr;gap:10px 12px;align-items:center;animation:msIn .25s ease-out}
+.mspop-txt{display:flex;flex-direction:column;gap:2px;font-size:13px}
+.mspop-txt b{font-size:15px}
+.mspop-btns{grid-column:1/-1;display:flex;gap:8px}
+.mspop-btns .btn{flex:1;justify-content:center}
+@keyframes msIn{from{transform:translateY(16px);opacity:0}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.mspop-card{animation:none}}
