@@ -45,6 +45,10 @@ eq("nickname: shown as typed, tidied", B.bdShownName({style:"nickname",record:"C
 eq("no first name on record: the typed one", B.bdShownName({style:"first",record:"",first:"Sam"}), "Sam");
 eq("a name on record wins over a typed one", B.bdShownName({style:"first",record:"JOHN",first:"Sam"}), "John");
 eq("a hyphenated name keeps both capitals", B.bdRecordFirst("mary-jane smith"), "Mary-Jane");
+eq("an email in the first-name field is never used", B.bdRecordFirst("jo@x.co"), "");
+eq("digits in the first-name field: not a name", B.bdRecordFirst("ab12 smith"), "");
+eq("a rude word in the first-name field is not used", B.bdRecordFirst("shit"), "");
+eq("an email on record: the player types a first name", B.bdShownName({style:"first",record:"jo@x.co",first:"Joanne"}), "Joanne");
 
 /* what stops a join */
 eq("join: first name on record, first name only: fine", B.bdJoinProblem({style:"first",record:"Cliff"}), "");

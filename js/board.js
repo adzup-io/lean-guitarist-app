@@ -65,7 +65,8 @@ function bdInitial(s){ const t=bdTidy(s).toUpperCase(); return /^[A-Z]$/.test(t)
    capital first letter, at most 20 characters (the database does the same with initcap). */
 function bdRecordFirst(s){
   const w=bdTidy(s).split(" ")[0]||"";
-  if(!w) return "";
+  /* only a word that reads as a name, as the database checks: never an email or anything else */
+  if(!/^[A-Za-zÀ-ÖØ-öø-ÿĀ-ž'-]{2,20}$/.test(w) || !bdNameOk(w)) return "";
   return w.toLowerCase().replace(/(^|[^A-Za-zÀ-ÖØ-öø-ÿĀ-ž])([a-zà-öø-ÿā-ž])/g,(m,a,b)=>a+b.toUpperCase()).slice(0,20);
 }
 /* The name the board will show. p: {style:"first"|"initial"|"nickname", record (first name on
@@ -104,7 +105,7 @@ const BD_KEY="lg_bd:";
 function bdStore(){ return (typeof LS!=="undefined") ? LS : {get:(k,d)=>d,set:()=>{}}; }
 function bdSignedIn(){ return !!(typeof sb!=="undefined" && sb && typeof sbUser!=="undefined" && sbUser && typeof accessOk!=="undefined" && accessOk); }
 function bdErr(task,e){ try{ if(window.LGOps) LGOps.logError(task,e); }catch(_){} }
-function bdCost(task){ try{ if(window.LGOps) LGOps.logCost(task,"supabase:call",1); }catch(_){} }
+function bdCost(task,n){ try{ if(window.LGOps) LGOps.logCost(task,"supabase:call",n||1); }catch(_){} }
 function bdMissing(e){ const c=String((e&&e.code)||""); return c==="42P01"||c==="42703"||c==="PGRST202"||c==="PGRST204"||c==="PGRST205"||c==="42883"||/does not exist|schema cache|Could not find/i.test(String((e&&e.message)||"")); }
 function bdZone(){ try{ return Intl.DateTimeFormat().resolvedOptions().timeZone||null; }catch(_){ return null; } }
 function bdMine(uid){
@@ -115,24 +116,31 @@ function bdKeep(uid,o){ bdStore().set(BD_KEY+uid,{on:!!o.on, style:o.style, nick
 
 /* ============ READING ============ */
 /* bd.who: the account the rest belongs to. board: the rows from practice_board(); at: when read. */
-let bd={who:"", record:null, settingsRead:false, board:null, at:0, loading:false, failed:false, off:false};
-function bdReset(uid){ bd={who:uid, record:null, settingsRead:false, board:null, at:0, loading:false, failed:false, off:false}; }
-async function bdLoad(force){
-  if(!bdSignedIn()) return;
+/* seq: every read takes the next number, and only the newest read's answer is used, so a read
+   that set off before a save can never put back what the save changed. p: the newest read. */
+let bd={who:"", record:null, settingsRead:false, board:null, at:0, loading:false, failed:false, off:false, seq:0, p:null};
+function bdReset(uid){ bd={who:uid, record:null, settingsRead:false, board:null, at:0, loading:false, failed:false, off:false, seq:bd.seq+1, p:null}; }
+function bdLoad(force){
+  if(!bdSignedIn()) return Promise.resolve();
   const uid=sbUser.id;
   if(bd.who!==uid) bdReset(uid);
-  if(bd.loading) return;
-  if(!force && bd.board && Date.now()-bd.at<60000) return;
+  if(bd.loading && !force) return bd.p;
+  if(!force && bd.board && Date.now()-bd.at<60000) return Promise.resolve();
+  const my=++bd.seq;
+  bd.p=bdRead(uid,my);
+  return bd.p;
+}
+async function bdRead(uid,my){
   bd.loading=true; bd.failed=false; bdRender();
   try{
-    bdCost("board: read");
     const jobs=[sb.rpc("practice_board")];
     if(!bd.settingsRead){
       jobs.push(sb.from("player_settings").select("on_board,board_name_style,nickname,board_first,board_initial").eq("user_id",uid).maybeSingle());
       jobs.push(sb.from("access").select("first_name").eq("email",String(sbUser.email||"").trim().toLowerCase()).maybeSingle());
     }
+    bdCost("board: read",jobs.length);
     const [b,s,a]=await Promise.all(jobs);
-    if(!bdSignedIn()||sbUser.id!==uid) return;
+    if(my!==bd.seq||!bdSignedIn()||sbUser.id!==uid) return;
     if(b.error) throw b.error;
     bd.board=Array.isArray(b.data)?b.data:[]; bd.at=Date.now(); bd.off=false;
     if(s){
@@ -142,10 +150,11 @@ async function bdLoad(force){
       bd.settingsRead=true;
     }
   }catch(e){
+    if(my!==bd.seq) return;
     if(bdMissing(e)) bd.off=true; /* the SQL has not been run yet: the board is not switched on */
     else{ bd.failed=true; bdErr("board: read",e); }
   }finally{
-    bd.loading=false; bdRender();
+    if(my===bd.seq){ bd.loading=false; bdRender(); if(bdDraft && !bdDraft.ready) bdSettingsArrived(uid); }
   }
 }
 
@@ -208,28 +217,44 @@ let bdDraft=null, bdSaving=false, bdProblem="";
 function bdOpenSettings(){
   if(!bdSignedIn()){ toast("Sign in to join the weekly board"); if(typeof showSignin==="function") showSignin("signin"); return; }
   const uid=sbUser.id; if(bd.who!==uid) bdReset(uid);
-  const o=bdMine(uid); bdDraft={on:o.on, style:o.style, nick:o.nick, first:o.first, initial:o.initial, was:o.on};
-  if(!o.initial && bd.record){ const w=bdTidy(bd.record).split(" "); if(w.length>1) bdDraft.initial=bdInitial(w[w.length-1].charAt(0)); }
+  bdDraft=bdDraftFrom(uid); bdDraft.ready=bd.settingsRead;
   bdProblem=""; bdSaving=false;
   bdRenderSettings();
-  if(!bd.settingsRead) bdLoad(true).then(()=>{ if(bdDraft && !bdDraft.touched && bdSignedIn() && sbUser.id===uid){ const n=bdMine(uid); Object.assign(bdDraft,{on:n.on, style:n.style, nick:n.nick, first:n.first, initial:n.initial||bdDraft.initial, was:n.on}); bdRenderSettings(); } });
+  /* the form stays locked until the account's saved choice has been read, so a new device never
+     saves its empty defaults over a choice made on another device */
+  if(!bd.settingsRead) bdLoad(true);
+}
+function bdDraftFrom(uid){
+  const o=bdMine(uid), d={on:o.on, style:o.style, nick:o.nick, first:o.first, initial:o.initial, was:o.on};
+  if(!o.initial && bd.record){ const w=bdTidy(bd.record).split(" "); if(w.length>1) d.initial=bdInitial(w[w.length-1].charAt(0)); }
+  return d;
+}
+function bdSettingsArrived(uid){
+  if(!bdDraft||!bdSignedIn()||sbUser.id!==uid) return;
+  if(bd.settingsRead){ bdDraft=bdDraftFrom(uid); bdDraft.ready=true; bdProblem=""; }
+  else bdProblem=bd.off?"The weekly board is not open yet. Please try again later.":"We couldn't load your board settings. Check your connection, then open this again.";
+  bdRenderSettings();
 }
 function bdRadio(val,label,sub){
   const on=bdDraft.style===val;
-  return '<label class="bd-opt'+(on?' on':'')+'"><input type="radio" name="bdStyle" value="'+val+'"'+(on?' checked':'')+' onchange="bdSetStyle(\''+val+'\')">'+
+  return '<label class="bd-opt'+(on?' on':'')+'"><input type="radio" name="bdStyle" id="bdStyle-'+val+'" value="'+val+'"'+(on?' checked':'')+' onchange="bdSetStyle(\''+val+'\')">'+
     '<span><b>'+label+'</b>'+(sub?'<small>'+esc(sub)+'</small>':'')+'</span></label>';
 }
+function d0ready(){ return !!(bdDraft && bdDraft.ready); }
 function bdRenderSettings(){
   const g=document.getElementById("loginGate"), b=document.getElementById("siBody"); if(!g||!b||!bdDraft) return;
   g.dataset.screen="board";
+  const ae=document.activeElement, keep=(ae && b.contains(ae) && ae.id)?ae.id:"";
+  const lock=!d0ready();
   const d=bdDraft, rec=bdRecordFirst(bd.record), shown=bdShownName({style:d.style, record:bd.record, first:d.first, initial:d.initial, nick:d.nick});
   let h='<div class="k">Practice settings</div><h2 class="gateh" id="siTitle">Weekly practice board</h2>'+
     '<div class="rmrow"><span id="bdJoinLbl">Join the weekly board</span>'+
-    '<button type="button" class="rmsw" role="switch" id="bdJoinSw" aria-checked="'+d.on+'" aria-labelledby="bdJoinLbl" onclick="bdToggle()"></button></div>'+
+    '<button type="button" class="rmsw" role="switch" id="bdJoinSw" aria-checked="'+d.on+'" aria-labelledby="bdJoinLbl"'+(lock?' disabled':'')+' onclick="bdToggle()"></button></div>'+
+    (lock && !bdProblem?'<p class="sismall bd-left" role="status">Loading your board settings...</p>':'')+
     '<p class="sismall bd-left">The board ranks players who join by practice minutes logged in the app this week, Monday to Sunday where you are, then by days practised. Up to 2 hours a day count. '+
     'Other signed-in Lean Guitarist app players see the name you pick below, your place, your minutes and your days. Nothing else: no photo, email, country, plan or points. '+
     'We keep your choice and your device\'s time zone with your account to run the board. Leave at any time: you come off the board as soon as you save.</p>';
-  if(d.on){
+  if(d.on && !lock){
     h+='<div class="rmlbl">Show me on the board as</div><div class="bd-opts" role="radiogroup" aria-label="Show me on the board as">'+
       bdRadio("first","First name only",rec||"")+
       bdRadio("initial","First name and initial",rec?(rec+(bdInitial(d.initial)?" "+bdInitial(d.initial)+".":" and one letter")):"")+
@@ -244,24 +269,26 @@ function bdRenderSettings(){
     h+='<p class="sismall bd-left" id="bdShown">'+(shown?'You\'ll show as <b>'+esc(shown)+'</b>.':'')+'</p>';
   }
   h+='<p class="sismall bd-left bd-err" id="bdErr" role="alert">'+esc(bdProblem)+'</p>'+
-    siBtn(bdSaving?"Saving...":"Save","bdSave()","","bdSaveBtn")+siBtn("Back to the app","bdClose()","ghost")+
+    (lock?'':siBtn(bdSaving?"Saving...":"Save","bdSave()","","bdSaveBtn"))+siBtn("Back to the app","bdClose()","ghost")+
     '<p class="sismall">How we use this: <a href="https://leanguitarist.com/privacy-policy" target="_blank" rel="noopener">Privacy policy</a>.</p>';
   b.innerHTML=h;
   g.style.display="flex";
   if(typeof syncGate==="function") syncGate();
+  /* drawing the sheet again keeps the keyboard where it was (the switch, a choice, a field) */
+  if(keep){ const k=document.getElementById(keep); if(k){ try{ k.focus({preventScroll:true}); }catch(_){} } }
 }
-function bdToggle(){ if(!bdDraft||bdSaving) return; bdDraft.on=!bdDraft.on; bdDraft.touched=true; bdProblem=""; bdRenderSettings(); }
-function bdSetStyle(v){ if(!bdDraft||bdSaving) return; bdDraft.style=v; bdDraft.touched=true; bdProblem=""; bdRenderSettings(); const f=document.querySelector("#bdNick,#bdInit,#bdFirst"); if(f){ try{ f.focus({preventScroll:true}); }catch(_){} } }
+function bdToggle(){ if(!d0ready()||bdSaving) return; bdDraft.on=!bdDraft.on; bdDraft.touched=true; bdProblem=""; bdRenderSettings(); }
+function bdSetStyle(v){ if(!d0ready()||bdSaving) return; bdDraft.style=v; bdDraft.touched=true; bdProblem=""; bdRenderSettings(); }
 /* Typing changes the draft without drawing the sheet again, so the cursor stays put. */
 function bdType(k,v){
-  if(!bdDraft) return; bdDraft[k]=v; bdDraft.touched=true; bdProblem="";
+  if(!d0ready()) return; bdDraft[k]=v; bdDraft.touched=true; bdProblem="";
   const e=document.getElementById("bdErr"); if(e) e.textContent="";
   const s=document.getElementById("bdShown"), n=bdShownName({style:bdDraft.style, record:bd.record, first:bdDraft.first, initial:bdDraft.initial, nick:bdDraft.nick});
   if(s) s.innerHTML=n?'You\'ll show as <b>'+esc(n)+'</b>.':'';
 }
 function bdClose(){ bdDraft=null; bdProblem=""; closeSignin(); }
 async function bdSave(){
-  if(!bdDraft||bdSaving) return;
+  if(!d0ready()||bdSaving) return;
   if(!bdSignedIn()){ bdProblem="Sign in to join the weekly board."; bdRenderSettings(); return; }
   const d=bdDraft, uid=sbUser.id;
   if(d.on){ const p=bdJoinProblem({style:d.style, record:bd.record, first:d.first, initial:d.initial, nick:d.nick}); if(p){ bdProblem=p; bdRenderSettings(); return; } }
@@ -272,6 +299,7 @@ async function bdSave(){
     board_initial:bdInitial(d.initial)||null,
     time_zone:bdZone()};
   bdSaving=true; bdProblem=""; bdRenderSettings();
+  bd.seq++; bd.loading=false;   /* a read that set off before this save is no longer used */
   try{
     bdCost("board: save");
     const {error}=await sb.from("player_settings").upsert(row,{onConflict:"user_id"});

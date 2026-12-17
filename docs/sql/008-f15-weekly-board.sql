@@ -170,12 +170,17 @@ as $$
       case ps.board_name_style
         when 'nickname' then ps.nickname
         else nullif(concat_ws(' ',
-          left(coalesce(initcap(lower(split_part(nullif(btrim(acc.first_name), ''), ' ', 1))), ps.board_first), 20),
+          left(coalesce(
+            case when acc.tok ~ '^[A-Za-zÀ-ÖØ-öø-ÿĀ-ž''-]{2,20}$' and public.board_name_ok(acc.tok) then initcap(lower(acc.tok)) end,
+            ps.board_first), 20),
           case when ps.board_name_style = 'initial' and ps.board_initial is not null then ps.board_initial || '.' end), '')
       end as name
     from public.player_settings ps
     join auth.users u on u.id = ps.user_id
-    join lateral (select a.first_name from public.access a where a.email = lower(u.email) limit 1) acc on true
+    -- the first word of the first name on the buyer record, used only when it reads as a name
+    -- (letters, hyphens or apostrophes, 2 to 20 of them, not on the word list), so an email
+    -- address or anything else typed into that field is never shown; then the typed first name
+    join lateral (select split_part(btrim(a.first_name), ' ', 1) as tok from public.access a where a.email = lower(u.email) limit 1) acc on true
     left join public.reminders r on r.user_id = ps.user_id
     where ps.on_board and exists (select 1 from caller)
   ),

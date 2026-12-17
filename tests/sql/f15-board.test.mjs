@@ -57,6 +57,8 @@ const save = (c, f) => tryAs(c, `insert into public.player_settings (user_id, on
   board_initial = excluded.board_initial, time_zone = excluded.time_zone`,
   [c.sub, f.on, f.style || 'first', f.nick ?? null, f.first ?? null, f.initial ?? null, f.tz ?? 'UTC']);
 const board = c => as(c, `select * from public.practice_board()`);
+// a test player's name with its digits as letters (nm('Player100') is 'Playerbaa'), as names on the board are letters only
+const nm = t => t.charAt(0).toUpperCase() + t.slice(1).toLowerCase().replace(/\d/g, d => 'abcdefghij'[d]);
 
 // ---------- this week's practice (UTC players) ----------
 const mon = await monday('UTC');
@@ -118,41 +120,68 @@ ok((await board(P(2))).every(r => !r.me), "the player who left has no row of the
 const far = 'Pacific/Kiritimati', back = 'Pacific/Pago_Pago';   // 25 hours apart
 for (const [n, tz] of [[6, far], [7, back]]) {
   await db.query(`insert into auth.users values ($1, $2)`, [U(n), `p${n}@x.com`]);
-  await db.query(`insert into public.access values ($1, $2)`, [`p${n}@x.com`, 'Tz' + n]);
+  await db.query(`insert into public.access values ($1, $2)`, [`p${n}@x.com`, nm('Tz' + n)]);
   const m = await monday(tz);
   await log(n, m, 600); await log(n, addDays(m, -1), 600);
   await save(P(n), { on: true, tz });
 }
 b = await board(P(6));
-ok(b.find(r => r.name === 'Tz6').minutes === 10 && b.find(r => r.name === 'Tz7').minutes === 10, "each player's week is their own Monday to Sunday: the day before their own Monday is not counted", JSON.stringify(b.filter(r => /Tz/.test(r.name))));
+ok(b.find(r => r.name === nm('Tz6')).minutes === 10 && b.find(r => r.name === nm('Tz7')).minutes === 10, "each player's week is their own Monday to Sunday: the day before their own Monday is not counted", JSON.stringify(b.filter(r => /Tz/.test(r.name))));
 await db.exec(`update public.player_settings set time_zone = null where user_id = '${U(7)}'; insert into public.reminders values ('${U(7)}', '${back}')`);
-ok((await board(P(6))).find(r => r.name === 'Tz7').minutes === 10, "with no time zone saved, the reminder's time zone is used");
+ok((await board(P(6))).find(r => r.name === nm('Tz7')).minutes === 10, "with no time zone saved, the reminder's time zone is used");
 
 // ---------- ranking, days, top 20 and my own place ----------
 await db.exec(`delete from public.player_settings`);
 for (let n = 100; n < 125; n++) {
   await db.query(`insert into auth.users values ($1, $2)`, [U(n), `p${n}@x.com`]);
-  await db.query(`insert into public.access values ($1, $2)`, [`p${n}@x.com`, 'Player' + n]);
+  await db.query(`insert into public.access values ($1, $2)`, [`p${n}@x.com`, nm('Player' + n)]);
   await log(n, mon, (130 - n) * 60);                                          // 30 down to 6 minutes
   await save(P(n), { on: true });
 }
 await log(101, today === mon ? mon : addDays(mon, 1), 0, 'tick');          // a plan tick is a practised day, no minutes
 await log(102, today === mon ? mon : addDays(mon, 1), 30);                  // 30 seconds is not a practised day
 b = await board(P(124));
-ok(b.length === 21 && b.slice(0, 20).every(r => !r.me) && b[20].me && b[20].place === 25 && b[20].name === 'Player124', 'the top 20, then the caller in 25th place', `${b.length} rows; last ${JSON.stringify(b[20])}`);
-ok(b[0].name === 'Player100' && b[0].place === 1 && b[0].minutes === 30, 'the most minutes is first');
+ok(b.length === 21 && b.slice(0, 20).every(r => !r.me) && b[20].me && b[20].place === 25 && b[20].name === nm('Player124'), 'the top 20, then the caller in 25th place', `${b.length} rows; last ${JSON.stringify(b[20])}`);
+ok(b[0].name === nm('Player100') && b[0].place === 1 && b[0].minutes === 30, 'the most minutes is first');
 ok(b.every(r => r.players === 25), '25 players on the board');
-const p101 = b.find(r => r.name === 'Player101'), p102 = b.find(r => r.name === 'Player102');
+const p101 = b.find(r => r.name === nm('Player101')), p102 = b.find(r => r.name === nm('Player102'));
 ok(p101.days === (today === mon ? 1 : 2) && p102.days === 1, 'a plan tick makes a practised day; 30 seconds does not', JSON.stringify([p101, p102]));
 ok(today === mon || (p101.minutes === p102.minutes && p101.place < p102.place), 'level on minutes, more days practised ranks higher', JSON.stringify([p101, p102]));
 ok((await board(P(110))).length === 20, 'a caller inside the top 20 gets just the 20');
+// level on minutes, more days ranks higher, on any day of the week: the two players use a time zone where
+// today is not Monday (Kiritimati and Pago Pago are 25 hours apart, so one of them is always past Monday)
+const localToday = async tz => (await db.query(`select (now() at time zone $1)::date::text as d`, [tz])).rows[0].d;
+let tieTz = far; if (await localToday(far) === await monday(far)) tieTz = back;
+const tieMon = await monday(tieTz);
+for (const n of [130, 131]) {
+  await db.query(`insert into auth.users values ($1, $2)`, [U(n), `p${n}@x.com`]);
+  await db.query(`insert into public.access values ($1, $2)`, [`p${n}@x.com`, nm('Tie' + n)]);
+  await log(n, tieMon, 600);
+  await save(P(n), { on: true, tz: tieTz });
+}
+await log(130, addDays(tieMon, 1), 0, 'tick');
+const t130 = (await board(P(130))).find(r => r.me), t131 = (await board(P(131))).find(r => r.me);
+ok(t130 && t131 && t130.minutes === 10 && t131.minutes === 10 && t130.days === 2 && t131.days === 1 && t130.place < t131.place,
+  'level on minutes, more days practised ranks higher', JSON.stringify([tieTz, t130, t131]));
+
+// ---------- a first name on record that is not a name is never shown ----------
+for (const [n, rec, typed] of [[140, 'jo@x.co', 'Joanne'], [141, 'ab12@mail.com', null], [142, 'shit', null]]) {
+  await db.query(`insert into auth.users values ($1, $2)`, [U(n), `p${n}@x.com`]);
+  await db.query(`insert into public.access values ($1, $2)`, [`p${n}@x.com`, rec]);
+  await log(n, mon, 300);
+  await save(P(n), { on: true, first: typed });
+}
+b = await board(P(140));
+ok(b.some(r => r.name === 'Joanne') && !b.some(r => /@|ab12|shit/i.test(r.name)) && b[0].players === 28,
+  'an email or a rude word in the first-name field is never shown: the typed first name is used, or the player is left off', JSON.stringify(b.map(r => r.name)));
 
 // ---------- who can read what ----------
 ok((await board({ role: 'authenticated', sub: U(9), email: 'p9@x.com' })).length === 0, 'someone signed in but not on the buyer list gets no board');
 ok(/permission denied/.test(await tryAs(anon, `select * from public.practice_board()`) || ''), 'signed out cannot call the board');
 ok((await as(P(100), `select * from public.player_settings`)).length === 1, "a player reads only their own settings row");
 ok((await as(P(100), `select * from public.practice_log where user_id <> $1`, [U(100)])).length === 0, "a player reads none of another player's practice rows");
-ok((await as(P(100), `select email from public.access`)).every(r => r.email === 'p100@x.com'), "a player reads no other player's email from the buyer list");
+const em = await as(P(100), `select email from public.access`);
+ok(em.length === 1 && em[0].email === 'p100@x.com', "a player reads their own buyer-list row and no other player's email", JSON.stringify(em));
 ok(/permission denied/.test(await tryAs(P(100), `select email from auth.users`) || ''), 'a player cannot read the accounts table');
 ok((await tryAs(P(100), `insert into public.player_settings (user_id, on_board) values ($1, false) on conflict (user_id) do update set on_board = excluded.on_board`, [U(101)])) !== null
   && (await db.query(`select on_board from public.player_settings where user_id = $1`, [U(101)])).rows[0].on_board === true, "a player cannot switch another player's board setting");
