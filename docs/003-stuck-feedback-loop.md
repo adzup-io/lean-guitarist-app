@@ -61,7 +61,7 @@ constant feedback loop and all of this needs to be fed back into my Adzup desk s
 
 | Part | Cost a month |
 |---|---|
-| PostHog (free plan: 1M events, 5,000 recordings) | US$0 at about 450k events and 1 in 5 sessions recorded, for 300 players who open the app in a month; confirm the free limits in PostHog's billing page at the build |
+| PostHog (free plan: 1M events and 5,000 recordings a month) | US$0 at about 450k events and 1 in 5 sessions recorded, for 300 players who open the app in a month; confirm the free limits in PostHog's billing page at the build |
 | AI (Claude Haiku via Kie) | about US$1 to US$5, capped at US$10 |
 | Resend, n8n, Supabase | already paid; a few hundred extra emails a month at most |
 
@@ -143,8 +143,10 @@ recorded under Approvals below, or the key in n8n); then a part "Waiting on S<n>
 whose "Needs" are met. At the start a session sets its row to "In progress: <session>" and merges
 that pull request; before it stops it merges the tracker pull request with the row's result. A part that waits on another part is set to "Waiting on S<n>". A part that waits on Cliff is set to "Waiting on Cliff: <what>" with everything else in it
 done, and the next session moves on. A row can hold two waits ("Waiting on Cliff: PostHog key; Waiting on S2"); it is taken only when
-both are answered. A row "In progress" with no open pull request after 24 hours is taken as "Not
-started". When no part can be taken, the session writes the ledger handoff for item 182 with
+both are answered. At the start a session also writes its work branch in the row's Pull request cell; a row "In
+progress" whose branch has no commit for 24 hours is taken as "Not started". "S3 (Supabase rules)"
+means: Practice stopped in full, and Lesson given up, Exercise stuck and Plan stalled on their
+Supabase tables only (Screen left needs PostHog). When no part can be taken, the session writes the ledger handoff for item 182 with
 `waits_on` naming who the blocking rows wait on (cliff only when every open row waits on Cliff)
 and stops.
 
@@ -153,7 +155,7 @@ and stops.
 | S1 | Privacy policy lines and the "Usage data" wording (decision 11) | none | Cliff's yes on the wording is recorded here; the live policy names PostHog, recordings, Resend and AI | Not started | | | | | |
 | S2 | Tracking: F13 (PR #7) with section 4's events and the "Usage data" switch | none to build and test on the preview; S1 live before the merge | A test player's new events show in PostHog under the account number only; switch off sends nothing; live test gate passed | Not started | | | | | |
 | S3 | Stuck finder: daily n8n job, the five rules and the detail finder | none for the Supabase rules; S2 merged and the PostHog key for the PostHog rules | On the test player, each rule writes one row with its detail to "LEA112 \| Stuck points" | Not started | | | | | |
-| S4 | Question emails, one-tap answers, limits (section 7) | S3 (Supabase rules) | Cliff's yes on every template recorded here; a test player gets the right email once, the limits hold, a tap is saved | Not started | | | | | |
+| S4 | Question emails, one-tap answers, limits (section 7) | S3 (Supabase rules); the `usage_data` column (S4 adds it by its SQL file if S2 has not) | Cliff's yes on every template recorded here; a test player gets the right email once, the limits hold, a tap is saved | Not started | | | | | |
 | S5 | Patterns and proposed fixes (decision 9) | S3 (Supabase rules) | A run on test data writes a proposal to "LEA112 \| App fix proposals" and stays under the cap | Not started | | | | | |
 | S6 | "Where players get stuck" in the morning report (section 8) | S3 (Supabase rules) | The desk report shows the item and passes `check_desk_report.py` | Not started | | | | | |
 | S7 | App record, engagement email index, one full day checked end to end | S1 to S6 | The record file exists; one real day shows in the morning report | Not started | | | | | |
