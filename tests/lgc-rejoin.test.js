@@ -19,7 +19,7 @@ function eq(name,got,want){
   if(!ok) fails++;
   console.log((ok?"pass ":"FAIL ")+name+(ok?"":"  got "+JSON.stringify(got)+" want "+JSON.stringify(want)));
 }
-const JOIN="https://leanguitarist.com/club-checkout", REJOIN="https://leanguitarist.com/club-rejoin";
+const JOIN="https://leanguitarist.com/club-checkout", REJOIN="https://leanguitarist.com/club-rejoin-3741";
 const day=864e5, iso=ms=>new Date(Date.now()+ms).toISOString();
 async function as(r){ global.sbUser={id:"u1",email:"p@example.com"}; global.accessOk=true; row=r; await LGClub.refresh(); }
 function out(){ global.sbUser=null; global.accessOk=false; row=null; return LGClub.refresh(); }
@@ -35,7 +35,7 @@ const states=[
   ["club ended and the feed wrote no status", {club_until:iso(-day),club_status:null}, false]
 ];
 (async()=>{
-  eq("1. the rejoin checkout is not set yet", CLUB_REJOIN_URL, null);
+  eq("1. the rejoin checkout is set to the live rejoin page", CLUB_REJOIN_URL, REJOIN);
   let n=2;
   for(const [name,r,former] of states){
     if(r===null) await out(); else await as(r);
