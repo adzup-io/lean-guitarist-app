@@ -802,6 +802,58 @@ try {
   clubRow = { club_until: iso(5 * 864e5), club_status: 'active' }; await signIn();
   clubRow = { club_until: iso(-60000), club_status: 'cancelled' }; await back(); await sleep(800); h = await home();
   row(h.includes('Join the Lean Guitarist Club') && !(await p.evaluate(() => LGClub.isMember())), 'Club: club_until passed, locked again on return to the app', h.slice(0, 60));
+  // LGC rejoin (17 Dec 2026): a former member (cancelled, time paid for passed). While the rejoin checkout is not
+  // set, Join is exactly as for everyone; once set, it goes to the rejoin checkout with no $1 week shown.
+  // A member, even one who has cancelled inside the time paid for, never gets it.
+  const P29 = t => /(\$|US\$|A\$|USD|AUD)\s*29(\.\d\d)?(?!\d)|(?<![\d.])29(\.\d\d)?\s*(USD|AUD|dollars?|a\s+month|per\s+month|\/\s*mo(nth)?)\b/i.test(String(t).replace(/Save \$29\b/g, ''));
+  globalThis.__P29 = P29;
+  const sheetNow = () => p.evaluate(() => { openClub(); const a = document.getElementById('fcJoin'); const r = { href: a ? a.getAttribute('href') : '', label: a ? a.innerText.trim() : '', text: document.getElementById('siBody').innerText.replace(/\s+/g, ' ') }; closeSignin(); return r; });
+  const rjShipped = await p.evaluate(() => LGClub.REJOIN_URL);
+  row(rjShipped === null, 'Club rejoin: the rejoin checkout ships switched off (CLUB_REJOIN_URL null)', String(rjShipped));
+  await p.evaluate(() => { LGClub.REJOIN_URL = null; });
+  let rj = await sheetNow();
+  row(rj.href === (await p.evaluate(() => LGClub.JOIN_URL)) && rj.label === 'Join for $1' && rj.text.includes(PRICE) && (await p.evaluate(() => LGClub.isFormer())), 'Club rejoin: not set, a former member joins on the club checkout as before', `${rj.label} -> ${rj.href}`);
+  await p.evaluate(() => { LGClub.REJOIN_URL = 'https://leanguitarist.com/club-rejoin'; renderHome(); });
+  rj = await sheetNow(); h = await home();
+  row(rj.href === 'https://leanguitarist.com/club-rejoin' && rj.label === 'Join the club' && !rj.text.includes('$1 for 7 days') && !h.includes('$1 for 7 days') && !P29(rj.text + h), 'Club rejoin: set, a former member goes to the rejoin checkout, no $1 week, no price number', `${rj.label} -> ${rj.href}`);
+  clubRow = { club_until: iso(-60000), club_status: null }; await signIn(); rj = await sheetNow();
+  row(rj.href === (await p.evaluate(() => LGClub.JOIN_URL)) && rj.label === 'Join for $1', 'Club rejoin: set, a player with no cancelled status still joins on the club checkout', `${rj.label} -> ${rj.href}`);
+  clubRow = { club_until: iso(3 * 864e5), club_status: 'cancelled' }; await signIn(); rj = await sheetNow();
+  row(!rj.href && /You're in the club/.test(rj.text), 'Club rejoin: set, a member who cancelled inside the time paid for is still in the club, no rejoin', rj.text.slice(0, 60));
+  clubRow = { club_until: iso(20 * 864e5), club_status: 'active' }; await signIn(); rj = await sheetNow(); h = await home();
+  row(!rj.href && /You're in the club/.test(rj.text) && !(await p.evaluate(() => LGClub.isFormer())) && !/Join/.test(h), 'Club rejoin: set, an active member is in the club, never sent to the rejoin checkout', rj.text.slice(0, 60));
+  // (outside check rounds 1 and 2) every Join entry point, tapped for real, in both settings: the Home club card, the
+  // account screen, the founders' card. Each card's own text, the sheet it opens, and the link the final tap asks for
+  // (caught before the browser leaves, so no checkout is loaded or paid). No $29 in any form on any of them.
+  const tapToSheet = async (sel, acct) => {
+    await p.evaluate(a => { try { closeSignin(); } catch (_) {} if (a) showSignin('account'); }, !!acct); await sleep(200);
+    const before = await p.evaluate(a => (a ? (document.getElementById('fcAcct') || {}).innerText : document.getElementById('t-home').innerText) || '', !!acct);
+    await p.tap(sel); await sleep(200);
+    const r = await p.evaluate(() => { const a = document.getElementById('fcJoin'); return { href: a ? a.getAttribute('href') : '', label: a ? a.innerText.trim() : '', text: document.getElementById('siBody').innerText.replace(/\s+/g, ' ') }; });
+    await p.evaluate(() => { window.__went = null; window.__grab = e => { const a = e.target.closest && e.target.closest('a'); if (a) { window.__went = a.href; e.preventDefault(); } }; window.addEventListener('click', window.__grab, true); });
+    if (r.href) { await p.tap('#fcJoin'); await sleep(200); }
+    r.went = await p.evaluate(() => { window.removeEventListener('click', window.__grab, true); try { closeSignin(); } catch (_) {} localStorage.removeItem('lg_club_checkout'); return window.__went; });
+    r.card = before.replace(/\s+/g, ' ');
+    return r;
+  };
+  const RJU = 'https://leanguitarist.com/club-rejoin';
+  const JU = await p.evaluate(() => LGClub.JOIN_URL);
+  for (const on of [false, true]) {
+    await p.evaluate(u => { LGClub.REJOIN_URL = u; }, on ? RJU : null);
+    clubRow = { club_until: iso(-60000), club_status: 'cancelled' }; await signIn();
+    const viaCard = await tapToSheet('#t-home .fc-card .fc-btn');
+    const viaAcct = await tapToSheet('#fcAcct button:has-text("Join the Lean Guitarist Club")', true);
+    clubRow = { club_until: iso(-60000), club_status: 'cancelled', founder: true }; await signIn();
+    const viaFd = await tapToSheet('#t-home .fd-card .fc-btn');
+    const all = [viaCard, viaAcct, viaFd];
+    const ok = on
+      ? all.every(v => v.href === RJU && v.went === RJU && v.label === 'Join the club' && !v.text.includes('$1 for 7 days')) && !viaCard.card.includes('$1 for 7 days') && !viaFd.card.includes('$1 for 7 days')
+      : all.every(v => v.href === JU && v.went === JU && v.label === 'Join for $1' && v.text.includes(PRICE)) && viaCard.card.includes(PRICE) && viaFd.card.includes(PRICE);
+    const noP = !all.some(v => P29(v.text + ' ' + v.card));
+    row(ok && noP, `Club rejoin: ${on ? 'set' : 'not set'}, a former member's Home card, account screen and founders' card ${on ? 'all lead to the rejoin checkout, no $1 week' : 'show the club price and lead to the club checkout as before'}, no $29 anywhere`, all.map((v, k) => `${['card', 'account', 'founders'][k]} ${v.label} -> ${v.went}`).join('; '));
+  }
+  await p.evaluate(u => { LGClub.REJOIN_URL = u; renderHome(); }, rjShipped);
+  clubRow = { club_until: iso(-60000), club_status: 'cancelled' }; await signIn();
 
   clubRow = { club_until: iso(2500), club_status: 'active' }; await signIn(); const was = await p.evaluate(() => LGClub.isMember());
   await sleep(3500); h = await home();
@@ -1205,6 +1257,27 @@ try {
   await p.tap('#siBody button:has-text("cancel my club")'); await sleep(200);
   sh = await txt('#siBody');
   row(/stay open until \d+ \w+ 20\d\d/.test(sh) && /info@leanguitarist\.com/.test(sh), 'Cancel steps: Cancel my membership shows the end date and how to cancel', sh.slice(0, 130));
+  // LGC rejoin: the line shows only once the rejoin checkout is set (LGClub.REJOIN_URL), never a price number
+  const RJ = 'If you leave, rejoining later costs more than your founding price.';
+  const P29C = t => globalThis.__P29(t);
+  const rjOn = await p.evaluate(() => !!LGClub.REJOIN_URL);
+  row(sh.includes(RJ) === rjOn && !P29C(sh), `Cancel steps: rejoin checkout ${rjOn ? 'set, the cancel step says rejoining costs more' : 'not set, no rejoin line'}, no price number`, sh.includes(RJ) ? RJ : 'no rejoin line');
+  await p.evaluate(() => { LGClub.REJOIN_URL = 'https://leanguitarist.com/club-rejoin'; asManage('cancel'); }); await sleep(150);
+  const shOn = await txt('#siBody');
+  await p.evaluate(u => { LGClub.REJOIN_URL = u; asManage('cancel'); }, rjOn ? 'https://leanguitarist.com/club-rejoin' : null); await sleep(150);
+  const onAt = shOn.indexOf(RJ);
+  row(onAt >= 0 && !P29C(shOn), 'Cancel steps: with the rejoin checkout set, the line shows on the cancel step, no price number', onAt >= 0 ? RJ : shOn.slice(0, 130));
+  // (outside check round 1) the line is above the real confirm button, and on no earlier step
+  const order = await p.evaluate(async () => {
+    const was = LGAssess.cfg.live; LGClub.REJOIN_URL = 'https://leanguitarist.com/club-rejoin'; LGAssess.cfg.live = true;
+    const has = () => (document.getElementById('siBody').innerText || '').includes('rejoining later costs more');
+    asManage('pause'); const onPause = has(); asManage('pack'); const onPack = has();
+    asManage('cancel'); const line = document.querySelector('#siBody .as-rejoin'), btn = document.getElementById('asLeave');
+    const before = !!(line && btn && (line.compareDocumentPosition(btn) & Node.DOCUMENT_POSITION_FOLLOWING));
+    LGAssess.cfg.live = was; return { onPause, onPack, before, btn: btn ? btn.innerText.trim() : '' };
+  });
+  await p.evaluate(u => { LGClub.REJOIN_URL = u; asManage('cancel'); }, rjOn ? 'https://leanguitarist.com/club-rejoin' : null); await sleep(150);
+  row(order.before && order.btn === 'Cancel my membership' && !order.onPause && !order.onPack, 'Cancel steps: with the rejoin checkout set, the line sits above the Cancel my membership button and on neither the pause nor the pack step', JSON.stringify(order));
   await shot('6-cancel-step');
   await p.tap('#siBody button:has-text("Keep my membership")'); await sleep(200);
   row(!(await gate()), 'Cancel steps: Keep my membership closes the sheet', 'closed');
