@@ -418,6 +418,7 @@ function showSignin(screen,info){
       (typeof clubLine==="function"?'<div class="fc-acct" id="fcAcct"><b>Lean Guitarist Club</b><span>'+esc(clubLine())+'</span>'+(LGClub.isMember()||!LGClub.JOIN_URL?'':siBtn(LGClub.isFounder&&LGClub.isFounder()?"See the upgrade":"Join the Lean Guitarist Club","openClub()","ghost"))+(LGClub.isMember()&&typeof asManage==="function"?siBtn("Manage my membership","asManage()","ghost"):'')+'</div>':'')+
       siBtn("Back to the app","closeSignin()")+
       siBtn("Practice reminder by email","openReminders()","ghost")+
+      (typeof bdOpenSettings==="function"?siBtn("Weekly practice board","bdOpenSettings()","ghost"):"")+
       siBtn("Sign out","signOut()","ghost");
   }
   b.innerHTML=h;
