@@ -2167,7 +2167,7 @@ try {
   await p.fill('#bdNick', 'Picker Pete'); await p.click('#bdSaveBtn'); await sleep(1500);
   const w1 = writes[writes.length - 1] || {};
   const n1 = await names();
-  row(w1.on_board === true && w1.board_name_style === 'nickname' && w1.nickname === 'Picker Pete' && !!w1.time_zone && n1.some(x => x === 'Picker Pete|64 min|me'),
+  row(w1.on_board === true && w1.board_name_style === 'nickname' && w1.nickname === 'Picker Pete' && !!w1.time_zone && n1.some(x => x === 'Picker Pete you|64 min|me'),
     'Weekly board: joining under a nickname saves it with the time zone, and the player shows on the board as "Picker Pete"', `${JSON.stringify(w1)}; ${n1.join(', ')}`);
   const btn1 = await p.textContent('#bdOpenBtn');
   await p.click('#bdOpenBtn'); await p.waitForSelector('#bdJoinSw');
