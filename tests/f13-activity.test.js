@@ -127,6 +127,25 @@ function makeApp() {
   let threw = false; try { b.run(`plAdd("timer",60); LGActivity.track("app_opened",{}); clearSignedIn();`); } catch (e) { threw = true; }
   ok(!threw && b.run(`plAdd("timer",60)`).s === 60, "PostHog blocked or missing: the app works the same, plAdd still returns its entry");
 
+  // the sign-in link's token in a person property ($initial_current_url, found on the preview 17 Dec 2026)
+  {
+    const b = makeApp();
+    const tok = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ4In0.sig";
+    const ev = b.ctx.LGActivity._beforeSend({ event: "$pageview", properties: { $current_url: "https://x/#access_token=" + tok + "&type=magiclink" },
+      $set_once: { $initial_current_url: "https://x/#access_token=" + tok + "&refresh_token=abc" }, $set: { $current_url: "https://x/?code=123" } });
+    const all = JSON.stringify(ev);
+    ok(all.indexOf(tok) < 0 && all.indexOf("refresh_token=abc") < 0 && all.indexOf("code=123") < 0 && /access_token=\[removed\]/.test(ev.$set_once.$initial_current_url),
+      "sign-in tokens taken out of person properties too ($set_once $initial_current_url, $set)", ev.$set_once.$initial_current_url);
+  }
+  // the snippet's own posthog.init gets before_send and the masks, so its first $pageview is cleaned
+  {
+    const c = makeApp(); let got = null;
+    c.ctx.posthog = []; c.ctx.posthog.init = function (k, cfg) { got = cfg; };   // the snippet's stub, made after activity.js loaded
+    c.run(`posthog.init("phc_test", { api_host: "https://us.i.posthog.com", person_profiles: "identified_only", session_recording: { recordCrossOriginIframes: true } })`);
+    ok(got && typeof got.before_send === "function" && got.api_host === "https://us.i.posthog.com" && got.person_profiles === "identified_only"
+      && got.session_recording.maskAllInputs === true && got.session_recording.recordCrossOriginIframes === true && /#loginGate/.test(got.session_recording.maskTextSelector) && got.mask_all_element_attributes === true,
+      "the snippet's own init keeps its settings and gets the cleaning and masks from the first event");
+  }
   console.log(fails ? `\n${fails} FAILED` : "\nALL PASSED");
   process.exit(fails ? 1 : 0);
 })();

@@ -27,7 +27,19 @@ function decode(req) {
 }
 
 async function device(name) {
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true,
+    // PostHog drops events from a "HeadlessChrome" user agent as a bot; a phone's own agent is used
+    userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1' });
+  // Netlify's preview toolbar sits over the tab bar: keep it out of the test
+  await ctx.route(/app\.netlify\.com|netlify-cdp|netlify-rum/, r => r.abort());
+  // ...and it also checks other automation signals: switch on PostHog's own setting for end-to-end
+  // tests, in this test browser only (the app and real players are unchanged)
+  await ctx.addInitScript(() => {
+    let ph; const wrapInit = v => { if (v && typeof v.init === 'function' && !v.__f13) { const i = v.init; v.init = function (k, c, n) { return i.call(this, k, Object.assign({}, c, { opt_out_useragent_filter: true }), n); }; v.__f13 = 1; } return v; };
+    Object.defineProperty(window, 'posthog', { configurable: true, get: () => wrapInit(ph), set: v => { ph = v; } });
+    const t = setInterval(() => { if (ph && ph.__loaded && ph.set_config) { ph.set_config({ opt_out_useragent_filter: true }); clearInterval(t); } }, 20);
+  });
+  await ctx.addInitScript(() => { const s = () => { const st = document.createElement('style'); st.textContent = '[data-netlify-deploy-id],iframe[title="Netlify Drawer"]{display:none!important}'; (document.head || document.documentElement).appendChild(st); }; if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', s); else s(); });
   const p = await ctx.newPage();
   const sent = [];
   p.on('pageerror', e => errs.push(name + ': ' + String(e.message)));
@@ -65,7 +77,7 @@ const B = await device('device B');
 row(await B.p.evaluate(() => posthog.get_distinct_id()) === uid, 'Device B (a second browser, its own storage): the same person, by the same account number');
 // a 21-day plan day, ticked with the real row on the Practice screen, then unticked
 await B.p.click('#nav-practice'); await sleep(800);
-const dayN = await B.p.evaluate(() => { for (let d = 21; d >= 1; d--) if (!practiceDone[d]) return d; return 0; });
+const dayN = await B.p.evaluate(() => { const t = plToday(), done = plViewEntries().filter(e => e.k === 'tick' && e.d === t).map(e => e.r); for (let d = 21; d >= 1; d--) if (!practiceDone[d] && done.indexOf(d) < 0) return d; return 0; });
 await B.p.locator(`.day:has(.num:text-is("${dayN}"))`).first().click(); await sleep(1500);
 await B.p.locator(`.day:has(.num:text-is("${dayN}"))`).first().click(); await sleep(1500);
 await B.p.evaluate(() => posthog.flush && posthog.flush()); await sleep(3000);
@@ -76,7 +88,9 @@ for (const d of [A, B]) {
   const opened = named(d, 'app_opened');
   row(opened.length >= 1, `${d.name}: app_opened sent on opening`, opened.map(e => 'signed_in ' + e.properties.signed_in).join(', '));
   const mine = evs(d).filter(e => ['practice_logged', 'plan_day_ticked', '$identify', '$pageview'].includes(e.event) || e.event === 'app_opened');
-  const ids = [...new Set(mine.filter(e => e.event !== 'app_opened').map(e => e.properties.distinct_id))];
+  const all0 = evs(d), idx = all0.findIndex(e => e.event === '$identify');
+  const ids = [...new Set(mine.filter(e => e.event !== 'app_opened' && all0.indexOf(e) >= idx && idx >= 0).map(e => e.properties.distinct_id))];
+  writeFileSync(`${shots}/${d.name.replace(/ /g, '-')}-sent.json`, JSON.stringify(d.sent.map(x => x.raw), null, 1));
   row(ids.length === 1 && ids[0] === uid, `${d.name}: every app event after sign-in is under the account number`, ids.map(x => x.slice(0, 8) + '…').join(', '));
   const all = d.sent.map(s => s.raw).join('\n');
   const local = email.split('@')[0];

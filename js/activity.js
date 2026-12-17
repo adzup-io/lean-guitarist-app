@@ -46,6 +46,8 @@
     if(!ev) return ev;
     try{
       if(ev.properties) ev.properties=clean(ev.properties);
+      /* person properties too: $initial_current_url holds the sign-in link's #access_token */
+      ["$set","$set_once"].forEach(k=>{ if(ev[k] && typeof ev[k]==="object") ev[k]=clean(ev[k]); });
       ["$set","$set_once"].forEach(k=>{ const s=ev[k]||(ev.properties&&ev.properties[k]);
         if(s && typeof s==="object") Object.keys(s).forEach(x=>{ if(PERSON_KEYS.test(x)) delete s[x]; }); });
     }catch(_){}
@@ -90,6 +92,33 @@
     const p=ph(); if(!p) return;
     try{ if(oneIn(String(id),RECORD_ONE_IN)) p.startSessionRecording(); else p.stopSessionRecording(); }catch(_){}
   }
+
+  /* ---- the snippet's own init gets the cleaning from its very first event ----
+     This file loads before Netlify's PostHog snippet, so it can add before_send and the
+     recording masks to the snippet's posthog.init call; set_config in start() then only
+     repeats them. Without this the first $pageview, sent at init, would leave uncleaned. */
+  const INIT_EXTRA={ before_send:beforeSend, mask_all_element_attributes:true };
+  function hookInit(v){
+    if(v && typeof v.init==="function" && !v.__lgInit){
+      const i=v.init;
+      v.init=function(k,c,n){ const cfg=Object.assign({},c,INIT_EXTRA);
+        cfg.session_recording=Object.assign({},c&&c.session_recording,{maskAllInputs:true, maskTextSelector:MASK});
+        return i.call(this,k,cfg,n); };
+      try{ Object.defineProperty(v,"__lgInit",{value:1}); }catch(_){ v.__lgInit=1; }
+    }
+    return v;
+  }
+  (function watchPosthog(){
+    try{
+      const d=Object.getOwnPropertyDescriptor(window,"posthog");
+      if(d && !d.configurable) return;
+      if(d && !d.get && d.value && d.value.__loaded) return;      /* already started: nothing to add */
+      let cur=d && !d.get ? d.value : undefined; const g=d&&d.get, st=d&&d.set;
+      Object.defineProperty(window,"posthog",{configurable:true,
+        get(){ return hookInit(g ? g.call(window) : cur); },
+        set(v){ if(st) st.call(window,v); else cur=v; }});
+    }catch(_){}
+  })();
 
   /* ---- start once the snippet has made window.posthog ---- */
   function start(){
