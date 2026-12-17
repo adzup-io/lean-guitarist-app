@@ -65,6 +65,13 @@ const go = async hash => { location.hash = hash; onHash(); await tick(); };
   location.hash = "#access_token=abc"; D.start(); await tick(); signIn(true); clubChange(); await tick();
   eq("10. after the emailed link (hash lost) it opens from storage", opened, [68]);
 
+  /* another tab opens its own copy and empties storage: this tab still opens the one it was asked for */
+  signIn(false); reset(); await go("#lesson-68"); delete mem[D.KEY]; signIn(true); clubChange(); await tick();
+  eq("10b. another tab does not take this tab's lesson away", opened, [68]);
+  /* a tab that was never asked for a lesson opens nothing when sign-in reaches it */
+  reset(); mem[D.KEY] = JSON.stringify({ id: 68, at: Date.now() }); clubChange(); await tick();
+  eq("10c. a tab that was never asked opens nothing", [opened, mem[D.KEY] !== undefined], [[], true]);
+
   reset(); mem[D.KEY] = JSON.stringify({ id: 68, at: Date.now() - D.MAX_AGE - 1000 }); D.start(); await tick();
   eq("11. over an hour old: forgotten, the app opens as usual", [opened, tab, mem[D.KEY] === undefined], [[], "t-home", true]);
   reset(); mem[D.KEY] = "not json"; D.start(); await tick();

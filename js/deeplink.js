@@ -7,22 +7,26 @@
 const LGDeepLink=(function(){
   const KEY="lg-wanted-lesson";
   const MAX_AGE=60*60*1000; /* 60 minutes, as the sign-in code (js/pending-code.js) */
-  let mem=null, run=0;      /* mem: the same entry, for a browser that refuses storage */
+  /* pend: the lesson THIS tab was asked for. Storage only carries it to a fresh page load (the emailed
+     link), so another tab opening its own copy never takes this one's away, and a tab that was never
+     asked opens nothing. */
+  let pend=null, run=0;
   let moved=false, timer=null; /* moved: the player tapped somewhere else while the lesson was on its way */
 
   const parse=hash=>{ const m=/^#lesson-(\d{1,15})$/.exec(String(hash||"")); return m?Number(m[1]):null; };
+  const current=v=>{ const age=Date.now()-(v&&v.at); return !!v && Number.isInteger(v.id) && age>=0 && age<MAX_AGE; };
   function store(){ try{ return window.localStorage; }catch(_){ return null; } }
-  function clear(){ mem=null; try{ store().removeItem(KEY); }catch(_){} }
-  function save(id){ mem=null; const v={id, at:Date.now()}; try{ store().setItem(KEY,JSON.stringify(v)); }catch(_){ mem=v; } }
-  /* the wanted lesson's id, or null when there is none or it is over an hour old */
-  function wanted(){
-    let v=mem; /* storage is the truth, so a lesson another tab has opened is not opened twice */
-    if(!v){ try{ v=JSON.parse(store().getItem(KEY)||"null"); }catch(_){ v=null; } }
+  function clear(){ pend=null; try{ store().removeItem(KEY); }catch(_){} }
+  function save(id){ pend={id, at:Date.now()}; try{ store().setItem(KEY,JSON.stringify(pend)); }catch(_){} }
+  /* what an earlier page load kept, or null when there is nothing or it is over an hour old */
+  function kept(){
+    let v=null; try{ v=JSON.parse(store().getItem(KEY)||"null"); }catch(_){}
     if(!v) return null;
-    const age=Date.now()-v.at;
-    if(!(Number.isInteger(v.id) && age>=0 && age<MAX_AGE)){ clear(); return null; }
-    return v.id;
+    if(!current(v)){ clear(); return null; }
+    return v;
   }
+  /* the lesson this tab is still to open */
+  function wanted(){ if(pend && !current(pend)) clear(); return pend?pend.id:null; }
 
   function signedIn(){ return !!(typeof sb!=="undefined" && sb && typeof sbUser!=="undefined" && sbUser && typeof accessOk!=="undefined" && accessOk); }
   /* Opens the wanted lesson once the player is signed in and what they may watch has been read. */
@@ -72,7 +76,8 @@ const LGDeepLink=(function(){
   }
   /* On start: the address, else a lesson asked for before signing in (the emailed link). */
   function start(){
-    if(follow() || location.hash==="#tuner" || wanted()==null) return;
+    if(follow() || location.hash==="#tuner") return;
+    pend=kept(); if(!pend) return;
     switchTab("lessons");
     openWanted();
     if(!signedIn()) watch();
