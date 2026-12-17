@@ -49,5 +49,10 @@ eq("15. a longer price that starts with the row's price is refused", O.c5Offers(
 eq("16. the row's own price passes, with words or a full stop after it", [O.c5Says("Get it · $47", "$47"), O.c5Says("Then $19 a month.", "$19"), O.c5Says("Pay $19, then", "$19"), O.c5Says("$19.", "$19")], [true, true, true, true]);
 eq("17. a trial is read only from the Trial <price> for <days> days form", [O.c5Trial("Trial 7 days for $1"), O.c5Trial("Trial $1 for 7 days"), O.c5Trial("trial 0.5 for 14 days, then monthly"), O.c5Trial("Trial 1 for 1 day")], [null, "$1", "$0.50", "$1"]);
 eq("18. a trial button with a trial not in that form is refused", O.c5Offers([Object.assign({}, club, { id: 35, "Payment plan": "Trial 7 days for $1" })]).skipped.map(s => s.why), ["App button missing, or a {placeholder} it cannot fill"]);
+eq("19. any other dollar amount in the words is refused", O.c5Offers([
+  base({ id: 41, "App note": "Usually $99." }), base({ id: 42, "App button": "Was $97, now {price}" }), base({ id: 43, "App line": "Worth $500 for $47" }),
+  Object.assign({}, club, { id: 44, "App note": "Then {price}, renews at $29" }), base({ id: 45, "App name": "The $1,000 course" })]).skipped.map(s => [s.row, s.why]),
+  [41, 42, 43, 44, 45].map(id => [id, "the words name a dollar amount that is not the row's price"]));
+eq("20. the row's own price and trial, said twice or not at all in the line, pass", O.c5Offers([base({ "App line": "Drills, all for $47." }), club]).rows.length, 2);
 console.log(fails ? fails + " FAILED" : "all passed");
 process.exit(fails ? 1 : 0);

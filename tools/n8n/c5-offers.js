@@ -34,6 +34,11 @@ function c5Says(words, amount) {
   const esc = amount.replace(/[.$]/g, '\\$&');
   return new RegExp(esc + '(?![0-9]|[.,][0-9])').test(String(words || ''));
 }
+/* every dollar amount in the words is one of the allowed amounts (the row's price or its trial price) */
+function c5OnlyThese(words, allowed) {
+  const found = String(words || '').match(/\$\s*\d[\d,]*(?:\.\d+)?/g) || [];
+  return found.every(a => allowed.indexOf(a.replace(/\s+/g, '')) >= 0);
+}
 /* "Get it · {price}" -> "Get it · $47"; null when a placeholder cannot be filled or one is unknown */
 function c5Fill(words, price, trial) {
   const s = String(words || '').trim();
@@ -80,6 +85,7 @@ function c5Offers(results) {
     /* the offer check: the price a buyer reads on the button is the row's price (or, on a trial, the trial
        price with the row's price in the note) */
     if (!c5Says(button, price) && !(trial && c5Says(button, trial) && c5Says(note, price))) { why('the button does not say the row\'s price'); continue; }
+    if (!c5OnlyThese(name + ' ' + line + ' ' + button + ' ' + (note || ''), [price, trial].filter(Boolean))) { why('the words name a dollar amount that is not the row\'s price'); continue; }
     seen.add(key);
     const order = Number(r['App order']);
     rows.push({ key, row_id: r.id, name, line, button, note: note || null, price: Number(r.Price), currency,
@@ -97,4 +103,4 @@ function c5Offers(results) {
    return [{ json: { p_rows: rows, offers: rows.length, read: read.length, skipped } }];
 */
 
-if (typeof module !== 'undefined') module.exports = { c5Offers, c5Money, c5Trial, c5Says, c5Fill, c5Picture };
+if (typeof module !== 'undefined') module.exports = { c5Offers, c5Money, c5Trial, c5Says, c5OnlyThese, c5Fill, c5Picture };
