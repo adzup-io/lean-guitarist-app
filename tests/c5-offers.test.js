@@ -54,5 +54,7 @@ eq("19. any other dollar amount in the words is refused", O.c5Offers([
   Object.assign({}, club, { id: 44, "App note": "Then {price}, renews at $29" }), base({ id: 45, "App name": "The $1,000 course" })]).skipped.map(s => [s.row, s.why]),
   [41, 42, 43, 44, 45].map(id => [id, "the words name a dollar amount that is not the row's price"]));
 eq("20. the row's own price and trial, said twice or not at all in the line, pass", O.c5Offers([base({ "App line": "Drills, all for $47." }), club]).rows.length, 2);
+eq("21. a price written another way is refused", ["Usually 99 dollars", "Usually USD 99", "Usually \uff0499", "Was $1k", "Save 50%"].map(w => O.c5OnlyThese("Get it · $47. " + w, ["$47"])), [false, false, false, false, false]);
+eq("22. the real offer words pass", ["Try 7 days for $1 Then $19 a month until you cancel.", "4 teacher checks Four teacher checks, to use within 12 months of purchase. Get 4 · $159"].map(w => O.c5OnlyThese(w, ["$1", "$19", "$159"])), [true, true]);
 console.log(fails ? fails + " FAILED" : "all passed");
 process.exit(fails ? 1 : 0);
