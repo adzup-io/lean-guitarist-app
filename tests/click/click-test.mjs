@@ -2325,7 +2325,8 @@ try {
   const btn = await p.evaluate(() => { const a = document.querySelector('#t-lessons .c5-card[data-offer="finger-autopilot"] a.c5-btn'); return a ? [a.href, a.target, a.rel, a.innerText] : []; });
   row(btn[0] === 'https://example.com/ct-fa' && btn[1] === '_blank' && /noopener/.test(btn[2]) && btn[3] === 'Get it · $47', 'Offers: a buy button goes to the table\'s checkout in a new tab, its price said once', btn.join(' '));
   const once = await p.evaluate(() => { const c = document.querySelector('#t-lessons .c5-card[data-offer="finger-autopilot"]'); return (c.innerText.match(/\$47/g) || []).length; });
-  row(once === 1 && !/not yours yet|US dollars/i.test(t), 'Offers: the price shows once on a card, with no "not yours yet" and no currency line', once + ' time(s)');
+  const cardText = await txt('#t-lessons .c5-card[data-offer="finger-autopilot"]');
+  row(once === 1 && !/not yours yet/i.test(t) && !/US dollars/i.test(cardText), 'Offers: the price shows once on a card, with no "not yours yet" and no currency line', once + ' time(s)');
   await p.tap('#t-lessons .c5-card[data-offer="finger-autopilot"] .c5-pic'); await sleep(150);
   row(/Tap the button below to get it/.test(await txt('#t-lessons .c5-card[data-offer="finger-autopilot"]')), 'Offers: tapping the lock says to use the button', await txt('#t-lessons .c5-card[data-offer="finger-autopilot"] .c5-tip'));
 
@@ -2336,6 +2337,8 @@ try {
   const moreKeys = await p.evaluate(() => [...document.querySelectorAll('#t-more .c5-card')].map(c => c.dataset.offer).join(','));
   row(tabNow === 't-more nav-lessons' && moreKeys === OFFERS_FIX.map(o => o.key).join(',') && !/Yours/.test(t), 'Offers: the More link opens More from Lean Guitarist with all 7 offers, under Lessons', tabNow + ' | ' + moreKeys);
   const club = await p.evaluate(() => { const c = document.querySelector('#t-more .c5-card[data-offer="club"]'); return c ? c.innerText.replace(/\s+/g, ' ') : ''; });
+  const foot = await txt('#t-more .c5-foot');
+  row(/Prices in US dollars/.test(foot) && /info@leanguitarist\.com/.test(foot), 'Offers: More says once, under the cards, that prices are in US dollars, with the help email', foot);
   row(/Try 7 days for \$1/.test(club) && /Then \$19 a month/.test(club), 'Offers: the club card shows the trial button and the monthly price under it', club.slice(0, 100));
   await p.tap('#t-more .fl-back'); await sleep(200);
   row((await p.evaluate(() => document.querySelector('.tab.active').id)) === 't-lessons', 'Offers: Back on More goes to Lessons', 'Lessons');
@@ -2345,8 +2348,8 @@ try {
   // a course checkout: the trip, the wait on return, and the product opening once the buyer list has it
   await p.evaluate(() => { window.open = () => null; document.querySelectorAll('#t-more a.c5-btn').forEach(a => a.addEventListener('click', e => e.preventDefault())); });
   await p.tap('#t-more .c5-card[data-offer="finger-autopilot"] a.c5-btn'); await sleep(100);
-  const trip = await p.evaluate(() => JSON.parse(localStorage.getItem('lg_c5_trip') || 'null'));
-  row(!!trip && trip.key === 'finger-autopilot' && trip.user === sbUser.id, 'Offers: tapping a course\'s button remembers the trip to its checkout', JSON.stringify(trip));
+  const trip = await p.evaluate(() => ({ t: JSON.parse(localStorage.getItem('lg_c5_trip') || 'null'), me: sbUser && sbUser.id }));
+  row(!!trip.t && trip.t.key === 'finger-autopilot' && trip.t.user === trip.me, 'Offers: tapping a course\'s button remembers the trip to its checkout', JSON.stringify(trip));
   await p.evaluate(() => { Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }); await sleep(400);
   t = await txt('#t-more .c5-wait');
   row(/Waiting for your purchase/.test(t) && /Finger Autopilot opens here/.test(t) && /every 20 seconds/.test(t), 'Offers: back in the app, More shows "Waiting for your purchase"', t.slice(0, 120));
