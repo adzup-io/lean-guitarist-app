@@ -43,5 +43,11 @@ eq("13. App name wins over the product's name", r.rows[0].name, "4 teacher check
 r = O.c5Offers([base({ "App key": "  Club ", "App order": null })]);
 eq("14. the key is trimmed and lower-cased; no order sorts last", [r.rows[0].key, r.rows[0].sort], ["club", 100]);
 
+eq("15. a longer price that starts with the row's price is refused", O.c5Offers([
+  base({ id: 31, Price: "1.00", "App button": "Buy · $15" }), base({ id: 32, Price: "4.00", "App button": "Get · $47" }),
+  base({ id: 33, Price: "19.00", "App button": "Get · $199" }), base({ id: 34, Price: "19.00", "App button": "Get · $19.50" })]).skipped.map(s => s.row), [31, 32, 33, 34]);
+eq("16. the row's own price passes, with words or a full stop after it", [O.c5Says("Get it · $47", "$47"), O.c5Says("Then $19 a month.", "$19"), O.c5Says("Pay $19, then", "$19"), O.c5Says("$19.", "$19")], [true, true, true, true]);
+eq("17. a trial is read only from the Trial <price> for <days> days form", [O.c5Trial("Trial 7 days for $1"), O.c5Trial("Trial $1 for 7 days"), O.c5Trial("trial 0.5 for 14 days, then monthly"), O.c5Trial("Trial 1 for 1 day")], [null, "$1", "$0.50", "$1"]);
+eq("18. a trial button with a trial not in that form is refused", O.c5Offers([Object.assign({}, club, { id: 35, "Payment plan": "Trial 7 days for $1" })]).skipped.map(s => s.why), ["App button missing, or a {placeholder} it cannot fill"]);
 console.log(fails ? fails + " FAILED" : "all passed");
 process.exit(fails ? 1 : 0);

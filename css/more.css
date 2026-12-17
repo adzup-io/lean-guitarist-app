@@ -23,3 +23,4 @@ button.c5-pic{cursor:pointer}
 .c5-wait{border-color:var(--blue)}
 .c5-empty{color:var(--muted);font-size:14px}
 @media (max-width:360px){.c5-pic{flex-basis:84px;width:84px;height:52px}}
+.c5-foot{font-size:13px;opacity:.75;margin:14px 2px 4px}

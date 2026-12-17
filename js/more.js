@@ -138,6 +138,7 @@ const LGMore=(()=>{
       if(!list.length) h+='<div class="card c5-empty">'+(lastLoad?"Nothing to show right now.":"Loading...")+'</div>';
       h+=rest.map(o=>card(o)).join("");
       if(mine.length) h+='<h3 class="c5-sec">Yours</h3>'+mine.map(o=>card(o)).join("");
+      if(rest.length) h+='<p class="c5-foot">Prices in US dollars. Questions? Email <a href="mailto:'+esc(C5_HELP)+'">'+esc(C5_HELP)+'</a>.</p>';
     }
     box.innerHTML=h;
   }
@@ -172,7 +173,7 @@ const LGMore=(()=>{
     if(!signedIn()) return waitHtml();
     let h=waitHtml();
     const c=course();
-    if(c&&c.owns("core-chord-formula")){ const n=c.counts("core-chord-formula"); if(n.total&&n.done===n.total) h+=recLine("club","Core Chord Formula done. Keep going with new lessons every month."); }
+    if(c&&c.owns("core-chord-formula")){ const n=c.counts("core-chord-formula"); if(n.total&&n.done===n.total) h+=recLine("club","Core Chord Formula done. Keep going with the full club library."); }
     return h;
   }
 
@@ -221,7 +222,7 @@ const LGMore=(()=>{
     const o=offer(waiting.key), nm=o?o.name:(course()?course().name(waiting.key):"Your purchase");
     return '<div class="card c5-wait" role="status"><div class="k">Waiting for your purchase</div>'+
       '<h3>'+esc(nm)+' opens here as soon as your order reaches us</h3>'+
-      '<p>'+(waiting.slow?"It hasn't reached us yet. It opens here on its own when it does. Stay signed in with the email you bought with. Questions? Email "+esc(C5_HELP)+".":"We're checking every 20 seconds. Stay signed in with the email you bought with.")+'</p>'+
+      '<p>'+(waiting.slow?"It hasn't reached us yet. It opens here once it arrives: reopen the app or tap Check again. Stay signed in with the email you bought with. Questions? Email "+esc(C5_HELP)+".":"We're checking every 20 seconds. Stay signed in with the email you bought with.")+'</p>'+
       (waiting.slow?'<button class="btn ghost c5-btn" type="button" onclick="c5CheckNow()">Check again</button>':"")+'</div>';
   }
 

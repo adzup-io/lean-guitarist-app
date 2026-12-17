@@ -22,10 +22,17 @@ function c5Money(n) {
   if (!isFinite(x) || x <= 0) return null;
   return '$' + (Math.round(x * 100) % 100 ? x.toFixed(2) : String(Math.round(x)));
 }
-/* the trial price in a Payment plan such as "Trial 1 for 7 days | then monthly" */
+/* the trial price in a Payment plan written "Trial <price> for <days> days" (Members_Hub.md section 11),
+   such as "Trial 1 for 7 days | then monthly"; any other form gives no trial price */
 function c5Trial(plan) {
-  const m = String(plan || '').match(/\btrial\s+\$?(\d+(?:\.\d+)?)\b/i);
+  const m = String(plan || '').match(/\btrial\s+\$?(\d+(?:\.\d+)?)\s+for\s+\d+\s+days?\b/i);
   return m ? c5Money(m[1]) : null;
+}
+/* the words say this amount, and not a longer one that starts with it ("$19" is not in "$199" or "$19.50") */
+function c5Says(words, amount) {
+  if (!amount) return false;
+  const esc = amount.replace(/[.$]/g, '\\$&');
+  return new RegExp(esc + '(?![0-9]|[.,][0-9])').test(String(words || ''));
 }
 /* "Get it · {price}" -> "Get it · $47"; null when a placeholder cannot be filled or one is unknown */
 function c5Fill(words, price, trial) {
@@ -72,7 +79,7 @@ function c5Offers(results) {
     if (/[<>]/.test(name + line + button + note)) { why('markup in the words'); continue; }
     /* the offer check: the price a buyer reads on the button is the row's price (or, on a trial, the trial
        price with the row's price in the note) */
-    if (button.indexOf(price) < 0 && !(trial && button.indexOf(trial) >= 0 && (note || '').indexOf(price) >= 0)) { why('the button does not say the row\'s price'); continue; }
+    if (!c5Says(button, price) && !(trial && c5Says(button, trial) && c5Says(note, price))) { why('the button does not say the row\'s price'); continue; }
     seen.add(key);
     const order = Number(r['App order']);
     rows.push({ key, row_id: r.id, name, line, button, note: note || null, price: Number(r.Price), currency,
@@ -90,4 +97,4 @@ function c5Offers(results) {
    return [{ json: { p_rows: rows, offers: rows.length, read: read.length, skipped } }];
 */
 
-if (typeof module !== 'undefined') module.exports = { c5Offers, c5Money, c5Trial, c5Fill, c5Picture };
+if (typeof module !== 'undefined') module.exports = { c5Offers, c5Money, c5Trial, c5Says, c5Fill, c5Picture };
