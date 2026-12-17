@@ -61,8 +61,9 @@ const LGAssess=(()=>{
   function priceHtml(o){ const p=live(o).price; return p?'<span class="as-price">'+esc(p)+'</span>':""; }
   function save(){ const a=live(AS_CFG.single).n, b=live(AS_CFG.pack).n, s=4*a-b; return a&&b&&s>0?" Save "+money(s)+".":""; }
   function buy(o,label,cls){
-    o=live(o);
+    const fromTable=!!o.key; o=live(o);
     return (AS_CFG.live&&o.url)?'<a class="btn as-btn'+(cls?" "+cls:"")+'" href="'+esc(String(o.url))+'" target="_blank" rel="noopener">'+label+'</a>'
+      :(fromTable&&typeof LGMore!=="undefined"&&LGMore.failed&&LGMore.failed())?'<button class="btn ghost as-btn" type="button" onclick="c5Retry()">The prices didn\'t load. Try again</button>' /* a failed read is not "Opening soon" */
       :'<button class="btn as-btn'+(cls?" "+cls:"")+'" type="button" disabled>Opening soon</button>';
   }
   function offers(){

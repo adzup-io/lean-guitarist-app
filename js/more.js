@@ -35,7 +35,7 @@ function c5RecFor(l){
 function c5Url(u){ const s=String(u||"").trim(); return /^https:\/\/[^\s"'<>`]+$/.test(s)?s:""; }
 
 const LGMore=(()=>{
-  let offers=[], lastLoad=0, failed=false, loading=null, tip=null, waiting=null, pollTimer=null, endTimer=null;
+  let offers=[], okAt=0, lastLoad=0, failed=false, loading=null, tip=null, waiting=null, pollTimer=null, endTimer=null;
   function signedIn(){ return !!(typeof sb!=="undefined"&&sb&&typeof sbUser!=="undefined"&&sbUser&&typeof accessOk!=="undefined"&&accessOk); }
   function uid(){ return signedIn()?sbUser.id:""; }
   function err(task,e){ try{ if(window.LGOps) LGOps.logError(task,e); }catch(_){} }
@@ -51,7 +51,7 @@ const LGMore=(()=>{
         price:Number(o.price)||0, url:c5Url(o.checkout_url), pic:c5Url(o.picture_url), sort:Number(o.sort)||100}))
       .sort((a,b)=>a.sort-b.sort);
   }
-  (function read(){ try{ const c=JSON.parse(localStorage.getItem(C5_CACHE)); offers=(c&&Array.isArray(c.rows)&&Date.now()-Number(c.at)<C5_CACHE_MS)?clean(c.rows):[]; }catch(_){ offers=[]; } })();
+  (function read(){ try{ const c=JSON.parse(localStorage.getItem(C5_CACHE)); if(c&&Array.isArray(c.rows)){ offers=clean(c.rows); okAt=Number(c.at)||0; } }catch(_){ offers=[]; } })();
 
   function load(force){
     if(!signedIn()) return Promise.resolve(offers);
@@ -63,17 +63,18 @@ const LGMore=(()=>{
       try{
         const r=await sb.from("offers").select("key,name,line,button,note,price,checkout_url,picture_url,sort").order("sort");
         if(r.error) throw r.error;
-        offers=clean(r.data); lastLoad=Date.now();
+        offers=clean(r.data); lastLoad=okAt=Date.now();
         failed=false;
         try{ localStorage.setItem(C5_CACHE,JSON.stringify({at:Date.now(), rows:r.data||[]})); }catch(_){}
-      }catch(e){ if(missing(e)){ offers=[]; lastLoad=Date.now(); failed=false; } else { failed=true; err("more: read offers",e); } }
+      }catch(e){ if(missing(e)){ offers=[]; lastLoad=okAt=Date.now(); failed=false; } else { failed=true; err("more: read offers",e); } }
       return offers;
     })();
     loading.finally(()=>{ loading=null; if(JSON.stringify(offers)!==before||failed||before==="[]") redrawAll(); /* also ends "Loading..." */ });
     return loading;
   }
 
-  const offer=k=>offers.find(o=>o.key===k)||null;
+  const fresh=()=>okAt>0&&Date.now()-okAt<C5_CACHE_MS; /* prices and links older than 3 days are never shown, even in a page left open */
+  const offer=k=>fresh()?offers.find(o=>o.key===k)||null:null;
   function isCourse(k){ return C5_COURSES.indexOf(k)>=0; }
   /* owned: the product is on the buyer list, or (the club) the library is open */
   function owns(k){
@@ -86,7 +87,7 @@ const LGMore=(()=>{
     if(k!=="core-chord-formula"||owns(k)) return false;
     const c=club(); return !!(c&&((c.isFounder&&c.isFounder())||(c.isMember&&c.isMember())));
   }
-  const shown=()=>offers.filter(o=>!hidden(o.key));
+  const shown=()=>fresh()?offers.filter(o=>!hidden(o.key)):[];
 
   /* ---------- the card ---------- */
   function picHtml(o,own){
@@ -108,7 +109,7 @@ const LGMore=(()=>{
     return '<div class="card c5-card'+(own?" c5-own":"")+'" data-offer="'+esc(o.key)+'">'+picHtml(o,own)+
       '<div class="c5-body"><h3>'+esc(o.name)+'</h3>'+(extra||'<p>'+esc(o.line)+'</p>')+
       (tip===o.key&&!own?'<p class="c5-tip" role="status">Tap the button below to get it.</p>':"")+
-      (own?openBtn(o):'<a class="btn c5-btn" href="'+esc(o.url)+'" target="_blank" rel="noopener" onclick="c5Go('+esc(JSON.stringify(o.key))+')">'+esc(o.button)+'</a>'+
+      (own?openBtn(o):'<a class="btn c5-btn" href="'+esc(o.url)+'" target="_blank" rel="noopener" onclick="c5Go('+esc(JSON.stringify(o.key))+')" onauxclick="c5Go('+esc(JSON.stringify(o.key))+')">'+esc(o.button)+'</a>'+
         (o.note?'<p class="c5-note">'+esc(o.note)+'</p>':""))+
       '</div></div>';
   }
@@ -122,7 +123,7 @@ const LGMore=(()=>{
     return '<h3 class="c5-sec">Courses</h3>'+waitHtml()+shelves+locked.map(o=>card(o)).join("")+'<h3 class="c5-sec">Club library</h3>';
   }
   function linkHtml(){
-    if(!signedIn()||!shown().length) return "";
+    if(!signedIn()||(!shown().length&&!failed)) return ""; /* kept after a failed load, so Try again on More can be reached */
     return '<button class="card c5-link" type="button" onclick="c5More()"><span><b>More from Lean Guitarist</b><small>Courses, the club, teacher checks and live coaching</small></span><span class="c5-chev" aria-hidden="true">&rsaquo;</span></button>';
   }
 
@@ -163,7 +164,7 @@ const LGMore=(()=>{
   function recLine(k,why){
     const o=offer(k); if(!o||owns(k)||hidden(k)||!signedIn()) return "";
     return '<div class="card c5-rec" data-offer="'+esc(o.key)+'"><div class="k">Recommended next</div><h3>'+esc(o.name)+'</h3><p>'+esc(why)+'</p>'+
-      '<a class="btn ghost c5-btn" href="'+esc(o.url)+'" target="_blank" rel="noopener" onclick="c5Go('+esc(JSON.stringify(o.key))+')">'+esc(o.button)+'</a>'+
+      '<a class="btn ghost c5-btn" href="'+esc(o.url)+'" target="_blank" rel="noopener" onclick="c5Go('+esc(JSON.stringify(o.key))+')" onauxclick="c5Go('+esc(JSON.stringify(o.key))+')">'+esc(o.button)+'</a>'+
       (o.note?'<p class="c5-note">'+esc(o.note)+'</p>':"")+'</div>';
   }
   function recHtml(l){
@@ -198,7 +199,9 @@ const LGMore=(()=>{
   function arrived(){ return !!waiting&&owns(waiting.key); }
   async function checkNow(){
     if(!waiting) return false;
-    const c=course(); if(c) await c.load(true);
+    const c=course(), before=offers.map(o=>owns(o.key)).join();
+    if(c) await c.load(true);
+    if(offers.map(o=>owns(o.key)).join()!==before&&!arrived()) redrawAll(); /* another course arrived: its card opens too */
     if(arrived()){ const o=offer(waiting.key), nm=o?o.name:(c?c.name(waiting.key):""); stopWaiting(); toast(nm+" is open. Enjoy"); return true; }
     return false;
   }
@@ -236,7 +239,7 @@ const LGMore=(()=>{
   window.addEventListener("pageshow",onReturn);
   if(club()&&club().onChange) club().onChange(()=>{ if(!signedIn()&&waiting) pause(); load(); onReturn(); redrawAll(); });
 
-  return { load, offer, offers:()=>shown().slice(), owns, hidden, card, coursesHtml, linkHtml, render, shown:shownTab, recHtml, homeHtml, go, onReturn,
+  return { load, offer, failed:()=>failed&&!shown().length, offers:()=>shown().slice(), owns, hidden, card, coursesHtml, linkHtml, render, shown:shownTab, recHtml, homeHtml, go, onReturn,
     checkNow:()=>checkNow().then(ok=>{ if(!ok&&waiting) toast("Not there yet"); }),
     tip:k=>{ tip=tip===k?null:k; redrawAll(); }, _waiting:()=>waiting, _stop:stopWaiting };
 })();

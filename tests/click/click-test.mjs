@@ -2406,20 +2406,27 @@ try {
   member = false; founder = true; await show('lessons');
   row(!(await p.$('#t-lessons .c5-card[data-offer="core-chord-formula"]')) && !/\$67/.test(await txt('#t-lessons')), 'Offers: nor does a founder', 'none');
 
-  // the offers fail to load with no copy on the device: More says so and offers Try again
+  // the offers fail to load and the copy in hand is over 3 days old (a page left open, or a fresh device):
+  // no old price or link shows, Lessons keeps the More link, More and the teacher check screen offer Try again
   const nShown = await p.evaluate(() => LGMore.offers().length);
   const e0 = p.__errs.length; offers = 'FAIL';
-  await p.evaluate(async () => { localStorage.removeItem('lg_c5_offers'); switchTab('more'); });
   await p.unroute(/\/rest\/v1\/offers/);
   await p.route(/\/rest\/v1\/offers/, r => r.request().method() === 'OPTIONS' ? J(r, 200, {}) : offers === 'FAIL' ? J(r, 503, { message: 'test: offers down' }) : J(r, 200, offers));
-  await p.evaluate(async () => { await LGMore.load(true); }); await sleep(300);
-  const downOk = await p.evaluate(() => LGMore.offers().length);
+  await p.evaluate(async () => { window.__ctNow = Date.now; const d = Date.now() + 4 * 864e5; Date.now = () => d; await LGMore.load(true); switchTab('lessons'); }); await sleep(400);
+  t = await txt('#t-lessons');
+  row(!!(await p.$('#t-lessons .c5-link')) && !(await p.$('#t-lessons .c5-card')) && !/\$47|\$27|\$67/.test(t), 'Offers: prices over 3 days old are not shown, and a failed load keeps the More link', t.slice(0, 60));
+  await p.evaluate(() => switchTab('more')); await sleep(200);
   t = await txt('#t-more');
-  row(downOk > 0 || /didn't load/.test(t), 'Offers: a failed load never leaves "Loading..." with nothing to tap', t.slice(0, 100));
+  row(/didn't load/.test(t) && !!(await p.$('#t-more .c5-empty button')) && !/\$\d/.test(t.replace(/Prices in US dollars.*/, '')), 'Offers: More says the offers didn\'t load, with Try again and no price', t.slice(0, 110));
+  await p.evaluate(() => asOpen()); await sleep(300);
+  const tcDown = await txt('#siBody');
+  await p.evaluate(() => closeSignin()); await sleep(100);
+  row(/didn't load\. Try again/.test(tcDown) && !/Opening soon/.test(tcDown.split('practice pack')[0]), 'Offers: the teacher check screen says the prices didn\'t load, not Opening soon', tcDown.slice(0, 120));
   p.__errs.splice(e0); // the app logs the failed read on purpose
-  offers = OFFERS_FIX; await p.evaluate(async () => { await LGMore.load(true); }); await sleep(300);
+  offers = OFFERS_FIX; await p.evaluate(() => { Date.now = window.__ctNow; });
+  await p.tap('#t-more .c5-empty button'); await sleep(800);
   const nBack = await p.evaluate(() => LGMore.offers().length);
-  row(nBack === nShown && !/didn't load/.test(await txt('#t-more')), 'Offers: Try again loads them once the table answers', nShown + ' -> ' + nBack);
+  row(nBack === nShown && !/didn't load/.test(await txt('#t-more')), 'Offers: Try again on More loads them once the table answers', nShown + ' -> ' + nBack);
 
   // an empty table: no card, no link, no price anywhere
   founder = false; offers = []; await show('lessons');
