@@ -4,7 +4,8 @@
 // Player A (club test buyer) joins under the first name on record; player B (as=buyer) joins under a nickname;
 // player C (as=founder) does not join. A logs 3 hours today (only 2 may count). Then B leaves, and C's key is used to try
 // to read the others' practice rows and emails. At the end A leaves too, so the shared test accounts are off the board.
-// The practice rows it adds stay in the test accounts (the app has no delete for practice rows).
+// The practice rows it adds stay in the test accounts (players have no delete on practice rows), so no check rests on
+// the accounts' earlier practice: the 2-hour check compares the board with A's own rows read at the time.
 import { chromium } from 'playwright';
 import { readFileSync } from 'node:fs';
 const shots = process.argv[2] || '';
@@ -61,6 +62,9 @@ const ids = {};
 for (const P of [A, B, C]) ids[P.as] = await P.p.evaluate(() => ({ id: sbUser.id, email: sbUser.email }));
 row(ids.club.id !== ids.buyer.id && ids.buyer.id !== ids.founder.id, 'three different test players signed in on the preview (live database)', Object.values(ids).map(x => x.email).join(', '));
 
+// each player's board choice before the run, put back at the end
+const prior = {};
+for (const P of [A, B, C]) prior[P.as] = await P.p.evaluate(async () => { const r = await sb.from('player_settings').select('on_board,board_name_style,nickname,board_first,board_initial,time_zone').eq('user_id', sbUser.id).maybeSingle(); return r.data || null; });
 // start from a clean board for these three
 for (const P of [A, B, C]) await P.p.evaluate(async () => { await sb.from('player_settings').upsert({ user_id: sbUser.id, on_board: false }, { onConflict: 'user_id' }); });
 
@@ -124,10 +128,11 @@ const priv = await C.p.evaluate(async ([a, b]) => {
 row(priv.pl === 0 && priv.pl2 === 0 && priv.ps === 0 && Array.isArray(priv.ac) && priv.ac.length === 1 && priv.ac[0] === ids.founder.email.toLowerCase(),
   "a player's key cannot read another player's email, practice rows or board settings", JSON.stringify(priv));
 
-// tidy: A leaves too
+// tidy: A leaves too, then each player's board choice is put back as it was before the run
 await leave(A);
 const end = await rpc(C);
-row(Array.isArray(end) && end.length === 0, 'tidy: the test players are off the board at the end', JSON.stringify(end));
+row(Array.isArray(end) && end.length === 0, 'the test players are off the board at the end of the checks', JSON.stringify(end));
+for (const P of [A, B, C]) await P.p.evaluate(async pr => { const base = { user_id: sbUser.id, on_board: false, board_name_style: 'first', nickname: null, board_first: null, board_initial: null }; await sb.from('player_settings').upsert(Object.assign(base, pr || {}, { user_id: sbUser.id }), { onConflict: 'user_id' }); }, prior[P.as]);
 for (const P of [A, B, C]) row(P.errs.length === 0, P.as + ': no page errors', P.errs.join(' | '));
 await browser.close();
 console.log(out.join('\n')); console.log(fails ? fails + ' FAILED' : 'all passed');

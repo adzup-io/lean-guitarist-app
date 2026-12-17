@@ -118,8 +118,11 @@ function bdKeep(uid,o){ bdStore().set(BD_KEY+uid,{on:!!o.on, style:o.style, nick
 /* bd.who: the account the rest belongs to. board: the rows from practice_board(); at: when read. */
 /* seq: every read takes the next number, and only the newest read's answer is used, so a read
    that set off before a save can never put back what the save changed. p: the newest read. */
-let bd={who:"", record:null, settingsRead:false, board:null, at:0, loading:false, failed:false, off:false, seq:0, p:null};
-function bdReset(uid){ bd={who:uid, record:null, settingsRead:false, board:null, at:0, loading:false, failed:false, off:false, seq:bd.seq+1, p:null}; }
+/* settingsAt: when the account's board choice was last read. Every forced read (opening the
+   settings, coming back to the app, after a save) reads it again, so this device never works from
+   an old copy of a choice made on another device. */
+let bd={who:"", record:null, settingsRead:false, settingsAt:0, board:null, at:0, loading:false, failed:false, off:false, seq:0, p:null};
+function bdReset(uid){ bd={who:uid, record:null, settingsRead:false, settingsAt:0, board:null, at:0, loading:false, failed:false, off:false, seq:bd.seq+1, p:null}; }
 function bdLoad(force){
   if(!bdSignedIn()) return Promise.resolve();
   const uid=sbUser.id;
@@ -127,14 +130,14 @@ function bdLoad(force){
   if(bd.loading && !force) return bd.p;
   if(!force && bd.board && Date.now()-bd.at<60000) return Promise.resolve();
   const my=++bd.seq;
-  bd.p=bdRead(uid,my);
+  bd.p=bdRead(uid,my,!!force||!bd.settingsRead);
   return bd.p;
 }
-async function bdRead(uid,my){
+async function bdRead(uid,my,withSettings){
   bd.loading=true; bd.failed=false; bdRender();
   try{
     const jobs=[sb.rpc("practice_board")];
-    if(!bd.settingsRead){
+    if(withSettings){
       jobs.push(sb.from("player_settings").select("on_board,board_name_style,nickname,board_first,board_initial").eq("user_id",uid).maybeSingle());
       jobs.push(sb.from("access").select("first_name").eq("email",String(sbUser.email||"").trim().toLowerCase()).maybeSingle());
     }
@@ -144,10 +147,14 @@ async function bdRead(uid,my){
     if(b.error) throw b.error;
     bd.board=Array.isArray(b.data)?b.data:[]; bd.at=Date.now(); bd.off=false;
     if(s){
-      if(s.error && !bdMissing(s.error)) throw s.error;
-      if(s.data){ const o=bdMine(uid); bdKeep(uid,{on:!!s.data.on_board, style:s.data.board_name_style||"first", nick:s.data.nickname||o.nick, first:s.data.board_first||o.first, initial:s.data.board_initial||o.initial}); }
+      if(s.error) throw s.error;
+      if(a && a.error) throw a.error;
+      /* the account's row is the master: this device's copy becomes exactly what it says, and no
+         row at all means off the board */
+      const d=s.data||{};
+      bdKeep(uid,{on:!!d.on_board, style:d.board_name_style||"first", nick:d.nickname||"", first:d.board_first||"", initial:d.board_initial||""});
       bd.record=(a&&a.data&&a.data.first_name)?String(a.data.first_name):"";
-      bd.settingsRead=true;
+      bd.settingsRead=true; bd.settingsAt=Date.now();
     }
   }catch(e){
     if(my!==bd.seq) return;
@@ -217,12 +224,13 @@ let bdDraft=null, bdSaving=false, bdProblem="";
 function bdOpenSettings(){
   if(!bdSignedIn()){ toast("Sign in to join the weekly board"); if(typeof showSignin==="function") showSignin("signin"); return; }
   const uid=sbUser.id; if(bd.who!==uid) bdReset(uid);
-  bdDraft=bdDraftFrom(uid); bdDraft.ready=bd.settingsRead;
+  if(bdSaving && bdDraft){ bdRenderSettings(); return; }   /* a save is still on its way: show it */
+  bdDraft=bdDraftFrom(uid); bdDraft.ready=false; bdDraft.since=Date.now();
   bdProblem=""; bdSaving=false;
   bdRenderSettings();
-  /* the form stays locked until the account's saved choice has been read, so a new device never
-     saves its empty defaults over a choice made on another device */
-  if(!bd.settingsRead) bdLoad(true);
+  /* the form stays locked until the account's saved choice has been read again, so this device
+     never saves an old or empty copy over a choice made on another device */
+  bdLoad(true);
 }
 function bdDraftFrom(uid){
   const o=bdMine(uid), d={on:o.on, style:o.style, nick:o.nick, first:o.first, initial:o.initial, was:o.on};
@@ -231,7 +239,7 @@ function bdDraftFrom(uid){
 }
 function bdSettingsArrived(uid){
   if(!bdDraft||!bdSignedIn()||sbUser.id!==uid) return;
-  if(bd.settingsRead){ bdDraft=bdDraftFrom(uid); bdDraft.ready=true; bdProblem=""; }
+  if(bd.settingsAt>=bdDraft.since){ const since=bdDraft.since; bdDraft=bdDraftFrom(uid); bdDraft.since=since; bdDraft.ready=true; bdProblem=""; }
   else bdProblem=bd.off?"The weekly board is not open yet. Please try again later.":"We couldn't load your board settings. Check your connection, then open this again.";
   bdRenderSettings();
 }
@@ -269,7 +277,7 @@ function bdRenderSettings(){
     h+='<p class="sismall bd-left" id="bdShown">'+(shown?'You\'ll show as <b>'+esc(shown)+'</b>.':'')+'</p>';
   }
   h+='<p class="sismall bd-left bd-err" id="bdErr" role="alert">'+esc(bdProblem)+'</p>'+
-    (lock?'':siBtn(bdSaving?"Saving...":"Save","bdSave()","","bdSaveBtn"))+siBtn("Back to the app","bdClose()","ghost")+
+    (lock?'':siBtn(bdSaving?"Saving...":"Save","bdSave()","","bdSaveBtn"))+(bdSaving?'':siBtn("Back to the app","bdClose()","ghost"))+
     '<p class="sismall">How we use this: <a href="https://leanguitarist.com/privacy-policy" target="_blank" rel="noopener">Privacy policy</a>.</p>';
   b.innerHTML=h;
   g.style.display="flex";
@@ -286,7 +294,7 @@ function bdType(k,v){
   const s=document.getElementById("bdShown"), n=bdShownName({style:bdDraft.style, record:bd.record, first:bdDraft.first, initial:bdDraft.initial, nick:bdDraft.nick});
   if(s) s.innerHTML=n?'You\'ll show as <b>'+esc(n)+'</b>.':'';
 }
-function bdClose(){ bdDraft=null; bdProblem=""; closeSignin(); }
+function bdClose(){ if(bdSaving) return; bdDraft=null; bdProblem=""; closeSignin(); }
 async function bdSave(){
   if(!d0ready()||bdSaving) return;
   if(!bdSignedIn()){ bdProblem="Sign in to join the weekly board."; bdRenderSettings(); return; }
@@ -321,4 +329,7 @@ async function bdSave(){
 }
 if(typeof window!=="undefined" && window.addEventListener && typeof document!=="undefined" && document.getElementById){
   document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="visible" && bdSignedIn() && bdIsReady()) bdLoad(true); });
+  /* while the board is on screen it is read again every minute (one call), so a player who left
+     on another phone drops off here too */
+  setInterval(()=>{ if(document.visibilityState==="visible" && bdSignedIn() && bdIsReady() && !bdDraft) bdLoad(false); },60000);
 }

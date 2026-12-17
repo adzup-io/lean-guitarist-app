@@ -165,15 +165,16 @@ ok(t130 && t131 && t130.minutes === 10 && t131.minutes === 10 && t130.days === 2
   'level on minutes, more days practised ranks higher', JSON.stringify([tieTz, t130, t131]));
 
 // ---------- a first name on record that is not a name is never shown ----------
-for (const [n, rec, typed] of [[140, 'jo@x.co', 'Joanne'], [141, 'ab12@mail.com', null], [142, 'shit', null]]) {
+for (const [n, rec, typed] of [[140, 'jo@x.co', 'Joanne'], [141, 'ab12@mail.com', null], [142, 'shit', null], [143, 'mary\tjane', null]]) {
   await db.query(`insert into auth.users values ($1, $2)`, [U(n), `p${n}@x.com`]);
   await db.query(`insert into public.access values ($1, $2)`, [`p${n}@x.com`, rec]);
   await log(n, mon, 300);
   await save(P(n), { on: true, first: typed });
 }
 b = await board(P(140));
-ok(b.some(r => r.name === 'Joanne') && !b.some(r => /@|ab12|shit/i.test(r.name)) && b[0].players === 28,
-  'an email or a rude word in the first-name field is never shown: the typed first name is used, or the player is left off', JSON.stringify(b.map(r => r.name)));
+const mary = (await board(P(143))).find(r => r.me);
+ok(b.some(r => r.name === 'Joanne') && mary && mary.name === 'Mary' && !b.some(r => /@|ab12|shit|jane/i.test(r.name)) && b[0].players === 29,
+  'an email or a rude word in the first-name field is never shown (the typed first name is used, or the player is left off); a tab between names counts as a space, as in the app', JSON.stringify(b.map(r => r.name)));
 
 // ---------- who can read what ----------
 ok((await board({ role: 'authenticated', sub: U(9), email: 'p9@x.com' })).length === 0, 'someone signed in but not on the buyer list gets no board');

@@ -180,7 +180,7 @@ as $$
     -- the first word of the first name on the buyer record, used only when it reads as a name
     -- (letters, hyphens or apostrophes, 2 to 20 of them, not on the word list), so an email
     -- address or anything else typed into that field is never shown; then the typed first name
-    join lateral (select split_part(btrim(a.first_name), ' ', 1) as tok from public.access a where a.email = lower(u.email) limit 1) acc on true
+    join lateral (select split_part(regexp_replace(btrim(a.first_name), '\s+', ' ', 'g'), ' ', 1) as tok from public.access a where a.email = lower(u.email) limit 1) acc on true
     left join public.reminders r on r.user_id = ps.user_id
     where ps.on_board and exists (select 1 from caller)
   ),
