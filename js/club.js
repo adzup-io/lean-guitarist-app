@@ -16,12 +16,12 @@
    Turning it on is this one line, e.g. "https://offers.leanguitarist.com/club/". */
 const CLUB_JOIN_URL="https://leanguitarist.com/club-checkout";
 /* The rejoin checkout, for a former club member (Cliff, 17 Dec 2026: anyone who cancels and comes back
-   joins on a separate checkout, no trial). null until that page is live: until then everyone, former
-   members included, gets CLUB_JOIN_URL, exactly as before, and the cancel step does not say that
-   rejoining costs more (js/assess.js). Turning both on is this one line,
-   "https://leanguitarist.com/club-rejoin". The rejoin price is never written in the app: the checkout
-   shows it. A former member is LGClub.isFormer(): signed in, not in the club now, club_status "cancelled". */
-const CLUB_REJOIN_URL=null;
+   joins on a separate checkout, no trial). Live since 17 Dec 2026, on Cliff's yes. A former member's Join
+   buttons open it, and the cancel step says that rejoining costs more (js/assess.js). null turns both off
+   again: everyone, former members included, then gets CLUB_JOIN_URL. The rejoin price is never written in
+   the app: the checkout shows it. A former member is LGClub.isFormer(): signed in, not in the club now,
+   club_status "cancelled". */
+const CLUB_REJOIN_URL="https://leanguitarist.com/club-rejoin-3741";
 const CLUB_PRICE="$1 for 7 days, then $19 a month. Cancel any time. Included while your membership is active. Charged in US dollars.";
 const CLUB_CHECKOUT_KEY="lg_club_checkout"; /* when the player last left for the club page */
 
