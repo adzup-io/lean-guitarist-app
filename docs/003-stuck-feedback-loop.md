@@ -5,7 +5,7 @@ Asked for by Cliff on 17 December 2026. Planned under the `adzup-app-build` skil
 part by part from the task file `adzup-io/adzup-framework` `docs/handoff/lg-stuck-feedback-loop.md`.
 
 **This document is the memory of the feature.** Every build session starts from this file and the
-task file, not from any chat.
+task file, not from any chat, and updates the build tracker (section 10) before it ends.
 
 ## 1. What it does
 
@@ -51,7 +51,7 @@ constant feedback loop and all of this needs to be fed back into my Adzup desk s
     switch under Account (on by default; off stops PostHog for that player and stops question
     emails), and one line under it saying so. The policy wording is shown to Cliff before it goes
     live. Legal points are cautions, not asks.
-12. **AI:** Claude Haiku through OpenRouter, as the customer voice job uses. Cap US$10 a month; at the
+12. **AI:** a small Claude model (Haiku) through OpenRouter. Cap US$10 a month; at the
     cap the AI steps stop and the desk says so.
 13. **Sender:** the same sender, reply-to and sign-off as the live engagement emails (n8n
     `N6wBPknHd4yHPXgO`, info@leanguitarist.com).
@@ -123,10 +123,39 @@ The one-tap answers fit the detail. For a chord change: "my fingers can't get th
 three specific stuck points across players (for example "G to C change, lesson 4: 7 players");
 answers received and what they say; fixes waiting for Cliff's yes, one card each.
 
-## 9. Approvals and status
+## 9. Needs confirmation
+
+Checked by the part named, before it relies on it:
+
+- PostHog's free limits (1M events, 5,000 recordings a month): part 2, in PostHog's billing page.
+- The buyer counts in decision 1 (about 1,001 on the access list, 84 founding members), read from the
+  `access` table on 17 Dec 2026; recount in part 3.
+- Whether practice reminders (n8n `bTwOmNM9O7cJr8ro`) write to the sent log `SY27pojzXfDKAiHB`; if
+  not, part 4 makes every app email job write to it, so the 3-day gap covers all of them.
+- Where replies to emails from info@leanguitarist.com land, and whether the enquiry scan reads them:
+  part 4; if not, part 4 routes them there.
+- Which model the customer voice job uses: part 5 picks the model on its own cost test.
+
+## 10. Build plan and tracker
+
+A session takes the first part whose status is "Not started" and whose "Needs" parts are "Done".
+A part that waits on Cliff is set to "Waiting on Cliff: <what>", and the next session moves on to
+the next part it can do.
+
+| Part | What | Needs | Done means | Status | Pull request | Notes |
+|---|---|---|---|---|---|---|
+| S1 | Privacy policy lines and the "Usage data" wording (decision 11) | none | Cliff's yes on the wording is recorded here; the live policy names PostHog, recordings, Resend and AI | Not started | | |
+| S2 | Tracking: F13 (PR #7) with section 4's events and the "Usage data" switch | S1 | A test player's new events show in PostHog under the account number only; switch off sends nothing; live test gate passed | Not started | | |
+| S3 | Stuck finder: daily n8n job, the five rules and the detail finder | S2 | On the test player, each rule writes one row with its detail to "LEA112 \| Stuck points" | Not started | | |
+| S4 | Question emails, one-tap answers, limits (section 7) | S3 | Cliff's yes on every template recorded here; a test player gets the right email once, the limits hold, a tap is saved | Not started | | |
+| S5 | Patterns and proposed fixes (decision 9) | S3 | A run on test data writes a proposal to "LEA112 \| App fix proposals" and stays under the cap | Not started | | |
+| S6 | "Where players get stuck" in the morning report (section 8) | S3 | The desk report shows the item and passes `check_desk_report.py` | Not started | | |
+| S7 | App record, engagement email index, one full day checked end to end | S1 to S6 | The record file exists; one real day shows in the morning report | Not started | | |
+
+### Approvals
 
 | What | Status |
 |---|---|
 | Plan (sections 1 to 8) | Approved by Cliff, 17 Dec 2026 ("Go ahead") |
-| Email wording | Waiting: shown to Cliff in part 4 of the task file |
-| Privacy policy wording | Waiting: shown to Cliff in part 1 of the task file |
+| Privacy policy wording | Waiting: shown to Cliff in S1 |
+| Email wording | Waiting: shown to Cliff in S4 |
