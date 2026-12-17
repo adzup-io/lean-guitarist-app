@@ -41,7 +41,7 @@ constant feedback loop and all of this needs to be fed back into my Adzup desk s
 8. **The morning report:** a numbered item inside the Lean Guitarist part of the desk report,
    "Where players get stuck" (section 8).
 9. **Fixes:** a fix is proposed when 3 or more different players hit the same specific stuck point in
-   14 days, or 3 or more answers point the same way. Each fix is one desk card with an item code;
+   14 days, or 3 or more answers from different players point the same way in 14 days. Each fix is one desk card with an item code;
    Cliff's yes turns it into an app change under the `adzup-app-build` skill's rules for a live app.
 10. **Free-text replies** go through the existing enquiry scan (n8n `CckZwwZORCeiqbvs`) into the
     customer voice records. A reply that needs an answer is handled by `adzup-customer-care`; any
@@ -51,7 +51,8 @@ constant feedback loop and all of this needs to be fed back into my Adzup desk s
     switch under Account (on by default; off stops PostHog for that player and stops question
     emails), and one line under it saying so. The policy wording is shown to Cliff before it goes
     live. Legal points are cautions, not asks.
-12. **AI:** a small Claude model (Haiku) through OpenRouter. Cap US$10 a month; at the
+12. **AI:** a small Claude model (Haiku) through Kie, with OpenRouter only when Kie gives no answer
+    (Cliff's rule that paid AI goes through Kie). Cap US$10 a month; at the
     cap the AI steps stop and the desk says so.
 13. **Sender:** the same sender, reply-to and sign-off as the live engagement emails (n8n
     `N6wBPknHd4yHPXgO`, info@leanguitarist.com).
@@ -61,7 +62,7 @@ constant feedback loop and all of this needs to be fed back into my Adzup desk s
 | Part | Cost a month |
 |---|---|
 | PostHog (free plan: 1M events, 5,000 recordings) | US$0 at about 450k events and 1 in 5 recordings for 300 active players; confirm the free limits in PostHog's billing page at the build |
-| AI (Claude Haiku via OpenRouter) | about US$1 to US$5, capped at US$10 |
+| AI (Claude Haiku via Kie) | about US$1 to US$5, capped at US$10 |
 | Resend, n8n, Supabase | already paid; a few hundred extra emails a month at most |
 
 ## 4. Tracking (F13 plus new events)
@@ -86,7 +87,7 @@ No email, name or typed text is ever sent to PostHog. A player with "Usage data"
 | Rule | A player is stuck when | Read from |
 |---|---|---|
 | Lesson given up | started a lesson, watched under half, not back in 3 days | `lesson_progress`, `lesson_left` |
-| Exercise stuck | retried 5 or more times at the same tempo over 3 or more days, no step up | `exercise_progress`, `exercise_retried`, drill and chord check results |
+| Exercise stuck | retried 5 or more times at the same tempo over 3 or more days, no step up | `exercise_progress`, `exercise_retried`, `measurements` (drill and chord check rows) |
 | Practice stopped | practised on 3 or more days, then nothing for 4 days | `practice_log` |
 | Screen left | opened a screen and left within 30 seconds, 3 times in a week | `screen_opened`, `screen_left` |
 | Plan stalled | the same plan day unticked for 5 days while still opening the app | `progress`, `app_opened` |
@@ -110,12 +111,12 @@ The one-tap answers fit the detail. For a chord change: "my fingers can't get th
 ## 7. The emails and the limits
 
 - One template per rule, with slots for the detail; worded by `adzup-email-marketing`, checked by
-  `adzup-legal`, shown to Cliff in the chat, and sent only after his yes is written in section 9.
+  `adzup-legal`, shown to Cliff in the chat, and sent only after his yes is written in section 10, Approvals.
 - At most one question email per player every 30 days; never within 3 days of any other app email,
   across every app email kind (one shared sent log, n8n data table `SY27pojzXfDKAiHB`).
 - Never sent to a player with "Usage data" or encouragement emails off, on the do-not-email list
   (`jb6tg3ysuBkkX2z2`), or unsubscribed.
-- Each tap opens a small thank-you page and saves the answer (player, rule, detail, answer).
+- Each tap opens a small thank-you page and saves the answer (player, rule, detail, answer) to the n8n data table "LEA112 | Stuck answers".
 
 ## 8. The morning report item
 
@@ -134,22 +135,24 @@ Checked by the part named, before it relies on it:
   not, part 4 makes every app email job write to it, so the 3-day gap covers all of them.
 - Where replies to emails from info@leanguitarist.com land, and whether the enquiry scan reads them:
   part 4; if not, part 4 routes them there.
-- Which model the customer voice job uses: part 5 picks the model on its own cost test.
+- Which Haiku model Kie offers and its price: part 5, on its own cost test.
 
 ## 10. Build plan and tracker
 
-A session takes the first part whose status is "Not started" and whose "Needs" parts are "Done".
-A part that waits on Cliff is set to "Waiting on Cliff: <what>", and the next session moves on to
-the next part it can do.
+A session takes, in this order: first a part "Waiting on Cliff" whose wait is now answered (his yes
+recorded under Approvals below, or the key in n8n); then the first "Not started" part whose "Needs"
+are met. A part that waits on Cliff is set to "Waiting on Cliff: <what>" with everything else in it
+done, and the next session moves on. When no part can be taken, the session writes the ledger
+handoff with `waits_on` cliff and stops.
 
-| Part | What | Needs | Done means | Status | Pull request | Notes |
-|---|---|---|---|---|---|---|
+| Part | What | Needs | Done means | Status | Session | Pull request | Preview tested | Outside check | Notes |
+|---|---|---|---|---|---|---|---|---|---|
 | S1 | Privacy policy lines and the "Usage data" wording (decision 11) | none | Cliff's yes on the wording is recorded here; the live policy names PostHog, recordings, Resend and AI | Not started | | |
-| S2 | Tracking: F13 (PR #7) with section 4's events and the "Usage data" switch | S1 | A test player's new events show in PostHog under the account number only; switch off sends nothing; live test gate passed | Not started | | |
-| S3 | Stuck finder: daily n8n job, the five rules and the detail finder | S2 | On the test player, each rule writes one row with its detail to "LEA112 \| Stuck points" | Not started | | |
-| S4 | Question emails, one-tap answers, limits (section 7) | S3 | Cliff's yes on every template recorded here; a test player gets the right email once, the limits hold, a tap is saved | Not started | | |
-| S5 | Patterns and proposed fixes (decision 9) | S3 | A run on test data writes a proposal to "LEA112 \| App fix proposals" and stays under the cap | Not started | | |
-| S6 | "Where players get stuck" in the morning report (section 8) | S3 | The desk report shows the item and passes `check_desk_report.py` | Not started | | |
+| S2 | Tracking: F13 (PR #7) with section 4's events and the "Usage data" switch | none to build and test on the preview; S1 live before the merge | A test player's new events show in PostHog under the account number only; switch off sends nothing; live test gate passed | Not started | | |
+| S3 | Stuck finder: daily n8n job, the five rules and the detail finder | none for the Supabase rules; S2 merged and the PostHog key for the PostHog rules | On the test player, each rule writes one row with its detail to "LEA112 \| Stuck points" | Not started | | |
+| S4 | Question emails, one-tap answers, limits (section 7) | S3 (Supabase rules) | Cliff's yes on every template recorded here; a test player gets the right email once, the limits hold, a tap is saved | Not started | | |
+| S5 | Patterns and proposed fixes (decision 9) | S3 (Supabase rules) | A run on test data writes a proposal to "LEA112 \| App fix proposals" and stays under the cap | Not started | | |
+| S6 | "Where players get stuck" in the morning report (section 8) | S3 (Supabase rules) | The desk report shows the item and passes `check_desk_report.py` | Not started | | |
 | S7 | App record, engagement email index, one full day checked end to end | S1 to S6 | The record file exists; one real day shows in the morning report | Not started | | |
 
 ### Approvals
