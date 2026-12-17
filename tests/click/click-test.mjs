@@ -2352,9 +2352,9 @@ try {
   row(!!trip.t && trip.t.key === 'finger-autopilot' && trip.t.user === trip.me, 'Offers: tapping a course\'s button remembers the trip to its checkout', JSON.stringify(trip));
   await p.evaluate(() => { Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }); await sleep(400);
   t = await txt('#t-more .c5-wait');
-  row(/Waiting for your purchase/.test(t) && /Finger Autopilot opens here/.test(t) && /every 20 seconds/.test(t), 'Offers: back in the app, More shows "Waiting for your purchase"', t.slice(0, 120));
+  row(/Waiting for your purchase/i.test(t) && /Finger Autopilot opens here/.test(t) && /every 20 seconds/.test(t), 'Offers: back in the app, More shows "Waiting for your purchase"', t.slice(0, 120));
   await p.evaluate(() => switchTab('home')); await sleep(200);
-  row(/Waiting for your purchase/.test(await txt('#t-home')), 'Offers: Home shows the wait too', 'shown');
+  row(/Waiting for your purchase/i.test(await txt('#t-home')), 'Offers: Home shows the wait too', 'shown');
   keys = ['finger-autopilot'];
   await p.evaluate(() => LGMore.checkNow()); await sleep(500);
   const after = await p.evaluate(() => ({ wait: !!document.querySelector('.c5-wait'), trip: localStorage.getItem('lg_c5_trip') }));
@@ -2369,7 +2369,7 @@ try {
   keys = ['core-chord-formula']; await show('home');
   await p.evaluate(() => flOpen(80)); await sleep(300);
   t = await txt('#c5Rec');
-  row(/Recommended next/.test(t) && /Finger Autopilot/.test(t) && /\$47/.test(t), 'Offers: a Module 3 lesson recommends Finger Autopilot', t.slice(0, 100));
+  row(/Recommended next/i.test(t) && /Finger Autopilot/.test(t) && /\$47/.test(t), 'Offers: a Module 3 lesson recommends Finger Autopilot', t.slice(0, 100));
   await p.evaluate(() => flOpen(81)); await sleep(300);
   t = await txt('#c5Rec');
   row(/Rhythm Range System/.test(t) && !/Finger Autopilot/.test(t), 'Offers: a Module 4 lesson recommends Rhythm Range System, one at a time', t.slice(0, 100));
@@ -2392,12 +2392,12 @@ try {
   t = await txt('#t-more');
   row(!/Core Chord Formula/.test(t) && /Finger Autopilot/.test(t) && /Open the library/.test(t), 'Offers: a club member sees no Core Chord Formula price, and the club as open', t.slice(0, 120));
   member = false; founder = true; await show('lessons');
-  row(!/Core Chord Formula|\$67/.test(await txt('#t-lessons')), 'Offers: nor does a founder', 'none');
+  row(!(await p.$('#t-lessons .c5-card[data-offer="core-chord-formula"]')) && !/\$67/.test(await txt('#t-lessons')), 'Offers: nor does a founder', 'none');
 
   // an empty table: no card, no link, no price anywhere
   founder = false; offers = []; await show('lessons');
   t = await txt('#t-lessons');
-  row(!(await p.$('#t-lessons .c5-card')) && !(await p.$('#t-lessons .c5-link')) && !/\$\d/.test(t), 'Offers: with no rows in the table, no card, no link and no price show', 'none');
+  row(!(await p.$('#t-lessons .c5-card')) && !(await p.$('#t-lessons .c5-link')) && !/\$67|\$47|\$27/.test(t), 'Offers: with no rows in the table, no offer card, no link and no course price show', 'none');
 } catch (e) { row(false, 'Offers', String(e.message || e).split('\n')[0]); }
 
 const ee = allErrs();

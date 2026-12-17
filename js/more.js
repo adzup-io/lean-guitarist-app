@@ -144,7 +144,7 @@ const LGMore=(()=>{
   }
   function isOpen(){ const t=document.querySelector(".tab.active"); return !!t&&t.id==="t-more"; }
   function redrawAll(){
-    if(isOpen()) render();
+    render(); /* the More screen too when hidden, so no stale card is left in it */
     if(typeof LGLessons!=="undefined"&&LGLessons.redrawRows) LGLessons.redrawRows();
     const t=document.querySelector(".tab.active");
     if(t&&t.id==="t-home"&&typeof renderHome==="function") renderHome();
