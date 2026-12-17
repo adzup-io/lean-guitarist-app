@@ -111,11 +111,16 @@ row(!!aRow && aRow.minutes === mine.capped && mine.raw > mine.capped && sA.some(
   'minutes over 2 hours a day are not counted: the board shows the capped total, not the logged total', `board ${aRow && aRow.minutes} min; capped ${mine.capped}, logged ${mine.raw}, per day ${JSON.stringify(mine.per)}`);
 row(Object.keys(rC[0] || {}).sort().join(',') === 'days,me,minutes,name,place,players', 'the board returns only place, name, minutes, days, me and players', Object.keys(rC[0] || {}).join(','));
 
-// B leaves: gone at once for everyone
+// B leaves: gone at once for everyone. C has the board open on the Progress tab while B leaves.
+const openBefore = await seen(C);
 await leave(B);
 const afterA = await rpc(A), sB2 = await seen(B);
 row(Array.isArray(afterA) && !afterA.some(r => r.name === 'Strum Tester') && !sB2.some(x => x.endsWith('|me')), 'leaving the board removes the player at once (the next read, by another player and by them)', JSON.stringify(afterA) + '; B sees ' + sB2.join(', '));
 await shot(B, 'f15-B-left');
+// C's open board, as the app's one-minute refresh reads it (the refresh calls bdLoad(false) once the last read is a minute old)
+await C.p.evaluate(async () => { bd.at = 0; await bdLoad(false); }); await sleep(400);
+const openAfter = await C.p.evaluate(() => [...document.querySelectorAll('#bdBox .bd-row .bd-nm')].map(n => n.childNodes[0].textContent.trim()));
+row(openBefore.some(x => x.startsWith('Strum Tester|')) && !openAfter.includes('Strum Tester'), "a board already open on another player's screen drops the player who left at its next minute refresh", 'before: ' + openBefore.join(', ') + '; after: ' + openAfter.join(', '));
 
 // C's key: no other player's practice rows or emails
 const priv = await C.p.evaluate(async ([a, b]) => {
