@@ -51,6 +51,9 @@ const go = async hash => { location.hash = hash; onHash(); await tick(); };
   reset(); document.visibilityState = "hidden"; await go("#lesson-68");
   eq("7d. a background tab leaves the lesson alone", [opened, D.wanted()], [[], 68]);
   document.visibilityState = "visible";
+  reset(); beforeOpen = () => { document.visibilityState = "hidden"; }; await go("#lesson-68");
+  eq("7e. a tab hidden while it loads neither opens nor forgets the lesson", [opened, D.wanted()], [[], 68]);
+  document.visibilityState = "visible";
 
   signIn(false); reset(); await go("#lesson-68");
   eq("8. signed out: the Lessons tab behind the gate, the lesson kept", [opened, tab, D.wanted(), JSON.parse(mem[D.KEY]).id], [[], "t-lessons", 68, 68]);

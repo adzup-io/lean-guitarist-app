@@ -39,7 +39,7 @@ const LGDeepLink=(function(){
       try{ if(window.LGOps) LGOps.logError("lessons: open from a link",e); }catch(_){}
       return;
     }
-    if(mine!==run || !signedIn() || wanted()!==id) return;
+    if(mine!==run || !signedIn() || wanted()!==id || document.visibilityState==="hidden") return;
     clear();
     if(moved) return;
     const l=LGLessons.byId(id);
