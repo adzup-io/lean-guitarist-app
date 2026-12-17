@@ -46,13 +46,13 @@ constant feedback loop and all of this needs to be fed back into my Adzup desk s
 10. **Free-text replies** go through the existing enquiry scan (n8n `CckZwwZORCeiqbvs`) into the
     customer voice records. A reply that needs an answer is handled by `adzup-customer-care`; any
     reply to a buyer is drafted and held for Cliff's yes, as today.
-11. **Privacy:** the policy names PostHog (usage and 1 in 5 recordings, typed fields hidden), Resend
+11. **Privacy:** the policy names PostHog (usage, and 1 in 5 sessions recorded with typed fields hidden), Resend
     (emails) and AI reading usage to choose and fill a question email; the app gets a "Usage data"
     switch under Account (on by default; off stops PostHog for that player and stops question
     emails), and one line under it saying so. The policy wording is shown to Cliff before it goes
     live. Legal points are cautions, not asks.
-12. **AI:** a small Claude model (Haiku) through Kie, with OpenRouter only when Kie gives no answer
-    (Cliff's rule that paid AI goes through Kie). Cap US$10 a month; at the
+12. **AI:** a small Claude model (Haiku) through Kie (Cliff's rule that paid AI goes through Kie); if Kie gives no
+    answer, that day's AI step is skipped and the desk says so. Cap US$10 a month; at the
     cap the AI steps stop and the desk says so.
 13. **Sender:** the same sender, reply-to and sign-off as the live engagement emails (n8n
     `N6wBPknHd4yHPXgO`, info@leanguitarist.com).
@@ -61,7 +61,8 @@ constant feedback loop and all of this needs to be fed back into my Adzup desk s
 
 | Part | Cost a month |
 |---|---|
-| PostHog (free plan: 1M events, 5,000 recordings) | US$0 at about 450k events and 1 in 5 recordings for 300 active players; confirm the free limits in PostHog's billing page at the build |
+| PostHog (free plan: 1M events, 5,000 recordings) | US$0 at about 450k events and 1 in 5 sessions recorded, for 300 players who open
+the app in a month; confirm the free limits in PostHog's billing page at the build |
 | AI (Claude Haiku via Kie) | about US$1 to US$5, capped at US$10 |
 | Resend, n8n, Supabase | already paid; a few hundred extra emails a month at most |
 
@@ -120,8 +121,7 @@ The one-tap answers fit the detail. For a chord change: "my fingers can't get th
 
 ## 8. The morning report item
 
-"Where players get stuck", inside the Lean Guitarist part: yesterday's stuck players by rule; the top
-three specific stuck points across players (for example "G to C change, lesson 4: 7 players");
+"Where players get stuck", inside the Lean Guitarist part: yesterday's stuck players by rule; the top three specific stuck points across players over the last 14 days (for example "G to C change, lesson 4: 7 players");
 answers received and what they say; fixes waiting for Cliff's yes, one card each.
 
 ## 9. Needs confirmation
@@ -140,8 +140,9 @@ Checked by the part named, before it relies on it:
 ## 10. Build plan and tracker
 
 A session takes, in this order: first a part "Waiting on Cliff" whose wait is now answered (his yes
-recorded under Approvals below, or the key in n8n); then the first "Not started" part whose "Needs"
-are met. A part that waits on Cliff is set to "Waiting on Cliff: <what>" with everything else in it
+recorded under Approvals below, or the key in n8n); then a part "Waiting on S<n>" whose part S<n> is now "Done"; then the first "Not started" part
+whose "Needs" are met. At the start a session sets its row to "In progress: <session>" and merges
+that pull request; before it stops it merges the tracker pull request with the row's result. A part that waits on another part is set to "Waiting on S<n>". A part that waits on Cliff is set to "Waiting on Cliff: <what>" with everything else in it
 done, and the next session moves on. When no part can be taken, the session writes the ledger
 handoff with `waits_on` cliff and stops.
 
