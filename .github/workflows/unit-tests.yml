@@ -1,0 +1,32 @@
+name: App unit tests
+
+# Every tests/*.test.js file on every pull request (and on main). Each file prints pass/FAIL per
+# example and exits 1 on any failure. main requires this check (CLAUDE.md, "The checks").
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    name: Unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run every tests/*.test.js
+        run: |
+          fail=0
+          for f in tests/*.test.js; do
+            echo "::group::$f"
+            if node "$f"; then echo "ok $f"; else echo "::error file=$f::$f failed"; fail=1; fi
+            echo "::endgroup::"
+          done
+          exit $fail
