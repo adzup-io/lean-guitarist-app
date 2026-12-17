@@ -2366,6 +2366,7 @@ try {
   row(early, 'Offers: a return before sign-in is back keeps the trip for after sign-in', String(early));
   await p.tap('#t-more .c5-card[data-offer="finger-autopilot"] a.c5-btn'); await sleep(100);
   await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await sleep(400);
+  await p.evaluate(() => switchTab('home')); await sleep(200);
   keys = ['finger-autopilot'];
   await p.evaluate(() => LGMore.checkNow()); await sleep(500);
   const after = await p.evaluate(() => ({ wait: !!document.querySelector('.c5-wait'), trip: localStorage.getItem('lg_c5_trip') }));
@@ -2406,6 +2407,7 @@ try {
   row(!(await p.$('#t-lessons .c5-card[data-offer="core-chord-formula"]')) && !/\$67/.test(await txt('#t-lessons')), 'Offers: nor does a founder', 'none');
 
   // the offers fail to load with no copy on the device: More says so and offers Try again
+  const nShown = await p.evaluate(() => LGMore.offers().length);
   const e0 = p.__errs.length; offers = 'FAIL';
   await p.evaluate(async () => { localStorage.removeItem('lg_c5_offers'); switchTab('more'); });
   await p.unroute(/\/rest\/v1\/offers/);
@@ -2416,7 +2418,8 @@ try {
   row(downOk > 0 || /didn't load/.test(t), 'Offers: a failed load never leaves "Loading..." with nothing to tap', t.slice(0, 100));
   p.__errs.splice(e0); // the app logs the failed read on purpose
   offers = OFFERS_FIX; await p.evaluate(async () => { await LGMore.load(true); }); await sleep(300);
-  row((await p.evaluate(() => LGMore.offers().length)) === OFFERS_FIX.length, 'Offers: Try again loads them once the table answers', 'loaded');
+  const nBack = await p.evaluate(() => LGMore.offers().length);
+  row(nBack === nShown && !/didn't load/.test(await txt('#t-more')), 'Offers: Try again loads them once the table answers', nShown + ' -> ' + nBack);
 
   // an empty table: no card, no link, no price anywhere
   founder = false; offers = []; await show('lessons');
