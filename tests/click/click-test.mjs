@@ -832,7 +832,7 @@ try {
     const r = await p.evaluate(() => { const a = document.getElementById('fcJoin'); return { href: a ? a.getAttribute('href') : '', label: a ? a.innerText.trim() : '', text: document.getElementById('siBody').innerText.replace(/\s+/g, ' ') }; });
     await p.evaluate(() => { window.__went = null; window.__grab = e => { const a = e.target.closest && e.target.closest('a'); if (a) { window.__went = a.href; e.preventDefault(); } }; window.addEventListener('click', window.__grab, true); });
     if (r.href) { await p.tap('#fcJoin'); await sleep(200); }
-    r.went = await p.evaluate(() => { window.removeEventListener('click', window.__grab, true); try { closeSignin(); } catch (_) {} localStorage.removeItem('lg_club_checkout'); return window.__went; });
+    r.went = await p.evaluate(() => { window.removeEventListener('click', window.__grab, true); window.__grab = null; try { closeSignin(); } catch (_) {} localStorage.removeItem('lg_club_checkout'); return window.__went; });
     r.card = before.replace(/\s+/g, ' ');
     return r;
   };
@@ -851,6 +851,47 @@ try {
       : all.every(v => v.href === JU && v.went === JU && v.label === 'Join for $1' && v.text.includes(PRICE)) && viaCard.card.includes(PRICE) && viaFd.card.includes(PRICE);
     const noP = !all.some(v => P29(v.text + ' ' + v.card));
     row(ok && noP, `Club rejoin: ${on ? 'set' : 'not set'}, a former member's Home card, account screen and founders' card ${on ? 'all lead to the rejoin checkout, no $1 week' : 'show the club price and lead to the club checkout as before'}, no $29 anywhere`, all.map((v, k) => `${['card', 'account', 'founders'][k]} ${v.label} -> ${v.went}`).join('; '));
+  }
+  // (#25 outside check) with the rejoin checkout set, nobody but a former member is offered it, on any entry point:
+  // a player with no status, a member who cancelled inside the time paid for, an active member (the feed writes a
+  // contact with an active subscription and a cancelled duplicate checkout as one of these two member rows).
+  await p.evaluate(u => { LGClub.REJOIN_URL = u; }, RJU);
+  const notFormer = [['no status', { club_until: iso(-60000), club_status: null }], ['cancelled inside the paid time', { club_until: iso(3 * 864e5), club_status: 'cancelled' }], ['active', { club_until: iso(20 * 864e5), club_status: 'active' }]];
+  const seen = [];
+  for (const [nm, r] of notFormer) for (const fd of [false, true]) {
+    clubRow = Object.assign({}, r, fd ? { founder: true } : {}); await signIn();
+    for (const [where, sel, acct] of [['card', '#t-home .fc-card .fc-btn', false], ['account', '#fcAcct button:has-text("Join the Lean Guitarist Club")', true], ['founders', '#t-home .fd-card .fc-btn', false]]) {
+      if (where === 'founders' && !fd) continue;
+      const there = await p.evaluate(([s, a]) => { try { closeSignin(); } catch (_) {} if (a) showSignin('account'); const ok = !!document.querySelector(s.replace(/:has-text\(.*\)$/, '')); try { closeSignin(); } catch (_) {} return ok; }, [sel, acct]);
+      const v = there ? await tapToSheet(sel, acct).catch(() => ({ href: '', went: null, label: '' })) : { href: '', went: null, label: '(no Join here)' };
+      seen.push(`${nm}${fd ? ' founder' : ''} ${where}: ${v.went || v.label || 'no Join'}`);
+      if (v.href === RJU || v.went === RJU || v.label === 'Join the club') seen.bad = true;
+    }
+  }
+  row(!seen.bad, 'Club rejoin: set, a player with no status, a member who cancelled inside the paid time and an active member never get the rejoin checkout on the Home card, account screen or founders\' card', seen.join('; ').slice(0, 400));
+  // (#25 outside check) the shipped addresses, untouched by the test: a former member's final Join tap really opens a
+  // new tab on the rejoin checkout (the tab is closed at once; nothing is paid).
+  if (rjShipped) {
+    const testJoin = await p.evaluate(() => LGClub.JOIN_URL);
+    await p.evaluate(u => { LGClub.REJOIN_URL = u; LGClub.JOIN_URL = CLUB_JOIN_URL; }, rjShipped);
+    const opened = [];
+    for (const [sel, acct, fd] of [['#t-home .fc-card .fc-btn', false, false], ['#fcAcct button:has-text("Join the Lean Guitarist Club")', true, false], ['#t-home .fd-card .fc-btn', false, true]]) {
+      clubRow = { club_until: iso(-60000), club_status: 'cancelled', founder: fd }; await signIn();
+      await p.evaluate(a => { try { closeSignin(); } catch (_) {} if (a) showSignin('account'); }, acct); await sleep(200);
+      await p.tap(sel); await sleep(200);
+      const lab = await p.evaluate(() => { const a = document.getElementById('fcJoin'); return a ? a.innerText.trim() : ''; });
+      await p.evaluate(() => { if (window.__grab) window.removeEventListener('click', window.__grab, true); window.__grab = null; });
+      const tab = p.waitForEvent('popup', { timeout: 10000 }).catch(() => null);
+      // the test's own guard (section 4 start) cancels any tap on #fcJoin so the suite never opens a checkout; this
+      // row lifts it for the app's real link alone by taking the id off it (its address, target and onclick stay)
+      await p.evaluate(() => { const a = document.getElementById('fcJoin'); a.removeAttribute('id'); a.setAttribute('data-ct', 'join'); });
+      await p.tap('[data-ct="join"]'); const t = await tab; let u = '';
+      if (t) { await t.waitForLoadState('commit', { timeout: 15000 }).catch(() => {}); u = t.url(); await t.close().catch(() => {}); }
+      await p.evaluate(() => { try { closeSignin(); } catch (_) {} localStorage.removeItem('lg_club_checkout'); });
+      opened.push({ lab, u });
+    }
+    await p.evaluate(u => { LGClub.JOIN_URL = u; }, testJoin);
+    row(opened.every(o => o.lab === 'Join the club' && o.u.startsWith(rjShipped)), "Club rejoin: as shipped, a former member's Join on the Home card, account screen and founders' card opens a new tab on the rejoin checkout", opened.map(o => `${o.lab} -> ${o.u}`).join('; '));
   }
   await p.evaluate(u => { LGClub.REJOIN_URL = u; renderHome(); }, rjShipped);
   clubRow = { club_until: iso(-60000), club_status: 'cancelled' }; await signIn();
