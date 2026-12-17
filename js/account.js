@@ -172,6 +172,7 @@ function clearSignedIn(){
   if(syncTimer){ clearTimeout(syncTimer); syncTimer=null; }
   syncBase=null; syncBaseFor="";
   sbUser=null; accessOk=false; sessionRun=null; sessionRunFor="";
+  forgetPendingCode();
   renderAcctBtn();
 }
 
@@ -207,6 +208,7 @@ function onAuthChange(event,user){
     return;
   }
   if(optedOut && !verifying) return; /* stays signed out on this page */
+  forgetPendingCode(); /* signed in (here, from the address or in another tab): no code is waiting */
   sbUser=user; renderAcctBtn();
   if(verifying) return; /* verifyCode() runs the session and shows the result */
   startSession(user).then(r=>{
@@ -264,7 +266,7 @@ function openAcct(){
   if(sbUser&&accessOk) showSignin("account");
   else if(sbUser) showSignin("checkerror",{email:sbUser.email});
   else if(!mustSignIn()&&hasStoredSession()){ showSignin("offline"); recoverStoredSession(); }
-  else showSignin("signin");
+  else showSignin(signedOutScreen());
 }
 /* A stored session on this device (supabase-js keeps it while a token refresh
    fails for lack of a connection, and removes it on sign-out or when the server
@@ -288,13 +290,26 @@ function gateOpen(){ const g=document.getElementById("loginGate"); return !!g &&
    saved, purchase-check error) belongs to a session that has ended, for example
    after signing out in another tab, and is replaced by the sign-in form. */
 const SIGNED_OUT_SCREENS=["signin","code","notbuyer"];
+/* The screen a signed-out player starts on: the code screen when a code was sent
+   to this device's email within the hour (js/pending-code.js), so a player who
+   left to read the code and opened the app again can still enter it. */
+function signedOutScreen(){
+  const em=(typeof LGPendingCode!=="undefined")?LGPendingCode.load():"";
+  if(em){ pendingEmail=em; return "code"; }
+  return "signin";
+}
+/* codeRound: a send or resend that answers after the player moved on (Use a different
+   email, signed in, or a newer send) must not save its email again. */
+let codeRound=0;
+function forgetPendingCode(){ codeRound++; if(typeof LGPendingCode!=="undefined") LGPendingCode.clear(); }
+function useDifferentEmail(){ forgetPendingCode(); showSignin("signin"); }
 function requireSignin(){
   if(!mustSignIn()) return;
   const g=document.getElementById("loginGate");
-  if(!gateOpen() || SIGNED_OUT_SCREENS.indexOf(g&&g.dataset.screen)<0) showSignin("signin");
+  if(!gateOpen() || SIGNED_OUT_SCREENS.indexOf(g&&g.dataset.screen)<0) showSignin(signedOutScreen());
 }
 function closeSignin(){
-  if(mustSignIn()){ showSignin("signin"); return; }
+  if(mustSignIn()){ showSignin(signedOutScreen()); return; }
   const g=document.getElementById("loginGate"); if(g) g.style.display="none";
   syncGate();
 }
@@ -360,7 +375,8 @@ function showSignin(screen,info){
       '<input id="siCode" class="search sicode" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="6-digit code" aria-label="6-digit code">'+
       siBtn("Sign in","","","siVerify")+'</form>'+
       siBtn("Send a new code","sendCode(true)","ghost","siResend")+
-      '<button type="button" class="silink" onclick="showSignin(\'signin\')">Use a different email</button>';
+      '<button type="button" class="silink" onclick="useDifferentEmail()">Use a different email</button>'+
+      '<p class="sismall">You can leave this page and come back: we\'ll remember your email for an hour.</p>';
   } else if(screen==="moved"){
     const c=info.before||{days:0,skills:0,setlist:0,mysongs:0};
     const total=CAMPFIRE.reduce((n,grp)=>n+grp.items.length,0);
@@ -399,14 +415,14 @@ function showSignin(screen,info){
     h='<div class="k">Signed in</div>'+
       '<h2 class="gateh" id="siTitle">Your progress is saved</h2>'+
       '<p class="gatep">Signed in as <b>'+esc(String((sbUser&&sbUser.email)||""))+'</b>. Your practice tracker, campfire checklist, setlist and own songs save to your account and show on every device you sign in on.</p>'+
-      (typeof clubLine==="function"?'<div class="fc-acct" id="fcAcct"><b>Lean Guitarist Club</b><span>'+esc(clubLine())+'</span>'+(LGClub.isMember()||!LGClub.JOIN_URL?'':siBtn("Join the Lean Guitarist Club","openClub()","ghost"))+(LGClub.isMember()&&typeof asManage==="function"?siBtn("Manage my membership","asManage()","ghost"):'')+'</div>':'')+
+      (typeof clubLine==="function"?'<div class="fc-acct" id="fcAcct"><b>Lean Guitarist Club</b><span>'+esc(clubLine())+'</span>'+(LGClub.isMember()||!LGClub.JOIN_URL?'':siBtn(LGClub.isFounder&&LGClub.isFounder()?"See the upgrade":"Join the Lean Guitarist Club","openClub()","ghost"))+(LGClub.isMember()&&typeof asManage==="function"?siBtn("Manage my membership","asManage()","ghost"):'')+'</div>':'')+
       siBtn("Back to the app","closeSignin()")+
       siBtn("Practice reminder by email","openReminders()","ghost")+
       siBtn("Sign out","signOut()","ghost");
   }
   b.innerHTML=h;
   g.dataset.screen=screen;
-  if(screen==="notbuyer") pendingEmail="";
+  if(screen==="notbuyer"){ pendingEmail=""; forgetPendingCode(); }
   g.style.display="flex";
   syncGate();
   const first=b.querySelector("input")||b.querySelector("button");
@@ -430,10 +446,14 @@ async function sendCode(resend){
   const b=document.getElementById(resend?"siResend":"siSend"); const label=b?b.textContent:"";
   if(b){ b.textContent="Sending..."; b.disabled=true; }
   opsCost("sign-in: send code");
+  const round=++codeRound;
+  const req=(typeof LGPendingCode!=="undefined")?LGPendingCode.begin():""; /* this send is now the current one, in every tab */
   try{
     const {error}=await sb.auth.signInWithOtp({email:em,options:{emailRedirectTo:window.location.origin+window.location.pathname}});
     if(error) throw error;
+    if(round!==codeRound){ if(b){ b.textContent=label; b.disabled=false; } return; } /* the player moved on meanwhile */
     pendingEmail=em;
+    if(typeof LGPendingCode!=="undefined") LGPendingCode.saveIf(req,em); /* kept for an hour if the player leaves to read the code, unless a newer send or a clear came first */
     if(resend){ toast("New code sent"); if(b){ b.textContent=label; b.disabled=false; } }
     else showSignin("code",{email:em});
   }catch(e){ toast(authErr(e,"Could not send code, try again")); if(b){ b.textContent=label; b.disabled=false; } }
@@ -460,6 +480,7 @@ async function verifyCode(){
   let session=null;
   try{ session=await verifyOtpToken(code); }
   catch(e){ verifying=false; toast(authErr(e,"Wrong or expired code")); if(b){ b.textContent="Sign in"; b.disabled=false; } return; }
+  forgetPendingCode();
   try{
     sbUser=session.user; renderAcctBtn();
     await showSessionResult(session.user);

@@ -66,13 +66,15 @@ function fpEnv(){
   };
 }
 function fpSignedIn(){ return !!(typeof sb!=="undefined"&&sb&&typeof sbUser!=="undefined"&&sbUser&&typeof accessOk!=="undefined"&&accessOk); }
-function fpMember(){ return typeof LGClub!=="undefined"&&LGClub.isMember(); }
-function fpCanPrint(l){ return fpSignedIn()&&(fpMember()||!!(l&&l.free)); }
+function fpMember(){ return typeof LGClub!=="undefined"&&(LGClub.hasLibrary?LGClub.hasLibrary():LGClub.isMember()); } /* FD: the library opened by hand reads the printables too */
+function fpCanPrint(l){ return fpSignedIn()&&(fpMember()||!!(l&&l.free)||!!(l&&l.shelf==="product")); } /* C2: a product lesson is only ever read by its owner */
+/* C2: a product lesson's practice sentence read as chord names (js/course.js) */
+function fpRead(l){ return (l&&l.shelf==="product"&&typeof LGCourse!=="undefined")?LGCourse.forFp(l):l; }
 
 /* The block under the lesson's player. */
 function fpLessonHtml(l){
   if(!l||!fpSignedIn()) return "";
-  const a=fpAction(l,fpEnv()), canSheet=fpCanPrint(l);
+  const a=fpAction(fpRead(l),fpEnv()), canSheet=fpCanPrint(l);
   const pages=l.printable_path&&!(a&&a.kind==="print");
   if(!a&&!l.printable_path) return "";
   const showGo=a&&!(a.kind==="print"&&!canSheet); /* a sheet the player cannot open gets the club note, not a button */
@@ -92,7 +94,7 @@ function fpListHtml(){
 }
 
 function fpPractise(id){
-  const l=LGLessons.byId(Number(id)); const a=fpAction(l,fpEnv()); if(!a) return;
+  const l=LGLessons.byId(Number(id)); const a=fpAction(fpRead(l),fpEnv()); if(!a) return;
   try{ if(window.LGOps) LGOps.logCost("practise this: "+a.kind,"app:open",0); }catch(_){}
   switch(a.kind){
     case "tuner": if(typeof openTuner==="function") openTuner(); else if(window.LGTuner) LGTuner.open(); break;
@@ -108,7 +110,7 @@ function fpPractise(id){
 /* Opens a printable: a link signed by Supabase storage, refused by its policy for anyone the
    club does not cover. The tab is opened at the tap (so a phone does not block it) and sent to
    the link once it arrives. */
-async function fpOpen(path,what,allowed){
+async function fpOpen(path,what,allowed,refused){
   if(!fpSignedIn()){ if(typeof showSignin==="function") showSignin("signin"); return; }
   let w=null; try{ w=window.open("","_blank"); if(w){ w.document.write("<p style='font:16px system-ui;padding:24px'>Opening "+esc(what)+"...</p>"); w.document.close(); } }catch(_){ w=null; }
   try{
@@ -122,9 +124,10 @@ async function fpOpen(path,what,allowed){
     try{ if(w&&!w.closed) w.close(); }catch(_){}
     /* storage refusing a non-member is the policy working, not an error; a file the player may open
        (a member's, or the free taster's pages) that fails is a real failure: say try again */
-    const mayOpen=fpMember()||!!allowed;
+    /* a caller that brings its own refusal sentence (a course file) is allowed only by its own rule, not by the club */
+    const mayOpen=refused?!!allowed:(fpMember()||!!allowed);
     try{ if(window.LGOps&&mayOpen) LGOps.logError("printables: signed link",e); }catch(_){}
-    toast(mayOpen?"We couldn't open that sheet. Check your connection and try again.":"Printables open in the Lean Guitarist Club.");
+    toast(mayOpen?"We couldn't open that sheet. Check your connection and try again.":(refused||"Printables open in the Lean Guitarist Club."));
   }
 }
 function fpOpenSheet(id){ const l=LGLessons.byId(Number(id)); if(l&&l.printable_path) fpOpen(l.printable_path,"the book pages",!!l.free); }

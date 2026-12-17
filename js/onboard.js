@@ -45,6 +45,9 @@ const LGOnboard=(()=>{
     if(typeof mySongs!=="undefined" && mySongs && mySongs.length) return false;
     if(typeof plViewEntries==="function" && plViewEntries().length) return false;
     if(typeof LGLessons!=="undefined" && LGLessons.list().some(l=>LGLessons.isDone(l.id))) return false;
+    if(typeof LGCourse!=="undefined" && LGCourse.list().some(l=>LGLessons.isDone(l.id))) return false;
+    /* C2: an owner has a course lesson waiting, so Home shows Today's lesson rather than Day 1 */
+    if(typeof LGCourse!=="undefined" && LGCourse.shelves().length) return false;
     if(typeof timerOn!=="undefined" && timerOn) return false;
     return true;
   }
@@ -181,8 +184,13 @@ const LGOnboard=(()=>{
       if(typeof LGLessons!=="undefined") LGLessons.redrawRows();
     }catch(e){ if(typeof opsErr==="function") opsErr("course: products",e); }
   }
+  /* C2: once the course is in the app, lesson 1 opens there. The portal card stays only until those lessons arrive. */
+  function courseInApp(){
+    return typeof LGCourse!=="undefined" && LGCourse.owns("core-chord-formula") && LGCourse.lessonsOf("core-chord-formula").some(l=>LGCourse.hasVideo(l));
+  }
   function lesson1Html(where){
     if(!uid() || ccfFor!==uid() || !ccf) return "";
+    if(courseInApp()) return "";
     if(where==="home" && flag("l1_opened")) return "";
     return '<a class="card ob-l1" href="'+OB_CCF_LESSON1+'" target="_blank" rel="noopener" onclick="obLesson1Opened()">'+
       '<span class="k">The Core Chord Formula course</span>'+

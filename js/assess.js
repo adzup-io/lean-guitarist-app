@@ -14,12 +14,15 @@ const AS_CFG={
   name:"Teacher check",
   minutes:45,
   /* live: false keeps every buy, pause and cancel button on "Opening soon" or the email address.
-     Set true on Cliff's yes, once the GHL calendar is Active and payments are Live. */
-  live:false,
+     On since 3 Dec 2026 (Cliff's yes: calendar Active, payments Live, n8n jobs on). An offer with no url
+     still reads "Opening soon". */
+  live:true,
   single:{price:"$47", url:"https://api.leadconnectorhq.com/widget/bookings/teacher-check"},   /* Joakim's GHL calendar, $47 at booking */
   pack:{price:"$159", url:"https://link.fastpaydirect.com/payment-link/6b0e5ba921a48a3872d2add4"}, /* 4 teacher checks, within 12 months */
   gcr:{price:"$637", url:"https://link.fastpaydirect.com/payment-link/6b0e5e3821a48a3872d2addf"}, /* The Guitar Coaching Room, 13 weeks */
-  practicePack:{price:"$12", url:"https://link.fastpaydirect.com/payment-link/6b0e5bdf21a48a3872d2add6"}, /* Level 1 practice pack */
+  /* Level 1 practice pack: off until its sheets can be delivered after payment (the printables, FP).
+     Its checkout, in Test mode: https://link.fastpaydirect.com/payment-link/6b0e5bdf21a48a3872d2add6 */
+  practicePack:{price:"$12", url:null},
   leaveUrl:"https://n8n.srv895579.hstgr.cloud/webhook/lea112-club-leave-4b7e2d19", /* pause or cancel: n8n tags the contact and gives the team a task */
   help:"info@leanguitarist.com",
   checkpoints:[10,44,112,153,193,209,234,259]
