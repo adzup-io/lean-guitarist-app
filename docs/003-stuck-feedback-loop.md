@@ -48,8 +48,8 @@ constant feedback loop and all of this needs to be fed back into my Adzup desk s
     reply to a buyer is drafted and held for Cliff's yes, as today.
 11. **Privacy:** the policy names PostHog (usage, and 1 in 5 sessions recorded with typed fields hidden), Resend
     (emails) and AI reading usage to choose and fill a question email; the app gets a "Usage data"
-    switch under Account (on by default; off stops PostHog for that player and stops question
-    emails), and one line under it saying so. The policy wording is shown to Cliff before it goes
+    switch under Account (on by default; saved in `player_settings.usage_data`, a new boolean column added in S2, which S4
+    reads; off stops PostHog for that player and stops question emails), and one line under it saying so. The policy wording is shown to Cliff before it goes
     live. Legal points are cautions, not asks.
 12. **AI:** a small Claude model (Haiku) through Kie (Cliff's rule that paid AI goes through Kie); if Kie gives no
     answer, that day's AI step is skipped and the desk says so. Cap US$10 a month; at the
@@ -61,8 +61,7 @@ constant feedback loop and all of this needs to be fed back into my Adzup desk s
 
 | Part | Cost a month |
 |---|---|
-| PostHog (free plan: 1M events, 5,000 recordings) | US$0 at about 450k events and 1 in 5 sessions recorded, for 300 players who open
-the app in a month; confirm the free limits in PostHog's billing page at the build |
+| PostHog (free plan: 1M events, 5,000 recordings) | US$0 at about 450k events and 1 in 5 sessions recorded, for 300 players who open the app in a month; confirm the free limits in PostHog's billing page at the build |
 | AI (Claude Haiku via Kie) | about US$1 to US$5, capped at US$10 |
 | Resend, n8n, Supabase | already paid; a few hundred extra emails a month at most |
 
@@ -143,8 +142,11 @@ A session takes, in this order: first a part "Waiting on Cliff" whose wait is no
 recorded under Approvals below, or the key in n8n); then a part "Waiting on S<n>" whose part S<n> is now "Done"; then the first "Not started" part
 whose "Needs" are met. At the start a session sets its row to "In progress: <session>" and merges
 that pull request; before it stops it merges the tracker pull request with the row's result. A part that waits on another part is set to "Waiting on S<n>". A part that waits on Cliff is set to "Waiting on Cliff: <what>" with everything else in it
-done, and the next session moves on. When no part can be taken, the session writes the ledger
-handoff with `waits_on` cliff and stops.
+done, and the next session moves on. A row can hold two waits ("Waiting on Cliff: PostHog key; Waiting on S2"); it is taken only when
+both are answered. A row "In progress" with no open pull request after 24 hours is taken as "Not
+started". When no part can be taken, the session writes the ledger handoff for item 182 with
+`waits_on` naming who the blocking rows wait on (cliff only when every open row waits on Cliff)
+and stops.
 
 | Part | What | Needs | Done means | Status | Session | Pull request | Preview tested | Outside check | Notes |
 |---|---|---|---|---|---|---|---|---|---|
