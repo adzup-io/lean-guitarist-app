@@ -317,7 +317,7 @@ function msRenderProgress(S,st){
   st=st||msState(S);
   const n=MS_CODES.filter(c=>st.o.codes[c]).length;
   let h='<div class="card ms-list"><div class="ms-head"><b>Your milestones</b><span>'+n+' of '+MS_CODES.length+' earned</span></div>'+
-    '<p class="hm-note">Earned for real things you did on the guitar, and never taken away.</p>';
+    '<p class="hm-note">Earned from what your practice log records. Once earned, never taken away.</p>';
   let group="";
   MS_LIST.forEach(m=>{
     if(m.g!==group){ h+=(group?'</div>':'')+'<div class="ms-sect">'+esc(m.g)+'</div><div class="ms-grid">'; group=m.g; }
