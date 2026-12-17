@@ -19,14 +19,14 @@ const MS_STREAKS=[[3,"streak3"],[7,"streak7"],[30,"streak30"]];
 
 /* Every milestone, in the order shown. face: the text on the medal. */
 const MS_LIST=[
-  {c:"first",    g:"Showing up",     t:"First practice",                 face:"1st", say:"You picked up the guitar and logged your first practice."},
+  {c:"first",    g:"Showing up",     t:"First practice",                 face:"1st", say:"You logged your first practice."},
   {c:"streak3",  g:"Showing up",     t:"3-day streak",                   face:"3",   say:"Three days running. Keep it going."},
   {c:"streak7",  g:"Showing up",     t:"7-day streak",                   face:"7",   say:"A whole week of showing up."},
-  {c:"streak30", g:"Showing up",     t:"30-day streak",                  face:"30",  say:"A month of practice. Playing is part of your week now."},
+  {c:"streak30", g:"Showing up",     t:"30-day streak",                  face:"30",  say:"30 days of practice logged in a row."},
   {c:"weeks4",   g:"Showing up",     t:"4 weeks of 3 days or more",      face:"4w",  say:"Four weeks in a row with 3 or more practice days."},
   {c:"h1",       g:"Practice time",  t:"1 hour of practice",                  face:"1h",  say:"Your first full hour of practice logged."},
   {c:"h5",       g:"Practice time",  t:"5 hours of practice",                 face:"5h",  say:"Five hours of practice, one session at a time."},
-  {c:"h10",      g:"Practice time",  t:"10 hours of practice",                face:"10h", say:"Ten hours of practice. That is real time on the guitar."},
+  {c:"h10",      g:"Practice time",  t:"10 hours of practice",                face:"10h", say:"Ten hours of practice logged."},
   {c:"h25",      g:"Practice time",  t:"25 hours of practice",                face:"25h", say:"Twenty-five hours of practice."},
   {c:"h50",      g:"Practice time",  t:"50 hours of practice",                face:"50h", say:"Fifty hours of practice."},
   {c:"plan21",   g:"Getting better", t:"21-day plan finished",           face:"21",  say:"Every day of the 21-day plan is ticked."},
