@@ -143,8 +143,8 @@ function makeApp() {
     c.ctx.posthog = []; c.ctx.posthog.init = function (k, cfg) { got = cfg; };   // the snippet's stub, made after activity.js loaded
     c.run(`posthog.init("phc_test", { api_host: "https://us.i.posthog.com", person_profiles: "identified_only", session_recording: { recordCrossOriginIframes: true } })`);
     ok(got && typeof got.before_send === "function" && got.api_host === "https://us.i.posthog.com" && got.person_profiles === "identified_only"
-      && got.session_recording.maskAllInputs === true && got.session_recording.recordCrossOriginIframes === true && /#loginGate/.test(got.session_recording.maskTextSelector) && got.mask_all_element_attributes === true,
-      "the snippet's own init keeps its settings and gets the cleaning and masks from the first event");
+      && got.session_recording.maskAllInputs === true && got.session_recording.recordCrossOriginIframes === true && /#loginGate/.test(got.session_recording.maskTextSelector) && got.mask_all_element_attributes === true && got.advanced_disable_flags === true,
+      "the snippet's own init keeps its settings, gets the cleaning and masks from the first event, and sends no /flags request");
   }
   console.log(fails ? `\n${fails} FAILED` : "\nALL PASSED");
   process.exit(fails ? 1 : 0);

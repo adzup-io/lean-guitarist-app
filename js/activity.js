@@ -97,7 +97,10 @@
      This file loads before Netlify's PostHog snippet, so it can add before_send and the
      recording masks to the snippet's posthog.init call; set_config in start() then only
      repeats them. Without this the first $pageview, sent at init, would leave uncleaned. */
-  const INIT_EXTRA={ before_send:beforeSend, mask_all_element_attributes:true };
+  /* advanced_disable_flags: the app uses no feature flags (the 1-in-5 recording choice is made
+     here), and the /flags request sends person properties, $initial_current_url with the sign-in
+     link's #access_token among them, without passing through before_send. */
+  const INIT_EXTRA={ before_send:beforeSend, mask_all_element_attributes:true, advanced_disable_flags:true, advanced_disable_decide:true };
   function hookInit(v){
     if(v && typeof v.init==="function" && !v.__lgInit){
       const i=v.init;
