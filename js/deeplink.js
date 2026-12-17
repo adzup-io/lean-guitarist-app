@@ -8,14 +8,15 @@ const LGDeepLink=(function(){
   const KEY="lg-wanted-lesson";
   const MAX_AGE=60*60*1000; /* 60 minutes, as the sign-in code (js/pending-code.js) */
   let mem=null, run=0;      /* mem: the same entry, for a browser that refuses storage */
+  let moved=false, timer=null; /* moved: the player tapped somewhere else while the lesson was on its way */
 
   const parse=hash=>{ const m=/^#lesson-(\d{1,15})$/.exec(String(hash||"")); return m?Number(m[1]):null; };
   function store(){ try{ return window.localStorage; }catch(_){ return null; } }
   function clear(){ mem=null; try{ store().removeItem(KEY); }catch(_){} }
-  function save(id){ mem={id, at:Date.now()}; try{ store().setItem(KEY,JSON.stringify(mem)); }catch(_){} }
+  function save(id){ mem=null; const v={id, at:Date.now()}; try{ store().setItem(KEY,JSON.stringify(v)); }catch(_){ mem=v; } }
   /* the wanted lesson's id, or null when there is none or it is over an hour old */
   function wanted(){
-    let v=mem;
+    let v=mem; /* storage is the truth, so a lesson another tab has opened is not opened twice */
     if(!v){ try{ v=JSON.parse(store().getItem(KEY)||"null"); }catch(_){ v=null; } }
     if(!v) return null;
     const age=Date.now()-v.at;
@@ -26,19 +27,31 @@ const LGDeepLink=(function(){
   function signedIn(){ return !!(typeof sb!=="undefined" && sb && typeof sbUser!=="undefined" && sbUser && typeof accessOk!=="undefined" && accessOk); }
   /* Opens the wanted lesson once the player is signed in and what they may watch has been read. */
   async function openWanted(){
-    if(!signedIn()) return;
+    /* a tab in the background leaves the lesson for the one the player is looking at */
+    if(!signedIn() || document.visibilityState==="hidden") return;
     const id=wanted(); if(id==null) return;
     const mine=++run;
     try{
       if(typeof LGClub!=="undefined") await LGClub.refresh();
       await LGLessons.load();     /* a read already on its way, which may have started signed out */
       await LGLessons.load(true); /* the signed-in list, and the owner's course lessons */
-    }catch(e){ try{ if(window.LGOps) LGOps.logError("lessons: open from a link",e); }catch(_){} }
+    }catch(e){ /* the lesson stays wanted, so the next try or a reload can still open it */
+      try{ if(window.LGOps) LGOps.logError("lessons: open from a link",e); }catch(_){}
+      return;
+    }
     if(mine!==run || !signedIn() || wanted()!==id) return;
     clear();
-    if((document.querySelector(".tab.active")||{}).id!=="t-lessons") return; /* the player has moved on */
+    if(moved) return;
     const l=LGLessons.byId(id);
     if(l && LGLessons.canPlay(l)) LGLessons.open(id);
+    else switchTab("lessons");
+  }
+  /* sign-in settles in steps: look again for a minute while a lesson is still wanted */
+  function watch(){
+    if(timer) clearInterval(timer);
+    let left=60;
+    timer=setInterval(()=>{ if(--left<0 || wanted()==null){ clearInterval(timer); timer=null; return; } if(signedIn()){ clearInterval(timer); timer=null; openWanted(); } },1000);
+    if(timer && timer.unref) timer.unref();
   }
 
   /* true when the address was one of ours */
@@ -48,11 +61,13 @@ const LGDeepLink=(function(){
     if(!document.getElementById("t-lessons")) return false;
     const id=parse(h);
     if(id==null) clear(); else save(id);
+    moved=false;
     /* #lesson-<id> is used once: left in the address it would reopen the lesson when the tuner
        closes (history.back) */
     if(h!=="#lessons"){ try{ history.replaceState(null,"",location.pathname+location.search); }catch(_){} }
     switchTab("lessons"); /* signed out, this only picks the tab behind the sign-in gate */
     openWanted();
+    if(!signedIn()) watch();
     return true;
   }
   /* On start: the address, else a lesson asked for before signing in (the emailed link). */
@@ -60,9 +75,14 @@ const LGDeepLink=(function(){
     if(follow() || location.hash==="#tuner" || wanted()==null) return;
     switchTab("lessons");
     openWanted();
+    if(!signedIn()) watch();
   }
 
   window.addEventListener("hashchange",follow);
+  if(document.addEventListener){
+    document.addEventListener("visibilitychange",()=>{ openWanted(); });
+    document.addEventListener("click",e=>{ if(e.isTrusted && e.target && e.target.closest && e.target.closest("#nav button, .hm-tool, .hm-stat")) moved=true; },true);
+  }
   if(typeof LGClub!=="undefined") LGClub.onChange(()=>{ openWanted(); }); /* runs on sign-in */
   setTimeout(start,0);
   return {KEY, MAX_AGE, parse, save, wanted, clear, follow, start, openWanted};
