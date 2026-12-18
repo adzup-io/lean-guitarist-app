@@ -111,9 +111,9 @@ eq("reminder day: yesterday's reminder, or one skipped today, does not block",
 
 /* ---------- the off switch, unsubscribe and the exclusions ---------- */
 eq("off switch or unsubscribe (both set the same column): nothing is sent", kind(one(Object.assign({},ms,{encouragement_emails:false}))), "skip: encouragement emails switched off");
-eq("left out: staff and test addresses", ["a@leanguitarist.com","cliff+x@gmail.com","delivered@resend.dev","b@adzup.io"].map(e=>kind(one(Object.assign({},ms,{email:e})))), Array(4).fill("skip: staff or test address"));
+eq("left out: staff and test addresses", ["a@leanguitarist.com","cliff+x@example.com","delivered@resend.dev","b@adzup.io"].map(e=>kind(one(Object.assign({},ms,{email:e})))), Array(4).fill("skip: staff or test address"));
 eq("left out: the do-not-email list (any letter case)", kind(one(Object.assign({},ms,{email:"Stop@Example.com"}),null,[],["stop@example.com"])), "skip: on the do-not-email list");
-eq("left out: a typo domain", kind(one(Object.assign({},ms,{email:"x@gmail.con"}))), "skip: typo domain");
+eq("left out: a typo domain", kind(one(Object.assign({},ms,{email:"x@example.con"}))), "skip: typo domain");
 eq("21 days: none after more than 21 days without practice, 21 days is still in",
   [kind(one(player({last_practised:"2026-11-02",milestones_recent:[{code:"h1",earned_on:"2026-11-23"}]}))), one(player({last_practised:"2026-11-03",milestones_recent:[{code:"h1",earned_on:"2026-11-23"}]})).kind], ["skip: more than 21 days without practice","milestone"]);
 eq("never practised: nothing", kind(one(player({last_practised:null,prev_practised:null}))), "skip: has not practised yet");
@@ -173,7 +173,7 @@ out=runNode("Who gets what",base({PAUSED:false,TEACHER_CHECK_LIVE:true},{mode:"r
 eq("job: the Run webhook told to run does what the hourly run does", out.slice(1).map(o=>o.kind), ["milestone","goal"]);
 out=runNode("Who gets what",base({PAUSED:true,TEACHER_CHECK_LIVE:true},{mode:"report"}));
 eq("job: a report run works while paused, sends nothing, and looks at every hour", [out.length,out[0].would_send.map(s=>s.kind)], [1,["milestone","goal","summary"]]);
-let threw=""; try{ runNode("Who gets what",base({PAUSED:true},{mode:"test",to:"someone@gmail.com"})); }catch(e){ threw=e.message; }
+let threw=""; try{ runNode("Who gets what",base({PAUSED:true},{mode:"test",to:"someone@example.org"})); }catch(e){ threw=e.message; }
 eq("job: a test run refuses any address that is not a staff test address", /staff test address/.test(threw), true);
 out=runNode("Who gets what",base({PAUSED:true},{mode:"test",to:"cliff+f16@storydriven.video"}));
 eq("job: a test run makes one of each of the 6 emails, to the staff address, marked as a test", [out.slice(1).map(o=>o.kind),out.slice(1).every(o=>o.test&&o.send_to==="cliff+f16@storydriven.video")], [["milestone","goal","bestweek","comeback","summary","coaching"],true]);
