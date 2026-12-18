@@ -5,7 +5,7 @@
      that reaches one is done, a checkpoint card with the three offers and "Not now, carry on".
      Nothing is ever locked behind it.
    - The account screen, club members: "Manage my membership" opens the cancel steps
-     (a month's pause, then the Level 1 practice pack, with "Cancel my membership" on every step).
+     (a month's pause, with "Cancel my membership" on every step).
    C5 (17 Dec 2026): the three offers' prices and buy links come from public.offers (js/more.js), which
    n8n fills from the Baserow Offers list (rows 451, 491 and 495); no price is typed here. An offer that
    is not in the table yet shows no price and its button reads "Opening soon".
@@ -21,9 +21,6 @@ const AS_CFG={
   single:{key:"teacher-check"},  /* Offers list row 451: Joakim's GHL calendar, paid at booking */
   pack:{key:"teacher-check-4"},  /* row 491: 4 teacher checks, within 12 months */
   gcr:{key:"coaching-room"},     /* row 495: The Guitar Coaching Room, 13 weeks */
-  /* Level 1 practice pack: off until its sheets can be delivered after payment (the printables, FP).
-     Its checkout, in Test mode: https://link.fastpaydirect.com/payment-link/6b0e5bdf21a48a3872d2add6 */
-  practicePack:{price:"$12", url:null},
   leaveUrl:"https://n8n.srv895579.hstgr.cloud/webhook/lea112-club-leave-4b7e2d19", /* pause or cancel: n8n tags the contact and gives the team a task */
   help:"info@leanguitarist.com",
   checkpoints:[10,44,112,153,193,209,234,259]
@@ -51,7 +48,7 @@ const LGAssess=(()=>{
   function skipped(){ let a=[]; try{ const x=JSON.parse(localStorage.getItem(skipKey())); if(Array.isArray(x)) a=x; }catch(_){} return a.concat(skipMem[skipKey()]||[]); }
   function skip(c){ const k=skipKey(); (skipMem[k]=skipMem[k]||[]).push(c); const a=skipped(); try{ localStorage.setItem(k,JSON.stringify(a.filter((x,i)=>a.indexOf(x)===i))); }catch(_){} }
 
-  /* an offer's price ("$47") and buy link from public.offers (js/more.js); the practice pack keeps its own setting */
+  /* an offer's price ("$47") and buy link from public.offers (js/more.js) */
   function money(n){ n=Number(n); return n>0?"$"+(Math.round(n*100)%100?n.toFixed(2):String(Math.round(n))):""; }
   function live(o){
     if(!o.key) return o;
@@ -195,7 +192,7 @@ const LGAssess=(()=>{
   function manage(step){
     const end=LGClub.endDate(), st=LGClub.status();
     if(!member()||!end){ manageStep=""; if(typeof showSignin==="function") showSignin("account"); return; }
-    if(!step) step=(st==="trial"||st==="cancelled")?(st==="cancelled"?"cancelled":"pack"):"pause";
+    if(!step) step=(st==="trial"||st==="cancelled")?(st==="cancelled"?"cancelled":"cancel"):"pause";
     manageStep=step;
     const head='<div class="k as-sheet as-manage">Your membership</div>';
     if(step==="cancelled"){
@@ -207,15 +204,7 @@ const LGAssess=(()=>{
         '<p class="gatep">Busy month? Pause instead and keep your progress.</p>'+
         '<div class="as-opt"><b>Pause for one month</b><p>No charge while you\'re paused. Your membership pauses within 1 working day and restarts one month after that, at $19 a month. Cancel any time before then.</p><p class="as-usd">'+AS_USD+'</p>'+
         leaveBtn("pause","Pause my membership")+'</div>'+
-        siBtn("No thanks","asManage('pack')","ghost")+siBtn("Cancel my club","asManage('cancel')","ghost"));
-      return;
-    }
-    if(step==="pack"){
-      sheet(head+'<h2 class="gateh" id="siTitle">Keep practising on your own</h2>'+
-        '<div class="as-opt"><div class="as-row"><b>Level 1 practice pack</b>'+priceHtml(AS_CFG.practicePack)+'</div>'+
-        '<p>The 8 stage practice sheets and the checkpoint guide, to print and keep. One payment.</p>'+
-        buy(AS_CFG.practicePack,"Get the practice pack")+'<p class="as-usd">'+AS_USD+'</p></div>'+
-        siBtn("No thanks, cancel my club","asManage('cancel')","ghost")+siBtn("Keep my membership","closeSignin()","ghost"));
+        siBtn("Cancel my club","asManage('cancel')","ghost"));
       return;
     }
     /* cancel */
