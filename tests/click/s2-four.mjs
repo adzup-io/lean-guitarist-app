@@ -43,7 +43,7 @@ function makeWav(path) {
   for (let i = 0; i < n; i++) b.writeInt16LE(Math.round(Math.max(-1, Math.min(1, x[i])) * 32767), 44 + i * 2);
   writeFileSync(path, b);
 }
-const wav = shots + '/g-chord-picks.wav';
+const wav = (await import('node:path')).resolve(shots, 'g-chord-picks.wav');   /* Chrome needs the full path */
 makeWav(wav);
 
 const browser = await chromium.launch({ channel: 'chrome', args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--use-file-for-fake-audio-capture=' + wav, '--autoplay-policy=no-user-gesture-required'] });
@@ -235,7 +235,8 @@ try {
   let done = false, tries = 0, last = null;
   for (; tries < 3 && !done; tries++) {
     await A.p.locator('#ccStart, #ccTry').first().click({ timeout: 8000 }); await sleep(1200);
-    if (await A.p.locator('#micAllow').count()) { await A.p.locator('#micAllow').click({ timeout: 5000 }); await sleep(1500); }
+    if (await A.p.locator('#micAllow').isVisible().catch(() => false)) {   /* the microphone prompt shows once; on a retry the button is left hidden */
+      await A.p.locator('#micAllow').click({ timeout: 5000 }); await sleep(1500); }
     await A.p.waitForFunction(() => cc.phase === 'listen' || cc.phase === 'nomic', null, { timeout: 20000 }).catch(() => {});
     const t0 = Date.now();
     while (Date.now() - t0 < 75000) { last = await A.p.evaluate(() => ({ phase: cc.phase, lvl: Math.round(cc.lvl), res: Object.fromEntries(Object.entries(cc.res).map(([k, v]) => [k, v.result])), next: cc.chk && cc.chk.next })); if (last.phase !== 'listen') break; await sleep(250); }
