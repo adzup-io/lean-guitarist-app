@@ -183,7 +183,7 @@ b = await board(P(140));
 const mary = (await board(P(143))).find(r => r.me);
 const harshit = (await board(P(144))).find(r => r.me);
 ok(harshit && harshit.name === 'Harshit', 'a record name that holds a listed word but is a real first name is shown', JSON.stringify(harshit));
-ok(b.some(r => r.name === 'Joanne') && mary && mary.name === 'Mary' && !b.some(r => /@|ab12|shit|jane/i.test(r.name)) && b[0].players === 29,
+ok(b.some(r => r.name === 'Joanne') && mary && mary.name === 'Mary' && !b.some(r => /@|ab12|^shit$|jane/i.test(r.name)) && b[0].players === 30,
   'an email or a rude word in the first-name field is never shown (the typed first name is used, or the player is left off); a tab between names counts as a space, as in the app', JSON.stringify(b.map(r => r.name)));
 
 // ---------- who can read what ----------
