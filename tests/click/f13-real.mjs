@@ -51,6 +51,9 @@ async function device(name) {
   });
   await p.goto('https://n8n.srv895579.hstgr.cloud/webhook/lea112-test-link?k=' + encodeURIComponent(key) + '&to=' + encodeURIComponent(base));
   await p.waitForFunction(() => typeof sbUser !== 'undefined' && sbUser && typeof accessOk !== 'undefined' && accessOk, null, { timeout: 90000 });
+  // S2: the app asks before it tracks; this test's player says Yes
+  await p.waitForFunction(() => window.LGActivity && (LGActivity._state().ask || LGActivity._state().ready), null, { timeout: 30000 });
+  if (await p.locator('#udYes').count()) await p.click('#udYes');
   await p.waitForFunction(() => window.posthog && window.posthog.__loaded, null, { timeout: 30000 });
   await sleep(2500);
   return { ctx, p, sent, name };

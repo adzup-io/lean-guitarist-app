@@ -54,7 +54,7 @@ async function device(name, signIn = true) {
   if (!signIn) { await p.goto(base); await sleep(9000); return { ctx, p, sent, all, name }; }
   await p.goto('https://n8n.srv895579.hstgr.cloud/webhook/lea112-test-link?k=' + encodeURIComponent(key) + '&to=' + encodeURIComponent(base));
   await p.waitForFunction(() => typeof sbUser !== 'undefined' && sbUser && typeof accessOk !== 'undefined' && accessOk, null, { timeout: 90000 });
-  await p.waitForFunction(() => window.posthog && window.posthog.__loaded, null, { timeout: 30000 });
+  await p.waitForFunction(() => window.LGActivity && (LGActivity._state().ask || LGActivity._state().ready || LGActivity.usageOn() === false), null, { timeout: 30000 });
   await sleep(2500);
   return { ctx, p, sent, all, name };
 }
@@ -80,7 +80,17 @@ const A = await device('signed in');
 const uid = await A.p.evaluate(() => sbUser.id);
 const email = await A.p.evaluate(() => sbUser.email);
 row(/^[0-9a-f-]{36}$/.test(uid), 'Signed in on the preview through the test link', 'account number ' + uid.slice(0, 8) + '…');
-row((await libTag(A)) === 1, 'Signed in: the app itself loaded PostHog\'s library (one script tag, from js/activity.js)');
+// the question: the app asks before it tracks
+const ask = A.p.locator('#udAsk');
+const askTxt = (await ask.count()) ? (await ask.innerText()).replace(/\s+/g, ' ').trim() : '';
+row(askTxt === "Help us make the app better? We'll see how you use it, never your name, email or what you type. Yes Not now", 'Signed in, never asked: the question shows with the approved words and its two buttons', askTxt);
+await A.p.click('#nav-practice'); await sleep(1500); await A.p.click('#nav-home'); await sleep(4000);
+row(A.all.length === 0 && (await libTag(A)) === 0 && !(await A.p.evaluate(() => !!(window.posthog && window.posthog.__loaded))), 'Before an answer: the app is used, and no request of any kind goes to PostHog (not even the library download)', A.all.length + ' requests');
+row(await A.p.evaluate(() => { const r = document.getElementById('udAsk').getBoundingClientRect(), n = document.getElementById('nav').getBoundingClientRect(); return r.bottom <= n.top + 1 && r.top > 0 && r.left >= 0 && r.right <= innerWidth; }), 'The question sits above the tab bar, inside the screen, and the app can be used around it');
+await A.p.screenshot({ path: shots + '/s2-question.png' });
+await A.p.click('#udYes');
+await A.p.waitForFunction(() => window.posthog && window.posthog.__loaded, null, { timeout: 30000 }); await sleep(2500);
+row((await ask.count()) === 0 && (await libTag(A)) === 1, 'Yes: the question goes and the app itself loads PostHog\'s library (one script tag, from js/activity.js)');
 row(await A.p.evaluate(() => posthog.get_distinct_id()) === uid, 'Signed in: PostHog knows this player by the account number only');
 const col = await A.p.evaluate(async () => { const r = await sb.from('player_settings').select('usage_data').limit(1); return r.error ? (r.error.code || 'error') + ' ' + (r.error.message || '') : 'present'; });
 note('player_settings.usage_data column in Supabase: ' + col);
@@ -154,7 +164,7 @@ writeFileSync(shots + '/s2-sent.json', JSON.stringify(A.sent.map(x => x.raw), nu
 // ---- the Usage data switch on the Account screen ----
 await A.p.evaluate(() => openAcct()); await sleep(1200);
 const sw = A.p.locator('#udSw');
-row((await sw.count()) === 1 && (await sw.getAttribute('aria-checked')) === 'true', 'Account screen: the "Usage data" switch is there and starts on', (await A.p.locator('#udNote').innerText().catch(() => '')).slice(0, 90) + '…');
+row((await sw.count()) === 1 && (await sw.getAttribute('aria-checked')) === 'true', 'Account screen: after Yes, the "Usage data" switch is there and shows on', (await A.p.locator('#udNote').innerText().catch(() => '')).slice(0, 90) + '…');
 await A.p.locator('#udBox').scrollIntoViewIfNeeded().catch(() => {});
 await A.p.screenshot({ path: shots + '/s2-switch-on.png' });
 await flush(A);
@@ -180,6 +190,22 @@ row(swBack === 'true' && back.some(e => e.event === 'screen_opened') && back.eve
   'Switch back on: PostHog loads again and events resume under the account number', back.map(e => e.event).filter(n => !n.startsWith('$')).join(', '));
 const saved2 = await A.p.evaluate(u => localStorage.getItem('lg_usage:' + u), uid);
 row(!!saved2 && JSON.parse(saved2).on === true, 'The switch is left on for the test account', saved2 || '');
+
+// ---- a second device: Not now ----
+const N = await device('not now');
+const nAsk = (await N.p.locator('#udAsk').count()) === 1;
+if (col.startsWith('present')) row(!nAsk && (await libTag(N)) === 1, 'A second device, the column in Supabase: the Yes is read from the account, so the player is not asked again');
+else { row(nAsk, 'A second device (no column in Supabase yet, so the Yes is known only to the first device): the question shows');
+  await N.p.click('#udNo'); await sleep(2500); }
+if (nAsk) {
+  row((await N.p.locator('#udAsk').count()) === 0 && N.all.length === 0 && (await libTag(N)) === 0, 'Not now: the question goes, and no request of any kind goes to PostHog', N.all.length + ' requests');
+  await N.p.evaluate(() => openAcct()); await sleep(1200);
+  row((await N.p.locator('#udSw').getAttribute('aria-checked')) === 'false', 'Not now: the "Usage data" switch on the Account screen shows off');
+  await N.p.screenshot({ path: shots + '/s2-not-now-switch-off.png' });
+  await N.p.reload(); await N.p.waitForFunction(() => typeof sbUser !== 'undefined' && sbUser && typeof accessOk !== 'undefined' && accessOk, null, { timeout: 90000 }); await sleep(7000);
+  row((await N.p.locator('#udAsk').count()) === 0 && N.all.length === 0, 'Not now, app reopened: not asked again, still nothing sent', N.all.length + ' requests');
+}
+N.errsDone = true;
 
 // sign out with the real button
 await flush(A);

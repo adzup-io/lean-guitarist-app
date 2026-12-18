@@ -57,6 +57,7 @@
   let ready=false, queue=[], who=null, hiddenAt=0, sampledFor="", leaving=false;
   let usageOn=null;                   /* this player's "Usage data" choice: null until it is known */
   let lib=null, starting=null, gen=0; /* gen: goes up on every sign-in, sign-out and switch, so a late answer is dropped */
+  let needAsk=false;                  /* this player has never answered the question: it is on screen, nothing is loaded */
   let hold=true;                      /* events may wait for the player's choice; false after a sign-out, until the next sign-in */
 
   function ph(){ const p=window.posthog; return (p && !p.__lgBlock && typeof p.capture==="function") ? p : null; }
@@ -197,7 +198,9 @@
       return true;
     }catch(e){ ops("err","usage data: save",e); return false; }
   }
-  /* The player's choice: true, false, or null when it cannot be known now (then nothing is sent). */
+  /* The player's choice: true (yes), false (not now, or switched off), "ask" when the player has never
+     been asked (requirements decision 11 as changed 18 Dec 2026: the app asks before it tracks), or
+     null when it cannot be known now. Only true loads or sends anything. */
   async function useLoad(u){
     const local=useGet(u);
     if(local && local.dirty){ useSave(u,local.on); return local.on; }
@@ -205,19 +208,21 @@
     ops("cost","usage data: read");
     try{
       const {data,error}=await s.from("player_settings").select("usage_data").eq("user_id",u).maybeSingle();
-      if(error){ if(!noColumn(error)) ops("err","usage data: read",error); return local?local.on:(noColumn(error)?true:null); }
-      const now=useGet(u); if(now && now.dirty) return now.on;       /* switched while the answer was on its way */
-      const on=!(data && data.usage_data===false);                    /* no row yet: on, the default */
-      useSet(u,{on, dirty:false});
-      return on;
+      if(error){ if(!noColumn(error)) ops("err","usage data: read",error); return local?local.on:(noColumn(error)?"ask":null); }
+      const now=useGet(u); if(now && now.dirty) return now.on;       /* answered or switched while the read was on its way */
+      const v=data?data.usage_data:null;
+      if(v===true || v===false){ useSet(u,{on:v, dirty:false}); return v; }
+      /* no row, or no answer in the account yet: this phone's own answer if it has one (sent again), else ask */
+      if(now){ useSet(u,{on:now.on, dirty:true}); useSave(u,now.on); return now.on; }
+      return "ask";
     }catch(e){ ops("err","usage data: read",e); return local?local.on:null; }
   }
   function decide(id){
     const g=++gen;
     return useLoad(id).then(on=>{
       if(g!==gen || who!==id) return;
-      usageOn=on;
-      if(on===true) begin(id); else halt(false);
+      if(on==="ask"){ usageOn=false; needAsk=true; hold=false; halt(false); drawAsk(); }
+      else{ usageOn=on; needAsk=false; if(on===true) begin(id); else halt(false); }
       drawSwitch();
     }).catch(()=>{});
   }
@@ -231,30 +236,56 @@
     const id=user && user.id ? String(user.id) : "";
     if(!/^[0-9a-f-]{36}$/i.test(id) || who===id) return;
     if(who!==null) queue=[];           /* another player's waiting events are not this player's */
-    who=id; whoSet(true); usageOn=null; hold=true;
+    who=id; whoSet(true); usageOn=null; hold=true; needAsk=false; askGone();
     return decide(id);
   }
   function forget(){
     if(who===null && !whoGet()) return;
-    who=null; whoSet(false); usageOn=null; hold=false;
+    who=null; whoSet(false); usageOn=null; hold=false; needAsk=false; askGone();
     halt(true);
   }
 
-  function toggleUsage(){
+  function setUsage(on,say){
     const id=who; if(!id) return;
-    const on=!(usageOn!==false);
+    needAsk=false; askGone();
     usageOn=on; useSet(id,{on, dirty:true});
     if(on){ gen++; begin(id); if(curScreen){ screenAt=Date.now(); track("screen_opened",{screen:curScreen}); } }
     else halt(false);
     drawSwitch();
     const g=gen;
-    useSave(id,on).then(ok=>{ if(g!==gen || who!==id) return;
+    useSave(id,on).then(ok=>{ if(!say || g!==gen || who!==id) return;
       try{ if(typeof toast==="function") toast(ok?(on?"Usage data on":"Usage data off"):(on?"Usage data on. We'll save it to your account when you're back online":"Usage data off on this device. We'll save it to your account when you're back online")); }catch(_){} });
   }
+  function toggleUsage(){ setUsage(usageOn!==true,true); }
+
+  /* ---- the question, asked once (decision 11): nothing is loaded or sent before a Yes ----
+     Wording: adzup-framework Projects/LEA112_Lean_Guitarist/Brand_Core/LEA112_Privacy_Wording_App_Usage.md, Option 5.
+     "Not now" is an answer too: it is saved, the switch stays off and the question does not come back.
+     The card sits under the sign-in and Account screens (z-index below .gate), so it shows once the app does. */
+  const POLICY_NOTE=false;   /* Option 9's line above the question: set true in the sitting S2 goes live, once Cliff has approved that wording */
+  function answer(yes){ if(!who || !needAsk) return; setUsage(!!yes,false); }
+  function askGone(){ try{ const el=document.getElementById("udAsk"); if(el && el.parentNode) el.parentNode.removeChild(el); }catch(_){} }
+  function askHtml(){
+    return (POLICY_NOTE?'<p class="sismall" id="udAskNote" style="margin:0 0 8px">We\'ve updated our privacy policy. <a href="'+PRIVACY_URL+'" target="_blank" rel="noopener">Read it</a></p>':'')+
+      '<p id="udAskT" style="margin:0 0 12px;font-size:15px;line-height:1.45"><b>Help us make the app better?</b> We\'ll see how you use it, never your name, email or what you type.</p>'+
+      '<div style="display:flex;gap:10px"><button type="button" class="btn" id="udYes" style="flex:1;justify-content:center" onclick="LGActivity.answer(true)">Yes</button>'+
+      '<button type="button" class="btn ghost" id="udNo" style="flex:1;justify-content:center" onclick="LGActivity.answer(false)">Not now</button></div>';
+  }
+  function drawAsk(){
+    try{
+      if(!who || !needAsk || document.getElementById("udAsk") || !document.body) return;
+      const el=document.createElement("div");
+      el.id="udAsk"; el.className="ph-no-capture"; el.setAttribute("role","region"); el.setAttribute("aria-labelledby","udAskT");
+      el.style.cssText="position:fixed;left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:90;max-width:520px;margin:0 auto;background:var(--paper,#fff);color:var(--ink,#141414);border:1px solid var(--line,#e3ddd6);border-radius:16px;padding:14px 16px;box-shadow:0 10px 30px rgba(0,0,0,.2)";
+      el.innerHTML=askHtml();
+      document.body.appendChild(el);
+    }catch(_){}
+  }
+
   /* The switch and its line on the Account screen (js/account.js showSignin("account")). */
   /* ph-no-capture: PostHog does not record the tap on the switch itself, so the tap that turns it off sends nothing after it */
   function switchHtml(){
-    const on=usageOn!==false;
+    const on=usageOn===true;
     return '<div class="rmrow" id="udRow"><span id="udLbl">Usage data</span>'+
       '<button type="button" class="rmsw ph-no-capture" id="udSw" role="switch" aria-checked="'+on+'" aria-labelledby="udLbl" onclick="LGActivity.toggleUsage()"></button></div>'+
       '<p class="sismall" id="udNote">On: our analytics tool records how you use the app under your account number, never your name, your email or anything you type, so we can fix what\'s hard, and we may email you a question if you look stuck. Off: the analytics tool and those emails both stop. '+
@@ -265,7 +296,7 @@
       const g=document.getElementById("loginGate"), b=document.getElementById("siBody");
       if(!g || !b || !g.dataset || g.dataset.screen!=="account" || !who) return;
       const sw=document.getElementById("udSw");
-      if(sw){ sw.setAttribute("aria-checked",String(usageOn!==false)); return; }
+      if(sw){ sw.setAttribute("aria-checked",String(usageOn===true)); return; }
       const out=Array.prototype.filter.call(b.querySelectorAll("button"),x=>/signOut\(\)/.test(x.getAttribute("onclick")||""))[0];
       const box=document.createElement("div"); box.id="udBox"; box.innerHTML=switchHtml();
       if(out) b.insertBefore(box,out); else b.appendChild(box);
@@ -406,6 +437,7 @@
     milestone:code=>track("milestone_earned",{code}),
     /* for the tests */
     _clean:clean, _beforeSend:beforeSend, _oneIn:oneIn, _config:config,
-    _state:()=>({ready, queued:queue.length, who, sampledFor, usageOn})
+    answer,
+    _state:()=>({ready, queued:queue.length, who, sampledFor, usageOn, ask:needAsk})
   };
 })();

@@ -12,7 +12,8 @@ const tick = async (n = 6) => { for (let i = 0; i < n; i++) await new Promise((r
 // (true, false, undefined = no row); readError / saveError: what the database answers
 function makeApp(opts = {}) {
   const calls = [], listeners = {}, wl = {}, scripts = [];
-  const srv = { usage: opts.usage, readError: opts.readError || null, saveError: opts.saveError || null, saved: [] };
+  const els = {};
+  const srv = { usage: 'usage' in opts ? opts.usage : true,   /* true: a player who said yes; undefined: never asked */ readError: opts.readError || null, saveError: opts.saveError || null, saved: [] };
   const fake = () => {
     let cfg = {}, sid = "0194aaaa-0000-7000-8000-000000000001", sidCbs = [], out = !!opts.optedOut;
     const p = {
@@ -40,8 +41,9 @@ function makeApp(opts = {}) {
       readyState: "loading", visibilityState: "visible",
       addEventListener: (n, f) => { (listeners[n] = listeners[n] || []).push(f); },
       querySelector: (q) => (q === ".tab.active" ? { id: "t-" + (ctx.__tab || "home") } : null),
-      getElementById: (id) => (id === "smNow" ? { textContent: ctx.__part || "" } : null),
-      createElement: () => ({}),
+      getElementById: (id) => (id === "smNow" ? { textContent: ctx.__part || "" } : (els[id] || null)),
+      createElement: () => ({ style: {}, setAttribute() {} }),
+      body: { appendChild(el) { els[el.id] = el; el.parentNode = this; }, removeChild(el) { delete els[el.id]; el.parentNode = null; } },
       head: { appendChild: (s) => { scripts.push(s.src);
         if (opts.lib === "blocked") s.onerror(); else { if (!ctx.__real) ctx.__real = fake(); ctx.posthog = ctx.__real; s.onload(); } } },
     },
@@ -88,7 +90,7 @@ function makeApp(opts = {}) {
   const fireWin = (n) => (wl[n] || []).forEach((f) => f());
   const caps = () => calls.filter((c) => c[0] === "capture");
   const count = (k) => calls.filter((c) => c[0] === k).length;
-  return { ctx, calls, srv, scripts, fire, fireWin, caps, count, run: (code) => vm.runInContext(code, ctx) };
+  return { els, ctx, calls, srv, scripts, fire, fireWin, caps, count, run: (code) => vm.runInContext(code, ctx) };
 }
 const UID = "6f1c2d3e-4b5a-4c6d-8e7f-0123456789ab", UID2 = "22222222-3333-4444-8555-666666666666";
 const signIn = async (a, id = UID, email = "buyer@example.com") => { await a.run(`startSession({id:"${id}", email:"${email}"})`); await tick(); };
@@ -267,7 +269,7 @@ const signIn = async (a, id = UID, email = "buyer@example.com") => { await a.run
   const c1 = makeApp({ storage: store, saveError: { message: "Failed to fetch" } });
   c1.fire("DOMContentLoaded"); await signIn(c1);
   c1.run(`LGActivity.toggleUsage()`); await tick();
-  ok(c1.ctx.LGActivity.usageOn() === false && c1.srv.usage === undefined && JSON.parse(store.getItem("lg_usage:" + UID)).dirty === true, "the save failed: the choice still holds on this phone and is marked not saved");
+  ok(c1.ctx.LGActivity.usageOn() === false && c1.srv.usage === true && JSON.parse(store.getItem("lg_usage:" + UID)).dirty === true, "the save failed: the choice still holds on this phone and is marked not saved");
   const c2 = makeApp({ storage: store, usage: true });
   c2.fire("DOMContentLoaded"); await signIn(c2);
   ok(c2.scripts.length === 0 && c2.ctx.LGActivity.usageOn() === false && c2.srv.saved.length === 1 && c2.srv.saved[0].usage_data === false, "next visit: the phone's unsaved choice (off) wins, nothing is loaded, and it is sent to the account");
@@ -278,7 +280,40 @@ const signIn = async (a, id = UID, email = "buyer@example.com") => { await a.run
   ok(d.scripts.length === 0 && d.ctx.LGActivity.usageOn() === null, "the account cannot be read and the phone holds no choice: nothing is loaded this visit");
   const e = makeApp({ readError: { code: "42703", message: 'column player_settings.usage_data does not exist' } });
   e.fire("DOMContentLoaded"); await signIn(e);
-  ok(e.scripts.length === 1 && e.ctx.LGActivity.usageOn() === true, "the column is not there yet (SQL not run): on, the default");
+  ok(e.scripts.length === 0 && e.ctx.LGActivity.usageOn() === false && e.ctx.LGActivity._state().ask === true && !!e.els.udAsk, "the column is not there yet (SQL not run): the player is asked, and nothing is loaded");
+  e.run(`LGActivity.answer(true)`); await tick();
+  ok(e.scripts.length === 1 && e.count("identify") === 1 && JSON.parse(e.ctx.localStorage.getItem("lg_usage:" + UID)).on === true, "Yes with no column: PostHog starts and the answer is kept on this phone");
+
+  // ---------- the question: the app asks before it tracks (decision 11 as changed 18 Dec 2026) ----------
+  const q = makeApp({ usage: undefined });
+  q.fire("DOMContentLoaded"); q.run(`plAdd({k:"timer", s:61})`); await signIn(q);
+  ok(q.scripts.length === 0 && q.calls.length === 0 && q.ctx.LGActivity.usageOn() === false && q.ctx.LGActivity._state().ask === true, "a player never asked: nothing is loaded, nothing is sent, the switch shows off");
+  ok(!!q.els.udAsk && /Help us make the app better\?<\/b> We'll see how you use it, never your name, email or what you type\./.test(q.els.udAsk.innerHTML) && />Yes<\/button>/.test(q.els.udAsk.innerHTML) && />Not now<\/button>/.test(q.els.udAsk.innerHTML), "the question is on screen with the approved words and its two buttons");
+  ok(/ph-no-capture/.test(q.els.udAsk.className) && !/privacy policy/i.test(q.els.udAsk.innerHTML), "it is kept out of PostHog's own tap recording, and the policy-update line is off until its wording is approved");
+  ok(q.ctx.LGActivity._state().queued === 0, "what the player did before answering is not kept for later");
+  q.run(`switchTab("practice")`); q.run(`plAdd({k:"timer", s:62})`); await tick();
+  ok(q.scripts.length === 0 && q.calls.length === 0 && q.ctx.LGActivity._state().queued === 0 && q.srv.saved.length === 0, "the app used with the question unanswered: still nothing loaded, sent, kept or saved");
+  q.run(`LGActivity.answer(true)`); await tick();
+  ok(!q.els.udAsk && q.scripts.length === 1 && q.count("identify") === 1 && q.ctx.LGActivity.usageOn() === true, "Yes: the question goes, PostHog loads and the player is identified by the account number");
+  ok(q.srv.saved.length === 1 && q.srv.saved[0].usage_data === true && q.caps().every((c) => c[1] !== "practice_logged"), "Yes is saved to the account, and nothing from before the Yes is sent", JSON.stringify(q.caps().map((c) => c[1])));
+  q.run(`LGActivity.answer(false)`); await tick();
+  ok(q.ctx.LGActivity.usageOn() === true && q.srv.saved.length === 1, "the question's buttons do nothing once it is answered");
+
+  const nn = makeApp({ usage: undefined });
+  nn.fire("DOMContentLoaded"); await signIn(nn);
+  nn.run(`LGActivity.answer(false)`); await tick();
+  ok(!nn.els.udAsk && nn.scripts.length === 0 && nn.calls.length === 0 && nn.ctx.LGActivity.usageOn() === false && nn.srv.saved.length === 1 && nn.srv.saved[0].usage_data === false, "Not now: the question goes, nothing is loaded or sent, and the answer is saved so it is not asked again");
+  const n2 = makeApp({ usage: false });
+  n2.fire("DOMContentLoaded"); await signIn(n2);
+  ok(!n2.els.udAsk && n2.ctx.LGActivity._state().ask === false && n2.scripts.length === 0, "a player who said Not now is not asked again on another device");
+  const n3 = makeApp({ usage: undefined });
+  n3.fire("DOMContentLoaded"); await signIn(n3);
+  n3.run(`LGActivity.toggleUsage()`); await tick();
+  ok(!n3.els.udAsk && n3.ctx.LGActivity.usageOn() === true && n3.scripts.length === 1 && n3.srv.usage === true, "the Account switch turned on while the question shows: that is the Yes, and the question goes");
+  const n4 = makeApp({ usage: undefined });
+  n4.fire("DOMContentLoaded"); await signIn(n4);
+  n4.run(`clearSignedIn()`); await tick();
+  ok(!n4.els.udAsk && n4.ctx.LGActivity._state().ask === false && n4.scripts.length === 0 && n4.srv.saved.length === 0, "signing out with the question unanswered: it goes, and no answer is saved");
 
   // ---------- a second player on the same phone ----------
   const f = makeApp({ storage: store });   // the first player's choice on this phone is off
