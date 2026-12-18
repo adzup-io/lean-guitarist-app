@@ -48,8 +48,8 @@ if (me.live === false) {
   await acct();
   if ((await labels()).includes('Manage my membership')) {
     await p.locator('#siBody button', { hasText: 'Manage my membership' }).click(); await sleep(800);
-    const man = await p.evaluate(() => ({ screen: document.getElementById('loginGate').dataset.screen, text: document.getElementById('siBody').innerText.replace(/\s+/g, ' ').slice(0, 90) }));
-    row(man.screen !== 'account' && man.text.length > 20, '"Manage my membership" still opens its own steps', JSON.stringify(man));
+    const man = await p.evaluate(() => ({ signOut: [...document.querySelectorAll('#siBody button')].some(b => b.textContent.trim() === 'Sign out'), text: document.getElementById('siBody').innerText.replace(/\s+/g, ' ').slice(0, 90) }));
+    row(!man.signOut && /membership/i.test(man.text), '"Manage my membership" still opens its own steps', JSON.stringify(man));
     await p.evaluate(() => closeSignin()); await sleep(400);
   } else row(true, '"Manage my membership" is not offered to this account', 'not a club member');
   row(f16().length === 0, 'No request read or wrote encouragement_emails, and none wrote time_zone', reqs.length + ' other request(s) to the settings table (F14\'s own): ' + JSON.stringify([...new Set(reqs.map(r => r.m + ' ' + r.select))]));
