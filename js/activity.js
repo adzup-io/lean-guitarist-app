@@ -59,12 +59,13 @@
   let needAsk=false;                  /* this player has never answered the question: it is on screen, nothing is loaded */
   let hold=false;                     /* events wait only for a signed-in buyer, from the buyer check passing until the choice is known and PostHog has started; nothing from before sign-in is kept */
   let openedFor=null, sentN=0, checkedAt=0;
+  let outN=0, attempt=0; const OUT_CAP=3000;
   const EVENT_CAP=600;                /* the most app events one visit sends (a stuck control or a loop cannot run up PostHog usage) */
 
   function ph(){ const p=window.posthog; return (p && !p.__lgBlock && typeof p.capture==="function") ? p : null; }
   function run(fn){
     if(ready){ if(++sentN>EVENT_CAP) return; try{ const p=ph(); if(p) fn(p); }catch(_){} }
-    else if(hold && usageOn!==false){ queue.push(fn); if(queue.length>QUEUE_MAX) queue.shift(); }
+    else if(hold && usageOn===true){ queue.push(fn);   /* only once this player's Yes is known: nothing done before it waits */ if(queue.length>QUEUE_MAX) queue.shift(); }
   }
 
   /* ---- what may leave the phone ---- */
@@ -77,6 +78,7 @@
   const PERSON_KEYS=/^(email|\$email|name|\$name|first_name|last_name|phone)$/i;
   function beforeSend(ev){
     if(!ev) return ev;
+    if(++outN>OUT_CAP) return null;   /* everything PostHog sends in one visit, its own tap records included */
     try{
       if(ev.properties) ev.properties=clean(ev.properties);
       /* person properties too: $initial_current_url holds the sign-in link's #access_token */
@@ -89,7 +91,7 @@
   function props(name,p){
     const allow=EVENTS[name]||[], out={};
     allow.forEach(k=>{ if(p && p[k]!==undefined && p[k]!==null){ const v=p[k];
-      out[k]=(typeof v==="number"||typeof v==="boolean")?v:String(v).slice(0,40); } });
+      out[k]=(typeof v==="number"||typeof v==="boolean")?v:String(v).slice(0,80); } });
     return out;
   }
 
@@ -169,7 +171,7 @@
       /* the visit starts here for PostHog: nothing from before the sign-in or before a Yes is sent */
       if(openedFor!==id) opened();
       if(curScreen){ screenAt=Date.now(); track("screen_opened",{screen:curScreen}); }
-      const q=queue; queue=[]; q.forEach(fn=>{ try{ fn(p); }catch(_){} });
+      const q=queue; queue=[]; q.forEach(fn=>{ if(++sentN>EVENT_CAP) return; try{ fn(p); }catch(_){} });
     }).catch(()=>{ starting=null; });
     return starting;
   }
@@ -203,7 +205,7 @@
     ops("cost","usage data: save");
     try{
       const {error}=await s.from("player_settings").upsert({user_id:u, usage_data:on},{onConflict:"user_id"});
-      if(error){ if(noColumn(error)) return true;   /* the SQL file not run yet: kept on this phone (still marked unsaved), not an error */
+      if(error){ if(noColumn(error)) return "device";   /* the SQL file not run yet: kept on this phone (still marked unsaved), not an error */
         ops("err","usage data: save",error); return false; }
       const cur=useGet(u); if(cur && cur.on===on) useSet(u,{on, dirty:false});
       return true;
@@ -234,6 +236,16 @@
       return "ask";
     }catch(e){ ops("err","usage data: read",e); return local?local.on:null; }
   }
+  /* An Off given on another device stops this one too: the choice is read again when the app comes back on
+     screen and every 5 minutes while it stays open. A local choice made meanwhile (gen) wins over a late answer. */
+  function recheck(){
+    if(!who || needAsk || usageOn===null || Date.now()-checkedAt<300000) return;
+    try{ if(document.visibilityState==="hidden") return; }catch(_){}
+    const id=who, g=gen; checkedAt=Date.now();
+    useLoad(id).then(on=>{ if(g!==gen || who!==id || needAsk || on==="ask" || on===null || on===usageOn) return;
+      usageOn=on; if(on===true){ gen++; begin(id); } else halt(false); drawSwitch(); }).catch(()=>{});
+  }
+  try{ setInterval(recheck,60000); }catch(_){}
   function decide(id){
     const g=++gen; checkedAt=Date.now();
     return useLoad(id).then(on=>{
@@ -260,7 +272,7 @@
   }
   function forget(){
     if(who===null && !whoGet()) return;
-    who=null; whoSet(false); usageOn=null; hold=false; openedFor=null; needAsk=false; askGone();
+    who=null; whoSet(false); usageOn=null; hold=false; openedFor=null; attempt++; needAsk=false; askGone();
     halt(true);
   }
 
@@ -273,7 +285,7 @@
     drawSwitch();
     const g=gen;
     useSave(id,on).then(ok=>{ if(!say || g!==gen || who!==id) return;
-      try{ if(typeof toast==="function") toast(ok?(on?"Usage data on":"Usage data off"):(on?"Usage data on. We'll save it to your account when you're back online":"Usage data off on this device. We'll save it to your account when you're back online")); }catch(_){} });
+      try{ if(typeof toast==="function") toast(ok==="device"?(on?"Usage data on, on this device":"Usage data off, on this device"):ok?(on?"Usage data on":"Usage data off"):(on?"Usage data on. We'll save it to your account when you're back online":"Usage data off on this device. We'll save it to your account when you're back online")); }catch(_){} });
   }
   function toggleUsage(){ setUsage(usageOn!==true,true); }
 
@@ -333,9 +345,10 @@
   }
   /* Sign-in: the buyer check passed (account.js startSession resolves {status:"ok"}). */
   wrap("startSession",(r,args)=>{ const user=args[0];
-    if(r && typeof r.then==="function") r.then(x=>{ if(x && x.status==="ok") identify(user); }).catch(()=>{}); },
+    const n=attempt;   /* set in the before-hook below: only the latest sign-in attempt's answer counts */
+    if(r && typeof r.then==="function") r.then(x=>{ if(n!==attempt) return; if(x && x.status==="ok") identify(user); }).catch(()=>{}); },
     /* before the buyer check even starts: a different account than the one being recorded ends that recording now */
-    a=>{ const u=a[0]; if(who!==null && u && u.id && String(u.id)!==who) forget(); });
+    a=>{ const u=a[0]; if(who!==null && u && u.id && String(u.id)!==who) forget(); attempt++; });
   /* Sign-out: on this device (Sign out, not a buyer) or from another tab or an ended session. */
   wrap("clearSignedIn",()=>forget());
   wrap("onAuthChange",(r,args)=>{ if(args[0]==="SIGNED_OUT" && !args[1]) forget(); });
@@ -412,14 +425,14 @@
     if(needRunning && !rt.stepAt) return null;
     const s=rtState(rt,Date.now()); if(s.done) return null;
     const id=(RT_STEPS[s.step]||{}).id;
-    return {step:RT_NAMES[id]||String(id||""), seconds:s.counted.reduce((a,b)=>a+b,0)+(rt.prior||0), plan_day:rt.day||0};
+    return {step:RT_NAMES[id]||String(id||""), seconds:s.counted.reduce((a,b)=>a+b,0)+(rt.prior||0), plan_day:rt.day||0, _run:String(rt.id||"")};
   }
   /* once per stop: Pause and then "End the routine" (or Close) with no practice between is one stop, not two */
   let rtLast="";
   const rtSent=(r,a,snap)=>{ if(!snap) return;
-    const k=(typeof rt!=="undefined" && rt && rt.id ? rt.id : "")+":"+snap.step+":"+snap.seconds;
+    const k=snap._run+":"+snap.step+":"+snap.seconds;   /* the run's id as it was before the control ran (Close clears the run) */
     if(k===rtLast) return; rtLast=k;
-    track("routine_stopped",snap); };
+    track("routine_stopped",{step:snap.step, seconds:snap.seconds, plan_day:snap.plan_day}); };
   wrap("rtPause",rtSent,()=>rtSnap(true));
   wrap("rtClose",rtSent,()=>rtSnap(false));
   wrap("rtFinish",rtSent,()=>rtSnap(false));
@@ -455,8 +468,7 @@
     else{
       if(hiddenAt && Date.now()-hiddenAt>=REOPEN_MS) opened();
       hiddenAt=0;
-      /* back on screen: read the choice again (at most every 5 minutes), so an Off given on another device stops this one too */
-      if(who && !needAsk && Date.now()-checkedAt>=300000){ const id=who; checkedAt=Date.now(); useLoad(id).then(on=>{ if(who!==id || needAsk || on==="ask" || on===null || on===usageOn) return; usageOn=on; if(on===true){ gen++; begin(id); } else halt(false); drawSwitch(); }).catch(()=>{}); }
+      recheck();
       if(curScreen && !screenAt){ screenAt=Date.now(); track("screen_opened",{screen:curScreen}); }
     }
   });

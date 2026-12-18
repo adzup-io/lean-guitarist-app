@@ -368,6 +368,16 @@ const signIn = async (a, id = UID, email = "buyer@example.com") => { await a.run
   w2.run(`LGActivity.toggleUsage()`); await tick();
   ok(w2.ctx.LGActivity.usageOn() === false && JSON.parse(w2.ctx.localStorage.getItem("lg_usage:" + UID)).dirty === true, "a save refused because the column is not there yet: the choice holds on this phone and stays marked to send");
 
+  // ---------- outside check round 2 ----------
+  const v = makeApp();
+  v.fire("DOMContentLoaded"); await signIn(v);
+  const vn = (e) => v.caps().filter((c) => c[1] === e);
+  v.run(`rt={id:"r9", day:2, step:2, stepAt:1, counted:[60,180,30,0], prior:0, done:false}`);
+  v.run(`rtPause()`); v.run(`rtClose()`);
+  ok(vn("routine_stopped").length === 1 && Object.keys(vn("routine_stopped")[0][2]).filter((k) => k[0] !== "$").sort().join() === "plan_day,seconds,step", "the routine paused and then closed with no practice between: one routine_stopped, with its three listed properties only", JSON.stringify(vn("routine_stopped").map((c) => c[2])));
+  v.run(`var songKey=function(s){ return s.title+"|"+s.artist+"|"+s.genre; }; pa.song={title:"Knockin' on Heaven's Door", artist:"Bob Dylan and friends", genre:"Folk rock"}; pa.playing=true; pa.started=Date.now()-3000; paStop()`);
+  ok(vn("song_stopped").length === 1 && vn("song_stopped")[0][2].song === "Knockin' on Heaven's Door|Bob Dylan and friends|Folk rock", "song_stopped carries the app's whole song key (over 40 characters)", JSON.stringify(vn("song_stopped")[0][2].song));
+
   // ---------- a second player on the same phone ----------
   const f = makeApp({ storage: store });   // the first player's choice on this phone is off
   f.fire("DOMContentLoaded"); await signIn(f, UID2, "buyer2@example.com");
