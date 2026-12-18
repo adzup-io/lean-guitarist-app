@@ -1,0 +1,6 @@
+/* The "Usage data" switch on the Account sheet (js/usage.js). */
+.ud-row{margin:14px 0 6px;padding:12px 14px;border:1px solid #e3ddd6;border-radius:12px;text-align:left}
+.ud-switch{display:flex;align-items:center;gap:10px;font-weight:700;cursor:pointer}
+.ud-switch input{width:20px;height:20px;accent-color:#d30e0f;margin:0}
+.ud-line{margin:6px 0 0;font-size:.86rem;line-height:1.4;color:#6b6258}
+.ud-line a{color:inherit}

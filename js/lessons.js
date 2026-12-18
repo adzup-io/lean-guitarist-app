@@ -222,8 +222,11 @@ const LGLessons=(()=>{
     if(prog[cur.id]&&prog[cur.id].dirty) save(cur.id);
     if(final) cur.last=null;
   }
+  /* the stuck-point feedback loop (docs/003-stuck-feedback-loop.md section 4): where the player paused or left */
+  function stuckEv(name){ try{ if(cur && window.LGActivity && !(name==="lesson_left" && isDone(cur.id))) LGActivity.track(name,{lesson:cur.id, position_s:Math.round(p(cur.id).position_s||0), share:Math.round(share(cur.id,cur.dur)*100)/100}); }catch(_){} }
   function stopPlayer(){
     if(!cur) return;
+    stuckEv("lesson_left");
     flush(true);
     try{ if(cur.player) cur.player.off&&cur.player.off("timeupdate"); }catch(_){}
     const f=document.getElementById("flFrame"); if(f) f.src="about:blank";
@@ -258,7 +261,7 @@ const LGLessons=(()=>{
         if(at>5 && (!d || at<d-10 || !isDone(id))) try{ pl.setCurrentTime(at); }catch(_){}
         pl.on("timeupdate",t=>{ if(cur===me) onTime(Number(t&&t.seconds)||0, Number(t&&t.duration)||0); });
         pl.on("play",()=>{ if(cur===me){ me.playing=true; me.last=null; } });
-        pl.on("pause",()=>{ if(cur===me){ me.playing=false; flush(false); cur.last=null; } });
+        pl.on("pause",()=>{ if(cur===me){ me.playing=false; flush(false); cur.last=null; stuckEv("lesson_paused"); } });
         pl.on("ended",()=>{ if(cur===me){ me.playing=false; flush(false); cur.last=null; drawMeter(); askComplete(id); } });
         pl.on("seeked",()=>{ if(cur===me){ me.last=null; } });
       });
