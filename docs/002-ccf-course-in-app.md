@@ -8,7 +8,7 @@ with `adzup-product-delivery` for the portal side.
 **This document is the memory of this build.** Every build session starts from this file, not from
 any chat, and updates its own row of the build tracker (section 6) before it ends. The rules of
 `docs/001-app-next-version-prd.md` section 8 (one feature per session, own branch and preview,
-click test, outside check, merge queue, reports up) hold here unchanged.
+click test, the check before the merge, merge queue, reports up) hold here unchanged.
 
 ## 1. Cliff's decisions, 3 December 2026
 

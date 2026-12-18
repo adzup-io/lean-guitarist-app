@@ -515,20 +515,20 @@ Each session updates its own row when it ends.
 - **Tested, checked, then merged; Cliff reviews on the live app** (Cliff, 25 November 2026:
   "make this the standard process for all app builds moving forward so we make maximum
   progress in the shortest time without requiring my constant input"). It runs its "done
-  means" test on the preview and records the result in the tracker, then the outside check by
-  two other models (playbook section 7a). It merges once both pass; the outside check stands in
-  for Cliff's review of the preview. Cliff reviews on the live app afterwards, and anything he
+  means" test on the preview and records the result in the tracker, then the fresh reader's check
+  against the `app_build` playbook (playbook section 7a; Cliff, 18 December 2026). It merges once
+  both pass; that check stands in for Cliff's review of the preview. Cliff reviews on the live app afterwards, and anything he
   wants changed goes to a linked fix session. Cliff can still ask for a review before merging
   on any feature; that feature then waits for him, and its session stays open, without the (F)
   title mark, until he has reviewed.
-- **After 3 rounds of the outside check with open items,** the session merges only if its own
-  tests pass and no open item touches saved data, sign-in, privacy, security or cost limits,
-  and lists the open items in its tracker row. Otherwise it marks its row "Stopped:" with the
-  reason and stops.
+- **A check that still does not pass after the session's fix or answer waits for Cliff**
+  (playbook section 7a, rules 4 and 5). The session marks its row "Stopped:" with the reason and
+  stops, and its report puts each open item to him. The read's first line and the commit read go
+  in the session's tracker row (playbook section 7a, rule 6).
 - **Every report ends with the live link and steps to try** (and the preview link while it is
   not merged yet), and goes up to the session above, then to the main session.
 - **Issues go to a connected session** (Cliff, 20 November 2026). A new issue with the stage's
-  feature, from its tests, the outside check's notes or Cliff's review on the live app, is
+  feature, from its tests, the fresh reader's findings or Cliff's review on the live app, is
   fixed in a session the stage session starts as its own linked session, which reports back to
   the stage session. It is not fixed inside the stage session, and not parked in the tracker's
   Notes for a later stage.
@@ -550,8 +550,8 @@ Each session updates its own row when it ends.
   starts with "Done", or when any starts with "Stopped". Then the session builds. If a
   prerequisite stopped, it marks its own row "Stopped: waiting on F<n>" and stops.
 - **Always held for Cliff's yes:** emails or messages to buyers, live payments or paid
-  features, new paid services or logins, spending beyond the outside checks and a feature's
-  stated cost cap, and keys or passwords.
+  features, new paid services or logins, spending beyond a feature's stated cost cap, and keys
+  or passwords.
 - **Keeping it running unattended.** The main session asks the app to keep the Mac awake and
   schedules a report for when Cliff returns: what is live, with steps to try; the steps that
   need a real guitar or a real device; what stopped and why; the spend; and what waits on him.
@@ -559,7 +559,7 @@ Each session updates its own row when it ends.
 - **New files, not shared ones.** Each feature puts its code in `js/<feature>.js` and its
   styles in `css/<feature>.css`. It changes the shared files (`index.html`, `css/app.css`,
   `sw.js`, `js/main.js`, `js/data.js`) by as few lines as possible.
-- **The merge queue.** When a feature has passed its tests and the outside check, it brings its branch up to date with `main` and, if any shared file changed, runs its
+- **The merge queue.** When a feature has passed its tests and the check before the merge, it brings its branch up to date with `main` and, if any shared file changed, runs its
   "done means" test again on the new preview. Then it sets the `sw.js` cache version to one
   more than the one on `main` at that moment (never earlier, and never set on the branch
   beforehand), merges, and checks the live app. If two are ready together, the first to finish
