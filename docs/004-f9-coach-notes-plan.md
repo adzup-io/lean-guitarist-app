@@ -107,8 +107,12 @@ sentences in `js/f9-engine.js`; they have not been through `adzup-legal` yet (se
 
 ## 6. The n8n and Kie route
 
-The draft is `tools/n8n/f9-coach-note.json` (17 nodes), written by `tools/n8n/f9-coach-note.make.js`.
-It has never been imported into n8n.
+The job is `tools/n8n/f9-coach-note.json` (17 nodes), written by `tools/n8n/f9-coach-note.make.js`.
+Since 18 December 2026 it exists in n8n as **"LEA112 | App - coach note (on each exercise)"**, id
+`KCqh1kWcFWG4IjPd`, tag LEA112: an unpublished draft, switched off, never run. Its webhook path has a
+random ending that is kept only in n8n (this repository is public, so the file keeps the placeholder
+`SET-A-RANDOM-ENDING`). Read back the same day: its 17 nodes and 16 links equal the file's, and n8n's
+validation found 0 errors.
 
 1. **From the app:** a POST webhook, open only to app.leanguitarist.com and leanguitar.netlify.app.
 2. **Check the numbers:** the gate in section 4. A bad body is refused with 400.
@@ -125,7 +129,8 @@ It has never been imported into n8n.
 9. **Send the note** back to the app.
 
 The table is drafted in `docs/sql/008-f9-coach-notes.sql`: only n8n writes; a player on the buyer
-list reads their own notes and can change nothing. It has not been run.
+list reads their own notes and can change nothing. It has not been run: on 18 December 2026 a
+signed-out request for `coach_notes` answered 404, "Could not find the table".
 
 **Cost.** Not measured: no call has been made. Each note is one small request (about 500 tokens in,
 160 out at most). The first test run reads the real cost per note from Kie's answer, and the 40-a-day
@@ -156,10 +161,14 @@ cap is set from it.
 
 **Waits for other things**
 
-3. The `coach_notes` table: the SQL is run in the Supabase SQL editor (it only adds a table).
-4. The n8n job: built from the draft as an unpublished draft, with a random ending on its webhook
-   path, read back, validated, tested and passed by the fresh reader, then published; its address goes
-   into `F9_CFG.url` in `js/f9.js`. Until then every note is a rules note and nothing is sent.
+3. The `coach_notes` table: the SQL is run in the Supabase SQL editor (it only adds a table). Cliff
+   approved it on 18 December 2026. Not run yet: the run of 18 December 2026, 2:10pm, had no browser signed
+   in to Supabase (see the report of that time in `Instructions/reports/`).
+4. The n8n job: built on 18 December 2026 as an unpublished draft (`KCqh1kWcFWG4IjPd`), read back and
+   validated. Still to do: its test runs (a drill, a chord check and a strum body, a body with a text
+   field, a bad token; at most 10 paid Kie calls, approved by Cliff on 18 December 2026), the fresh
+   reader, then publishing; its address then goes into `F9_CFG.url` in `js/f9.js`. Until then every
+   note is a rules note and nothing is sent. The test runs need the table and n8n's editor.
 5. `adzup-legal` on the wording players see: the fixed rules notes, the card's lines and the
    instructions given to the AI model.
 6. The real cost per note, from the first test call, and the daily cap set from it.

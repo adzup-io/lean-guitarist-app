@@ -1,13 +1,15 @@
-/* F9: writes tools/n8n/f9-coach-note.json, the DRAFT of the n8n job "LEA112 | App - coach note
-   (on each exercise)". Run: node tools/n8n/f9-coach-note.make.js
+/* F9: writes tools/n8n/f9-coach-note.json, the n8n job "LEA112 | App - coach note
+   (on each exercise)" (n8n id KCqh1kWcFWG4IjPd since 18 Dec 2026: an unpublished draft, switched off).
+   Run: node tools/n8n/f9-coach-note.make.js
    The rules block is copied from js/f9-engine.js (between its two "---- shared" lines), so the
    phone and n8n check the numbers and the note with the same code; tests/f9-rules.test.js fails
    when the JSON on disk is not what this file writes.
 
-   DRAFT: never imported into n8n, never run. Before it is built (docs/004-f9-coach-notes-plan.md,
-   "What waits"): the table in docs/sql/008-f9-coach-notes.sql, a webhook path with a random ending,
-   and the build checks every n8n change gets. No key is in this file: the two credentials are
-   named by their n8n ids, as in the jobs that already use them. */
+   Not published and never run. Before it is (docs/004-f9-coach-notes-plan.md, "What waits"): the
+   table in docs/sql/008-f9-coach-notes.sql, its test runs and the build checks every n8n change
+   gets. The webhook path's real random ending is kept only in n8n: this repository is public, so
+   the placeholder stays here. No key is in this file: the two credentials are named by their n8n
+   ids, as in the jobs that already use them. */
 const fs = require('fs'), path = require('path');
 const ROOT = path.join(__dirname, '..', '..');
 const src = fs.readFileSync(path.join(ROOT, 'js', 'f9-engine.js'), 'utf8');
@@ -112,7 +114,7 @@ const links = [link('From the app', 'Check the numbers'), link('Check the number
 const connections = {};
 links.forEach(l => { const c = (connections[l.from] = connections[l.from] || { main: [] }); while (c.main.length <= l.out) c.main.push([]); c.main[l.out].push({ node: l.to, type: 'main', index: 0 }); });
 
-const workflow = { name: 'LEA112 | App - coach note (on each exercise) [DRAFT, not built]', nodes, connections,
+const workflow = { name: 'LEA112 | App - coach note (on each exercise)', nodes, connections,
   settings: { executionOrder: 'v1', saveDataSuccessExecution: 'none', saveDataErrorExecution: 'all', executionTimeout: 20 }, tags: [{ name: 'LEA112' }] };
 const out = JSON.stringify(workflow, null, 2) + '\n';
 if (require.main === module) { fs.writeFileSync(path.join(__dirname, 'f9-coach-note.json'), out); console.log('wrote tools/n8n/f9-coach-note.json: ' + nodes.length + ' nodes'); }
