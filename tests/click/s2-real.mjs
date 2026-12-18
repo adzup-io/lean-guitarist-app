@@ -182,12 +182,19 @@ const saved2 = await A.p.evaluate(u => localStorage.getItem('lg_usage:' + u), ui
 row(!!saved2 && JSON.parse(saved2).on === true, 'The switch is left on for the test account', saved2 || '');
 
 // sign out with the real button
+await flush(A);
 await A.p.evaluate(() => openAcct()); await sleep(800);
-await A.p.getByRole('button', { name: 'Sign out' }).first().click(); await sleep(3000);
-const m2 = A.sent.length;
-await sleep(4000);
+const m2 = A.sent.length, outAt = Date.now();
+await A.p.getByRole('button', { name: 'Sign out' }).first().click();
+await A.p.waitForFunction(() => !sbUser, null, { timeout: 20000, polling: 25 }); const goneAt = Date.now();
+await sleep(7000);
 const fin = await A.p.evaluate(() => ({ signed: !!sbUser, id: window.posthog && posthog.get_distinct_id ? posthog.get_distinct_id() : '' }));
-row(!fin.signed && fin.id !== uid && A.sent.length === m2, 'Sign out: the account number is dropped and nothing more is sent', (A.sent.length - m2) + ' requests after signing out');
+const late = A.sent.slice(m2).flatMap(x => x.events);
+const when = e => new Date(e.timestamp || 0).getTime();
+const lateTxt = late.map(e => e.event + (e.properties && e.properties.$el_text ? ' "' + e.properties.$el_text + '"' : '') + (e.event === 'milestone_earned' ? ' ' + JSON.stringify(Object.fromEntries(Object.entries(e.properties).filter(([k]) => !k.startsWith('$') && k !== 'distinct_id' && k !== 'token'))) : '') + ' ' + (when(e) - outAt) + 'ms after the tap').join(', ');
+row(!fin.signed && fin.id !== uid && late.every(e => when(e) <= goneAt && e.properties.distinct_id === uid),
+  'Sign out: once the account is signed out (' + (goneAt - outAt) + 'ms after the tap) nothing more is recorded; the tap itself and what happened before sign-out finished are the signed-in player\'s', late.length + ' events sent after the tap' + (late.length ? ': ' + lateTxt : ''));
+writeFileSync(shots + '/s2-sent-all.json', JSON.stringify(A.sent.map(x => x.raw), null, 1));
 
 row(errs.length === 0, 'No script errors', errs.join(' | '));
 console.log('PostHog endpoints used: ' + [...new Set(A.all)].join(', '));
