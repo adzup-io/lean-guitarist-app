@@ -25,7 +25,7 @@ const BD_BLOCK={
     'horny','sexy','paedo','incest','killyourself'],
   word:['ass','anal','cum','tits','pedo','kys','rapist','arse','dick','cock','fag','sex','rape','nob','knob','hoe','ho','poo','piss',
     'crap','damn','hell','tit','prick','slag','skank','spaz','coon','gook','chink','kike','wog','dyke','tranny',
-    'homo','queer','negro','jap','paki'],
+    'homo','queer','negro','jap','paki','asses','arses','dicks','cocks','pricks','fags','turd','wogs'],
   name:['admin','administrator','moderator','mod','staff','support','official','leanguitarist',
     'lean guitarist','joakim','joakim groesvik','groesvik','teacher','coach','owner','system','anonymous'],
   real:['akshit','akshita','akshith','akshitha','amporn','arshit','dikshit','dikshita','dikshith',
@@ -56,11 +56,11 @@ function bdNameOk(s){
   const t=bdTidy(s).replace(/[À-ž]/g,c=>{ const i=BD_FOLD_FROM.indexOf(c); return i<0?c:BD_FOLD_TO[i]; }).toLowerCase().replace(/[0134578@$!]/g,c=>BD_LEET[c]);
   if(!t) return true;
   if(BD_BLOCK.alone.indexOf(t)>=0) return true;
-  const sq=t.replace(/[ '-]/g,""), words=t.split(" ");
+  const sq=t.replace(/[ '-]/g,""), words=t.split(" "), parts=t.split(/[ '-]/);
   const rest=t.replace(BD_REAL_RE,"$1").replace(/[ '-]/g,""), once=rest.replace(/(.)\1+/g,"$1");
   const bare=rest.replace(/[aeiouy]/g,"");
   if(BD_BLOCK.any.some(w=>rest.indexOf(w)>=0 || (!/(.)\1/.test(w) && once.indexOf(w)>=0) || (w==="fck" && bare.indexOf(w)>=0))) return false;
-  if(BD_BLOCK.word.some(w=>words.indexOf(w)>=0 || w===sq)) return false;
+  if(BD_BLOCK.word.some(w=>(w==="ho"?words:parts).indexOf(w)>=0 || w===sq)) return false;   /* Ho-Jin is a name */
   if(BD_BLOCK.name.some(w=>w===t || w.replace(/ /g,"")===sq)) return false;
   return true;
 }

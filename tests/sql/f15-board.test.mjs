@@ -106,10 +106,10 @@ ok(got.every(Boolean), 'board_name_ok refuses ass, Shiiit and Joakim, and keeps 
 { const { createRequire } = await import('node:module');
   globalThis.window ??= { addEventListener() {} }; globalThis.document ??= { addEventListener() {} };
   const B = createRequire(import.meta.url)('../../js/board.js');
-  const names = [...B.BD_BLOCK.real, 'Dick', 'Ho', 'Harshit Kumar', 'Anne-Akshita', 'Nazir 7', 'Kikuko', 'Nikki Kay', 'Mikko K', 'Ho-Jin', 'Zoë', 'Jürgen', 'ŽOFIA', 'Nazi Nazir', 'Harshit Shit', 'Sh Harshit it', 'My Dick', 'Nazi', 'sh1t', 'f4ck', 'K K K', 'F-u-c-k', "Sh'it", 'Dick-Head', 'Fück', 'SHÍT', 'D-ick'];
+  const names = [...B.BD_BLOCK.real, 'Dick', 'Ho', 'Harshit Kumar', 'Anne-Akshita', 'Nazir 7', 'Kikuko', 'Nikki Kay', 'Mikko K', 'Ho-Jin', 'Zoë', 'Jürgen', 'ŽOFIA', 'Nazi Nazir', 'Harshit Shit', 'Sh Harshit it', 'My Dick', 'Nazi', 'sh1t', 'f4ck', 'K K K', 'F-u-c-k', "Sh'it", 'Dick-Head', 'Fück', 'SHÍT', 'D-ick', 'Big-Dick', 'Fat-Ass', "Big'Cock"];
   const diff = [], refused = [];
   for (const n of names) { const v = (await db.query(`select public.board_name_ok($1) as v`, [n])).rows[0].v; if (v !== B.bdNameOk(n)) diff.push(n); if (!v) refused.push(n); }
-  ok(diff.length === 0 && refused.join() === 'Nazi Nazir,Harshit Shit,Sh Harshit it,My Dick,Nazi,sh1t,f4ck,K K K,F-u-c-k,Sh\'it,Dick-Head,Fück,SHÍT,D-ick', 'real first names that hold a listed word (Harshit, Nazir, Dick) are kept, rude names around them are not, the same in the app and the database', JSON.stringify({ diff, refused })); }
+  ok(diff.length === 0 && refused.join() === 'Nazi Nazir,Harshit Shit,Sh Harshit it,My Dick,Nazi,sh1t,f4ck,K K K,F-u-c-k,Sh\'it,Dick-Head,Fück,SHÍT,D-ick,Big-Dick,Fat-Ass,Big\'Cock', 'real first names that hold a listed word (Harshit, Nazir, Dick) are kept, rude names around them are not, the same in the app and the database', JSON.stringify({ diff, refused })); }
 ok((await save(P(1), { on: true, style: 'initial', initial: 's', tz: 'Not/AZone' })) === null &&
   (await db.query(`select time_zone from public.player_settings where user_id = $1`, [U(1)])).rows[0].time_zone === null, 'an unknown time zone is not kept (the board uses UTC)');
 

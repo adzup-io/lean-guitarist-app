@@ -53,7 +53,8 @@ grant update (user_id, on_board, board_name_style, nickname, board_first, board_
 -- only as a whole word, because it sits inside ordinary words (class, bassist, Dickens,
 -- therapist). "name": refused as a whole name, so nobody passes as staff. "real": first names
 -- that hold an "any" word (Harshit, Nazir), taken out before that check. "alone": first names
--- that are a "word" entry, fine only when they are the whole name (Dick).
+-- that are a "word" entry, fine only when they are the whole name (Dick). A word ends at a
+-- space, hyphen or apostrophe (Big-Dick), except "ho", which ends only at a space (Ho-Jin).
 create or replace function public.board_name_ok(p_name text)
 returns boolean
 language plpgsql
@@ -67,7 +68,7 @@ declare
     'horny','sexy','paedo','incest','killyourself'];
   word_words text[] := array['ass','anal','cum','tits','pedo','kys','rapist','arse','dick','cock','fag','sex','rape','nob','knob','hoe','ho','poo','piss',
     'crap','damn','hell','tit','prick','slag','skank','spaz','coon','gook','chink','kike','wog','dyke','tranny',
-    'homo','queer','negro','jap','paki'];
+    'homo','queer','negro','jap','paki','asses','arses','dicks','cocks','pricks','fags','turd','wogs'];
   name_words text[] := array['admin','administrator','moderator','mod','staff','support','official','leanguitarist',
     'lean guitarist','joakim','joakim groesvik','groesvik','teacher','coach','owner','system','anonymous'];
   real_words text[] := array['akshit','akshita','akshith','akshitha','amporn','arshit','dikshit','dikshita','dikshith',
@@ -98,7 +99,7 @@ begin
        or (w = 'fck' and position(w in regexp_replace(rest, '[aeiouy]', '', 'g')) > 0) then return false; end if;
   end loop;
   foreach w in array word_words loop
-    if w = any(string_to_array(t, ' ')) or w = squashed then return false; end if;
+    if w = any(string_to_array(case when w = 'ho' then t else translate(t, '''-', '  ') end, ' ')) or w = squashed then return false; end if;
   end loop;
   foreach w in array name_words loop
     if w = t or replace(w, ' ', '') = squashed then return false; end if;
