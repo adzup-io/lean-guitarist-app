@@ -113,10 +113,11 @@ yes("59. tools/n8n/f9-coach-note.json is what the make file writes from js/f9-en
 const wf = JSON.parse(onDisk), code = name => (wf.nodes.find(n => n.name === name) || { parameters: {} }).parameters.jsCode || "";
 yes("60. the n8n nodes that check the numbers and the note hold the shared rules block unchanged", code("Check the numbers").indexOf(M.SHARED) === 0 && code("Check the note").indexOf(M.SHARED) === 0);
 /* run the n8n code as n8n would, with stand-ins for its helpers */
-function runNode(name, input, others) {
+function runAll(name, input, others) {
   const $ = n => ({ first: () => ({ json: others[n] }), all: () => (Array.isArray(others[n]) ? others[n] : [others[n]]).map(j => ({ json: j })) });
-  return new Function("$input", "$", code(name))({ first: () => ({ json: input }) }, $)[0].json;
+  return new Function("$input", "$", code(name))({ first: () => ({ json: input }) }, $).map(i => i.json);
 }
+const runNode = (name, input, others) => runAll(name, input, others)[0];
 const tok = "Bearer " + "a".repeat(40);
 eq("61. n8n: good numbers with a sign-in token go on", (r => [r.ok, r.why, r.payload.k])(runNode("Check the numbers", { headers: { authorization: tok }, body: P }, {})), [true, "", "drill"]);
 eq("62. n8n: no token is refused before anything else", (r => [r.ok, r.why])(runNode("Check the numbers", { headers: {}, body: P }, {})), [false, "no sign-in"]);
@@ -125,17 +126,65 @@ const asked = JSON.parse(runNode("Ask", {}, { "Check the numbers": { payload: P 
 const sent = asked.messages[0].content[0].text;
 yes("64. n8n: what goes to the AI model is the fixed instructions and the facts, and nothing else", sent === M.PROMPT + "\nFacts: " + JSON.stringify({ k: P.k, l: P.l, f: P.f }) && sent.indexOf(P.id) < 0 && asked.model === M.MODEL);
 const kie = text => ({ content: [{ type: "text", text }], usage: { input_tokens: 400, output_tokens: 40 } });
-const ctx = { "Check the numbers": { payload: P }, "Who is signed in": { id: ID(77), email: "buyer@example.com" } };
+const ctx = { "Check the numbers": { payload: P }, "May this player have a note?": { who: { id: ID(77) } } };
 const good = runNode("Check the note", kie("25 changes between G and C, up 3 on your best. Keep each change clean tomorrow."), ctx);
 eq("65. n8n: a good answer becomes the note and a row for coach_notes with no email in it", [good.ok, good.note, Object.keys(good.row).sort().join(","), good.row.user_id, good.row.source, JSON.stringify(good.row).indexOf("buyer@") < 0],
   [true, "25 changes between G and C, up 3 on your best. Keep each change clean tomorrow.", "day,id,kind,label,model,note,source,user_id", ID(77), "ai", true]);
 eq("66. n8n: an answer with a made-up number gives no note, so the app's rules write it", (r => [r.ok, r.note, r.row])(runNode("Check the note", kie("You made 99 changes, wonderful. Keep going and stay clean."), ctx)), [false, null, null]);
 eq("67. n8n: an error from the AI service gives no note", (r => [r.ok, r.note])(runNode("Check the note", { error: { message: "overloaded" } }, ctx)), [false, null]);
-const gate = (who, list, notes) => runNode("May this player have a note?", {}, { "Who is signed in": who, "On the buyer list": list, "Notes in the last 24 hours": notes });
+/* the reads come back as n8n hands them on: one answer for each of the 4 requests, in order */
+const me = { sub: ID(77), email: "b@x.com" }, real = { id: ID(77), email: "B@x.com" };
+const reads = (who, list, notes, saved) => [{ statusCode: who && who.id ? 200 : 401, body: who }, { statusCode: 200, body: list }, { statusCode: 200, body: notes }, { statusCode: 200, body: saved || [] }];
+const gate = (claim, rd) => runNode("May this player have a note?", {}, { "Check the numbers": { claim }, "Read from Supabase": rd });
+const full = Array.from({ length: M.DAILY_CAP }, (_, i) => ({ counted: ID(i) }));
 eq("68. n8n: a buyer under the cap may have a note; a stranger, a bad token and a player over the cap may not",
-  [gate({ id: ID(77), email: "b@x.com" }, [{ email: "b@x.com" }], [{ id: ID(1) }]).why, gate({ id: ID(77), email: "s@x.com" }, [{}], []).why, gate({ message: "invalid JWT" }, [{}], []).why,
-    gate({ id: ID(77), email: "b@x.com" }, [{ email: "b@x.com" }], Array.from({ length: M.DAILY_CAP }, (_, i) => ({ id: ID(i) }))).why], ["", "not on the buyer list", "not signed in", "daily cap"]);
+  [gate(me, reads(real, [{ buyer: "b@x.com" }], [{ counted: ID(1) }])).why, gate(me, reads(real, [], [])).why, gate(me, reads({ message: "invalid JWT" }, [], [])).why, gate(me, reads(real, [{ buyer: "b@x.com" }], full)).why],
+  ["", "not on the buyer list", "not signed in", "daily cap"]);
 yes("69. the draft holds no key: the two services are named by their n8n credential ids only", !/sb_secret|sk-|Bearer [A-Za-z0-9]{20}|apikey"\s*:\s*"/.test(onDisk) && /j15CfxEN8NMd4qW6/.test(onDisk) && /WBryz9tUETyY7MFG/.test(onDisk));
+
+/* ---------- the job's reads go out together, and a saved note is not written twice ---------- */
+const jwt = c => "Bearer h." + Buffer.from(JSON.stringify(c)).toString("base64url") + ".sssssssssssssssssssss";
+const checked = runNode("Check the numbers", { headers: { authorization: jwt(me) }, body: P }, {});
+eq("70. n8n: the token's own claim of who it is, is read out (it is checked against Supabase's answer later)", [checked.ok, checked.claim], [true, me]);
+const asks = runAll("What to read", checked, {});
+yes("71. n8n: four reads leave together: the sign-in, the buyer list, the day's notes and a note saved for this id; only the first carries the player's token",
+  asks.length === 4 && /\/auth\/v1\/user$/.test(asks[0].url) && asks[0].hname === "Authorization" && asks[0].hval === "Bearer " + checked.token &&
+  asks.slice(1).every(a => a.hname === "Accept" && JSON.stringify(a).indexOf(checked.token) < 0) && /access\?select=buyer:email&limit=1&email=eq\.b%40x\.com$/.test(asks[1].url) &&
+  asks[2].url.indexOf("user_id=eq." + ID(77)) > 0 && asks[2].url.indexOf("limit=" + (M.DAILY_CAP + 1)) > 0 && asks[3].url.indexOf("coach_notes?select=saved:note&id=eq." + P.id + "&user_id=eq." + ID(77)) > 0, JSON.stringify(asks.map(a => a.url)));
+const junk = runAll("What to read", runNode("Check the numbers", { headers: { authorization: tok }, body: P }, {}), {});
+yes("72. n8n: a token that names nobody reads for nobody", junk[2].url.indexOf("user_id=eq.00000000-0000-0000-0000-000000000000") > 0 && junk[1].url.indexOf("nobody%40invalid.invalid") > 0);
+eq("73. n8n: a note already saved for this measurement is sent back as it is, even at the cap, and the AI model is not asked",
+  (r => [r.ok, r.saved])(gate(me, reads(real, [{ buyer: "b@x.com" }], full, [{ saved: "25 changes, the note from before." }]))), [true, "25 changes, the note from before."]);
+eq("74. n8n: reads made for one player count for nobody else, and a read that failed gives no note",
+  [gate({ sub: ID(78), email: "b@x.com" }, reads(real, [{ buyer: "b@x.com" }], [])).why, gate({ sub: ID(77), email: "other@x.com" }, reads(real, [{ buyer: "other@x.com" }], [])).why,
+    gate(me, [reads(real)[0], { statusCode: 200, body: [{ buyer: "b@x.com" }] }, { statusCode: 500, body: { message: "down" } }, { statusCode: 200, body: [] }]).why,
+    gate(me, reads(real, [{ buyer: "b@x.com" }], []).slice(0, 3)).why], ["not signed in", "not signed in", "could not check", "could not check"]);
+const order = wf.connections;
+yes("75. n8n: the app is answered before the row is saved, and a saved note skips the AI model",
+  order["Note passes the wording rules?"].main[0][0].node === "Send the note" && order["Send the note"].main[0][0].node === "Save the note" && !order["Save the note"] &&
+  order["Note already saved?"].main[0][0].node === "Send the saved note" && order["Note already saved?"].main[1][0].node === "Ask");
+eq("76. n8n: the AI service gets 5 seconds to answer", [wf.nodes.find(n => n.name === "Write the note (Kie)").parameters.options.timeout, M.KIE_LIMIT_MS], [5000, 5000]);
+
+/* ---------- a lower score is never called progress ---------- */
+const facts = (k, l, f) => ({ v: 1, id: ID(9), k, l, f });
+const dDown = facts("drill", "G-C", { v: 20, n: 3, prev: 22, best: 25, avg: 21, days7: 3 }), dUp = facts("drill", "G-C", { v: 25, n: 3, prev: 22, best: 22, avg: 18, days7: 3 }), dLevel = facts("drill", "G-C", { v: 22, n: 3, prev: 22, best: 25, days7: 3 });
+const cDown = facts("chordcheck", "G", { strings: 6, rings: 5, muted: 1, weak: 2, n: 3, prev: 6, best: 6, days7: 3 }), cUp = facts("chordcheck", "G", { strings: 6, rings: 6, n: 3, prev: 5, best: 6, days7: 3 }), cLevel = facts("chordcheck", "G", { strings: 6, rings: 5, n: 3, prev: 5, best: 6, days7: 3 });
+const sDown = facts("strum", "", { on: 30, of: 48, pct: 63, n: 2, prev: 81, best: 81, days7: 3 }), sUp = facts("strum", "", { on: 39, of: 48, pct: 81, n: 2, prev: 63, best: 63, days7: 3 }), sLevel = facts("strum", "", { on: 39, of: 48, pct: 81, n: 2, prev: 81, best: 81, days7: 3 });
+const DOWN = "says better when today is below last time";
+eq("77. drill: 'up' and 'progress' are refused when today (20) is below last time (22), allowed when above (25) or level (22)",
+  [E.f9NoteOk("You hit 20 changes on G-C today, up on last time. Keep each change clean.", dDown), E.f9NoteOk("20 changes on G-C today, solid progress. Keep each change clean.", dDown),
+    E.f9NoteOk("You hit 25 changes on G-C today, up from 22 last time. Keep each change clean.", dUp), E.f9NoteOk("22 changes on G-C today, and it is getting better. Keep each change clean.", dLevel)], [DOWN, DOWN, "", ""]);
+eq("78. chord check: the note Kie wrote on 18 December 2026 (5 of 6 after 6, called 'progress') is refused; the same words pass when 6 rang after 5, and at a level 5",
+  [E.f9NoteOk("You got 5 of 6 strings ringing on the G chord today\u2014that's solid progress from last time. The second string is giving you trouble most often lately, so give that one a little extra attention when you practice.", cDown),
+    E.f9NoteOk("You got 6 of 6 strings ringing on the G chord today\u2014that's solid progress from last time. Keep that shape and try it again tomorrow.", cUp),
+    E.f9NoteOk("You got 5 of 6 strings ringing on the G chord today, and your fretting hand looks to be improving. Give the A string a little extra attention.", cLevel)], [DOWN, "", ""]);
+eq("79. strum: 'improvement', 'higher' and 'climbed' are refused at 63 percent after 81, allowed at 81 after 63 or after 81",
+  [E.f9NoteOk("63 percent of strums on the beat today, a real improvement. Keep the tempo steady.", sDown), E.f9NoteOk("63 percent on the beat today, higher than before. Keep the tempo steady.", sDown), E.f9NoteOk("Your timing climbed to 63 percent today. Keep the tempo steady.", sDown),
+    E.f9NoteOk("You nailed 81 percent of the strums on the beat today, up from 63 last time. Keep that steady tempo going.", sUp), E.f9NoteOk("81 percent on the beat again today, and the early strums are improving. Keep the tempo steady.", sLevel)], [DOWN, DOWN, DOWN, "", ""]);
+eq("80. a lower score said plainly passes; 'keep it up' is not a claim about the score; a claimed new best and 'more than last time' are refused",
+  [E.f9NoteOk("20 changes on G-C today, 2 under last time. Slow down a touch and keep each change clean.", dDown), E.f9NoteOk("20 changes on G-C today, a little under last time. Keep it up and stay clean.", dDown),
+    E.f9NoteOk("20 changes on G-C today, a new best. Keep each change clean.", dDown), E.f9NoteOk("20 changes on G-C today, 2 more than last time. Keep each change clean.", dDown)], ["", "", DOWN, DOWN]);
+eq("81. a first score has no last time, so nothing is refused for it", E.f9NoteOk("9 changes on G-C today, a good start and already getting better. Keep each change clean.", facts("drill", "G-C", { v: 9, n: 0, days7: 1 })), "");
 
 console.log(fails ? fails + " FAILED" : "all passed");
 process.exit(fails ? 1 : 0);

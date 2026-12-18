@@ -168,6 +168,22 @@ What the runs showed:
 - **Kie counts about 3,030 tokens in** for instructions of about 550 tokens, and more than 160 tokens
   out, so Kie adds its own text and does not hold the 160 limit. The cost is what Kie reports.
 
+**Changes made after those runs, 18 December 2026 (in the files and in the unpublished draft; not yet
+retested in n8n, so the speed they give is not measured and the app's wait is still 4 seconds):**
+
+- **Speed.** The job now has 18 steps. One step sends four reads to Supabase together: who the token
+  belongs to, the buyer list, the player's notes in 24 hours, and a note already saved for this
+  measurement. The reads are made for the player the token names and count only when Supabase's own
+  answer names the same player. The app is answered before the row is saved. Kie gets 5 seconds, not 3.5.
+- **A repeated measurement id** is answered with the saved note; Kie is not asked again.
+- **Up from down.** `f9NoteOk` refuses a note that uses a word such as "progress", "improved", "better",
+  "up" or "higher" when today's figure is below the last one (drill: changes; chord check: strings that
+  rang; strum: percent on the beat). A level score and a first score are not refused. The note Kie
+  wrote on 18 December is one of the examples in `tests/f9-rules.test.js` (82 checks).
+- **Still to do:** the retest from n8n's editor (the refusals, the three good bodies, the same id
+  twice), then the app's wait in `js/f9.js` set to the smallest whole second that covers the good
+  calls, 7 at most, and `tests/click/f9-real.mjs` changed to match.
+
 **Cost.** Kie charged 0.31 to 0.33 credits for each note. At US$0.005 a credit (adzup-framework
 `Workflow_Inventory.md`, the Kie credential's line) that is **US$0.0016 a note**; the 5 notes of the
 test cost 1.61 credits, under US$0.01. The failed calls reported no charge.
@@ -203,9 +219,10 @@ player with 5 notes a day costs about US$0.24 a month.
 
 3. Done 18 December 2026: the `coach_notes` table exists (section 6). It holds no rows.
 4. The n8n job: built on 18 December 2026 as an unpublished draft (`KCqh1kWcFWG4IjPd`), read back,
-   validated and tested (section 6). Still to do before it is published: the speed changes proposed in
-   section 6 (the notes are too slow for the app's 4 second wait), a second look at `claude-haiku-5-5`
-   on Kie, its description in n8n, and the fresh reader. Its address then goes into `F9_CFG.url` in
+   validated and tested (section 6). The speed changes, the saved-note answer and the up-or-down rule
+   were then made in the files and the draft. Still to do before it is published: the retest of those
+   changes from n8n's editor and the app's wait set from it (section 6), a second look at
+   `claude-haiku-5-5` on Kie, its description in n8n, and the fresh reader. Its address then goes into `F9_CFG.url` in
    `js/f9.js`. Until then every note is a rules note and nothing is sent.
 5. `adzup-legal` on the wording players see: the fixed rules notes, the card's lines and the
    instructions given to the AI model.
