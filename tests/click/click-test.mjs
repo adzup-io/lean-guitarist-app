@@ -70,8 +70,6 @@ const browser = await chromium.launch({
 });
 let held = 0;
 const heldHosts = new Set();
-// Supabase's answers for the pretend buyer: the buyer check finds the email, the account has no saved
-// progress yet, every save is accepted (and counted as held back). Nothing is sent to Supabase.
 // C5: the offers the walk sees (public.offers, filled by n8n from the Baserow Offers list). Made-up words and
 // prices for the courses (the test checks the app shows what the table says, not the real prices); the
 // teacher check offers carry their real buy links, which section 6 checks.
@@ -84,6 +82,8 @@ const OFFERS_FIX = [
   { key: 'teacher-check-4', name: '4 teacher checks', line: 'Within 12 months.', button: 'Get 4 · $159', note: null, price: 159, checkout_url: 'https://link.fastpaydirect.com/payment-link/6b0e5ba921a48a3872d2add4', picture_url: null, sort: 6 },
   { key: 'coaching-room', name: 'The Guitar Coaching Room', line: '13 weeks of live coaching.', button: 'Join · $637', note: null, price: 637, checkout_url: 'https://link.fastpaydirect.com/payment-link/6b0e5e3821a48a3872d2addf', picture_url: null, sort: 7 },
 ];
+// Supabase's answers for the pretend buyer: the buyer check finds the email, the account has no saved
+// progress yet, every save is accepted (and counted as held back). Nothing is sent to Supabase.
 const WALK_LESSONS = [
   { id: 9101, shelf: 'course', position: 1, level: 1, skill: 'getting started', title: 'Walk test lesson one', exercises: null, seconds: 120, summary: 'Walk test summary.', chords: null, app_tools: [], free: true },
   { id: 9102, shelf: 'course', position: 2, level: 1, skill: 'picking', title: 'Walk test lesson two', exercises: '1', seconds: 90, summary: null, chords: 'Em', app_tools: [], free: false },
