@@ -76,11 +76,20 @@ function hear(x,slots){ const ear=C.strumEar(sr,slots?{expect:t=>slots.some(s=>M
   const x=hiss(4.5), slots=[]; for(let i=0;i<16;i++) slots.push(1+i*0.1875); chord(x,1,1,500);
   const got=hear(x,slots);
   ok("a chord left to ring is one strum",got.length===1&&Math.abs(got[0]-1.004)<=0.02,{got}); }
-{ /* someone says a vowel right on the beat (150 Hz voice, nothing above 3 kHz, 20 ms rise, quieter than a strum) */
-  const x=hiss(4), slots=[1,1.5,2,2.5,3];
-  slots.forEach((t,j)=>{ const s0=Math.round(t*sr); for(let i=0;i<0.25*sr;i++){ const u=i/sr, env=Math.min(1,u/0.02)*Math.exp(-u/0.12); let v=0; for(let h=1;h<=18;h++) v+=Math.sin(2*Math.PI*150*h*u+j+h)/(1+Math.pow(h/5,2)); x[s0+i]+=0.004*env*v; } });
-  const got=hear(x,slots);
-  ok("a voice on the beat is not a strum",got.length===0,{got}); }
+{ /* one strum, so the ear knows the microphone carries highs; then, once its chord has died
+     away, someone says a vowel on five beats (150 Hz voice, nothing above 3 kHz, 20 ms rise,
+     quieter than a strum). The voice check is what keeps these out: without it they are strums. */
+  const x=hiss(8), says=[4,4.5,5,5.5,6], slots=[1].concat(says); chord(x,1,1,600);
+  says.forEach((t,j)=>{ const s0=Math.round(t*sr); for(let i=0;i<0.25*sr;i++){ const u=i/sr, env=Math.min(1,u/0.02)*Math.exp(-u/0.12); let v=0; for(let h=1;h<=18;h++) v+=Math.sin(2*Math.PI*150*h*u+j+h)/(1+Math.pow(h/5,2)); x[s0+i]+=0.012*env*v; } });
+  const got=hear(x,slots), off=listen(C.strumEar(sr,{vlevel:-1e9,expect:t=>slots.some(s=>Math.abs(t-s)<0.08)}),x);
+  ok("a voice on the beat is not a strum",got.length===1&&Math.abs(got[0]-1.004)<=0.02,{got});
+  ok("(that sound would be strums without the voice check)",off.length>1,{off}); }
+{ /* a microphone that carries no highs (a low-passed input, as some headsets give): soft strums,
+     each on its own with nothing ringing under it, are still heard, not taken for vowels */
+  const x=hiss(14), at=[]; for(let i=0;i<8;i++) at.push(1+i*1.5); at.forEach((t,i)=>chord(x,t,0.2,700+i));
+  const a=1-Math.exp(-2*Math.PI*1800/sr); for(let p=0;p<6;p++){ let y=0; for(let i=0;i<x.length;i++){ y+=a*(x[i]-y); x[i]=y; } }
+  const got=hear(x,at);
+  ok("a microphone with no highs still hears soft strums",at.every(t=>got.some(g=>Math.abs(g-t)<0.06))&&got.length===at.length,{got}); }
 { /* a fan (steady low rumble and hiss) with nothing played */
   const x=hiss(4), rnd=noise(3); let lp=0; for(let i=0;i<x.length;i++){ lp=0.98*lp+0.02*rnd(); x[i]+=0.05*lp+0.002*rnd()+0.004*Math.sin(2*Math.PI*120*i/sr); }
   const slots=[]; for(let i=0;i<12;i++) slots.push(1+i*0.25);

@@ -11,7 +11,7 @@
      LGCoach.settle(offsets)                   the timing setup's answer from 8 measured offsets
 
    How a strum is found (the strum ear, further down): every 2.5 ms the sound from 200 Hz to
-   8 kHz is split into about 340 frequency slots, and each slot's level is compared with its own
+   8 kHz is split into about 140 frequency slots, and each slot's level is compared with its own
    level a moment before; the rises are added up. A strum makes many slots rise together, even
    on top of a chord that is still ringing; the ring, a fan or a hum does not rise, so it does
    not count. The coach's click is a short 4 kHz tick; its band is left out, so the coach does
@@ -116,7 +116,7 @@
       for(let i=0;i<n;i+=len){ let cr=1, ci=0; for(let k=0;k<half;k++){ const a=i+k, b=a+half, xr=re[b]*cr-im[b]*ci, xi=re[b]*ci+im[b]*cr; re[b]=re[a]-xr; im[b]=im[a]-xi; re[a]+=xr; im[a]+=xi; const t=cr*wr-ci*wi; ci=cr*wi+ci*wr; cr=t; } } }
   }
 
-  /* The strum ear: spectral flux. Every 2.5 ms the last 21 ms of sound is split into about 340
+  /* The strum ear: spectral flux. Every 2.5 ms the last 21 ms of sound is split into about 140
      frequency slots (200 Hz to 8 kHz, the click's 3.5 to 4.6 kHz left out). Each slot's level,
      averaged over the newest 3 looks, is compared with its own average over 6 looks ending 10 ms
      before them; the rises are added up. A new strum adds energy in many slots at once, even on
@@ -147,7 +147,7 @@
     const EXP=opts.exp!=null?opts.exp:0.45, MIN=opts.min!=null?opts.min:39, K=opts.k!=null?opts.k:1.0, REF=opts.refract||0.09, FLOOR=opts.floor!=null?opts.floor:-70;
     const RISE=opts.rise!=null?opts.rise:0.5;          /* the rise starts where the flux is under half its peak */
     const LEAD=opts.lead!=null?opts.lead:0.0145;       /* the flux peaks this long after the attack starts */
-    /* a soft peak with a rise at least BIG times its own within AHEAD after it is the first string
+    /* a peak with a rise more than BIG times its own within AHEAD after it is the first string
        touched; the strum is the bigger rise, which gets its own turn */
     const AHEAD=Math.round((opts.ahead!=null?opts.ahead:0.05)/hopS), BIG=opts.big||1.25;
     /* a soft peak (under MIN) has to pass two more checks.
@@ -155,11 +155,14 @@
        Not a voice: with no chord ringing under it (almost nothing falling: under V_FALL of the
        rise) and quieter than V_LEVEL, a pick across strings puts between V_LOW and V_HIGH of its
        rise above the click's band. A spoken vowel puts next to nothing there, an "s" or "t"
-       nearly all of it. */
+       nearly all of it. This check starts only once some sound has risen above the click's
+       band at all (bright): a microphone that carries nothing above 4.6 kHz, as some headsets
+       do, would otherwise have every soft strum taken for a vowel. */
     const LIFT=opts.lift!=null?opts.lift:3;
     const V_FALL=opts.vfall!=null?opts.vfall:0.08, V_LEVEL=opts.vlevel!=null?opts.vlevel:-31, V_LOW=opts.vlow!=null?opts.vlow:0.07, V_HIGH=opts.vhigh!=null?opts.vhigh:0.6;
+    const BRIGHT=opts.bright!=null?opts.bright:5;       /* a rise this big above the click's band: the microphone carries highs */
     const GAP=0.05;                                    /* two strums' heard times are never closer than this */
-    let lastT=-1e9, lastPeak=-1e9, lift=99; const out=[];
+    let lastT=-1e9, lastPeak=-1e9, lift=99, bright=false; const out=[];
     /* the fine level for timing: 200 Hz to 8 kHz, the click's note cut out, every 1.25 ms over 2.5 ms */
     const fh=biquad("hp",200,0.707,sr), fn1=biquad("notch",CLICK_HZ,3,sr), fn2=biquad("notch",CLICK_HZ,3,sr);
     const fhop=Math.max(16,Math.round(sr*0.00125)), fhopS=fhop/sr, FKEEP=Math.round(2/fhopS);
@@ -198,6 +201,7 @@
       let f=0, fHi=0, fDn=0;
       if(specs.length>=HIST){
         for(let k=k0;k<=k1;k++){ if(k>=c0&&k<=c1) continue; const d=sA[k]/AFT-sB[k]/BEF; if(d>0){ f+=d; if(k>c1) fHi+=d; } else fDn-=d; } }
+      if(fHi>=BRIGHT) bright=true;
       fl.push(f); lv.push(10*Math.log10(pw/(N*N)*4+1e-14)); hi.push(fHi); dn.push(fDn);
       if(fl.length>KEEP){ fl.shift(); lv.shift(); hi.shift(); dn.shift(); }
       /* is the hop WAIT hops ago a peak? (the decision waits 130 ms, for the fine level after it) */
@@ -216,7 +220,7 @@
       const t=when(tAt(j),tAt(n));
       if(v<MIN){
         if(lift<LIFT) return;
-        if(lv[n]<V_LEVEL&&dn[n]<v*V_FALL&&(hi[n]<=v*V_LOW||hi[n]>=v*V_HIGH)) return;
+        if(bright&&lv[n]<V_LEVEL&&dn[n]<v*V_FALL&&(hi[n]<=v*V_LOW||hi[n]>=v*V_HIGH)) return;
       }
       /* at most one strum per REF, counted between flux peaks (a slow strum's heard time can sit
          well after its first touch, so heard times alone would let its two halves through) */
