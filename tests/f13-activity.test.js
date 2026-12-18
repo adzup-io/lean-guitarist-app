@@ -1,151 +1,306 @@
-// F13: js/activity.js against a stand-in PostHog. node tests/f13-activity.test.js
-// Checks: calls wait for the snippet, identify with the account number only, reset on sign-out,
-// the events and their properties, emails and sign-in tokens taken out of every event, and
-// recordings for 1 session in 5.
+// F13 and S2: js/activity.js against a stand-in PostHog and a stand-in account. node tests/f13-activity.test.js
+// Checks: PostHog's library is loaded only for a signed-in buyer whose "Usage data" switch is on;
+// signed out or switched off, nothing is loaded or sent; identify with the account number only; reset
+// on sign-out; the events and their properties (F13's and S2's); emails and sign-in tokens taken out
+// of every event; recordings for 1 session in 5; the switch saved on the phone and in the account.
 const fs = require("fs"), path = require("path"), vm = require("vm");
 let fails = 0; const ok = (c, m, x = "") => { console.log((c ? "PASS " : "FAIL ") + m + (x ? "  " + x : "")); if (!c) fails++; };
 const src = fs.readFileSync(path.join(__dirname, "..", "js", "activity.js"), "utf8");
+const tick = async (n = 6) => { for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r)); };
 
-function makeApp() {
-  const calls = [], listeners = {};
-  const ctx = {
-    console, setTimeout: (f) => f(), setInterval: () => 0, clearInterval() {}, Date, Math, String, Number, Array, Object, JSON, RegExp,
-    navigator: { standalone: false },
-    document: { readyState: "loading", visibilityState: "visible", addEventListener: (n, f) => { (listeners[n] = listeners[n] || []).push(f); } },
-    matchMedia: () => ({ matches: false }),
-    localStorage: (() => { const m = {}; return { getItem: (k) => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); }, removeItem: (k) => { delete m[k]; } }; })(),
-  };
-  ctx.window = ctx;
-  vm.createContext(ctx);
-  // the app's own functions this file wraps (account.js and practice-log.js), as plain globals
-  vm.runInContext(`
-    var sbUser=null, accessOk=false;
-    function startSession(user){ return Promise.resolve(user.email.indexOf("buyer")>=0 ? {status:"ok"} : {status:"notbuyer"}); }
-    function clearSignedIn(){ sbUser=null; accessOk=false; }
-    function onAuthChange(event,user){ }
-    function plAdd(kind,seconds,day){ if(kind!=="tick" && seconds<1) return null; return {id:"x", d:"2026-12-09", k:kind, s:kind==="tick"?0:Math.round(seconds), r:day||null, u:null}; }
-  `, ctx);
-  vm.runInContext(src, ctx);
-  const snippet = () => {
-    let cfg = {}, sid = "", sidCbs = [];
-    ctx.posthog = {
-      capture: (e, p) => { const ev = cfg.before_send ? cfg.before_send({ event: e, properties: Object.assign({ $current_url: ctx.__url || "https://app.leanguitarist.com/" }, p) }) : { event: e, properties: p }; calls.push(["capture", ev.event, ev.properties]); },
+// opts: lib "ok" (the library loads) or "blocked" (an ad blocker); usage: what the account holds
+// (true, false, undefined = no row); readError / saveError: what the database answers
+function makeApp(opts = {}) {
+  const calls = [], listeners = {}, wl = {}, scripts = [];
+  const srv = { usage: opts.usage, readError: opts.readError || null, saveError: opts.saveError || null, saved: [] };
+  const fake = () => {
+    let cfg = {}, sid = "0194aaaa-0000-7000-8000-000000000001", sidCbs = [], out = !!opts.optedOut;
+    const p = {
+      __loaded: false,
+      init: (k, c) => { p.__loaded = true; cfg = Object.assign({}, c); calls.push(["init", k, c]); },
+      capture: (e, pr, o) => { if (out) return; const ev = cfg.before_send ? cfg.before_send({ event: e, properties: Object.assign({ $current_url: ctx.__url || "https://app.leanguitarist.com/" }, pr) }) : { event: e, properties: pr }; calls.push(["capture", ev.event, ev.properties, o]); },
       identify: (id, set) => calls.push(["identify", id, set]),
+      register: (r) => calls.push(["register", r]),
       reset: () => calls.push(["reset"]),
-      set_config: (c) => { cfg = Object.assign(cfg, c); calls.push(["set_config", c]); },
+      opt_out_capturing: () => { out = true; calls.push(["opt_out"]); },
+      opt_in_capturing: (o) => { out = false; calls.push(["opt_in", o]); },
+      has_opted_out_capturing: () => out,
       onSessionId: (cb) => { sidCbs.push(cb); if (sid) cb(sid); },
       startSessionRecording: () => calls.push(["rec", "start"]),
       stopSessionRecording: () => calls.push(["rec", "stop"]),
       _newSession: (id) => { sid = id; sidCbs.forEach((cb) => cb(id)); },
       _cfg: () => cfg,
     };
+    return p;
   };
+  const ctx = {
+    console, setTimeout: (f) => f(), setInterval: () => 0, clearInterval() {}, Date, Math, String, Number, Array, Object, JSON, RegExp, Promise, Error,
+    navigator: { standalone: false },
+    document: {
+      readyState: "loading", visibilityState: "visible",
+      addEventListener: (n, f) => { (listeners[n] = listeners[n] || []).push(f); },
+      querySelector: (q) => (q === ".tab.active" ? { id: "t-" + (ctx.__tab || "home") } : null),
+      getElementById: (id) => (id === "smNow" ? { textContent: ctx.__part || "" } : null),
+      createElement: () => ({}),
+      head: { appendChild: (s) => { scripts.push(s.src);
+        if (opts.lib === "blocked") s.onerror(); else { if (!ctx.__real) ctx.__real = fake(); ctx.posthog = ctx.__real; s.onload(); } } },
+    },
+    addEventListener: (n, f) => { (wl[n] = wl[n] || []).push(f); },
+    matchMedia: () => ({ matches: false }),
+    localStorage: opts.storage || (() => { const m = {}; return { getItem: (k) => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); }, removeItem: (k) => { delete m[k]; } }; })(),
+    __srv: srv,
+  };
+  ctx.window = ctx;
+  vm.createContext(ctx);
+  // the app's own functions and state this file wraps or reads, as the app declares them
+  vm.runInContext(`
+    var sbUser=null, accessOk=false;
+    var sb={ from(t){ return {
+      select(){ return { eq(){ return { maybeSingle(){ return Promise.resolve(__srv.readError?{data:null,error:__srv.readError}:{data:__srv.usage===undefined?null:{usage_data:__srv.usage},error:null}); } }; } }; },
+      upsert(row){ __srv.saved.push(row); if(!__srv.saveError) __srv.usage=row.usage_data; return Promise.resolve({error:__srv.saveError}); } }; } };
+    function startSession(user){ const good=user.email.indexOf("buyer")>=0; if(good){ sbUser=user; accessOk=true; } return Promise.resolve(good ? {status:"ok"} : {status:"notbuyer"}); }
+    function clearSignedIn(){ sbUser=null; accessOk=false; }
+    function onAuthChange(event,user){ }
+    function showSignin(screen){ }
+    function plAdd(kind,seconds,day){ if(kind!=="tick" && seconds<1) return null; return {id:"x", d:"2026-12-09", k:kind, s:kind==="tick"?0:Math.round(seconds), r:day||null, u:null}; }
+    function switchTab(id){ if(id==="lesson" && !window.__lessonOpen) id="lessons"; window.__tab=id; }
+    const LGLadder={ _c:{lesson:4, ex:"12", bpm:52, t:60}, current(){ return this._c; } };
+    function fmNotYet(){ }
+    const dr={pair:"G-C", phase:"ready", result:null};
+    function drFinish(){ if(dr.phase!=="run") return; dr.phase="done"; dr.result={n:23, prevBest:21, byEar:true}; }
+    const CC_FINGERS=["","index finger","middle finger","ring finger","little finger"];
+    const cc={chord:"C", res:{}};
+    function ccShape(){ return {frets:[null,3,2,0,1,0], fingers:[0,3,2,0,1,0]}; }
+    function ccStringName(s){ return ["low E","A","D","G","B","high E"][s]; }
+    function ccSave(){ }
+    const RT_STEPS=[{id:"tune",secs:60},{id:"change",secs:180},{id:"strum",secs:120},{id:"song",secs:240}];
+    let rt=null;
+    function rtState(run,now){ return {step:run.step, counted:run.counted.slice(), done:false}; }
+    function rtPause(){ if(rt) rt.stepAt=null; }
+    function rtClose(){ rt=null; }
+    function rtFinish(){ if(rt) rt.done=true; }
+    let pa={playing:false, song:null, bpm:80, started:0};
+    function paStop(){ pa.playing=false; }
+    const LGLessons={ progress(id){ return {position_s:184.4}; }, share(id){ return 0.4267; }, _cur(){ return window.__lessonOpen?{id:7, player:{}}:null; } };
+  `, ctx);
+  vm.runInContext(src, ctx);
   const fire = (n) => (listeners[n] || []).forEach((f) => f());
-  return { ctx, calls, snippet, fire, run: (code) => vm.runInContext(code, ctx) };
+  const fireWin = (n) => (wl[n] || []).forEach((f) => f());
+  const caps = () => calls.filter((c) => c[0] === "capture");
+  const count = (k) => calls.filter((c) => c[0] === k).length;
+  return { ctx, calls, srv, scripts, fire, fireWin, caps, count, run: (code) => vm.runInContext(code, ctx) };
 }
+const UID = "6f1c2d3e-4b5a-4c6d-8e7f-0123456789ab", UID2 = "22222222-3333-4444-8555-666666666666";
+const signIn = async (a, id = UID, email = "buyer@example.com") => { await a.run(`startSession({id:"${id}", email:"${email}"})`); await tick(); };
 
 (async () => {
+  // ---------- before sign-in: nothing is loaded and nothing is sent ----------
   const a = makeApp();
-  // events before PostHog is there wait in a queue
+  ok(a.ctx.posthog && a.ctx.posthog.__lgBlock === 1 && a.ctx.posthog.__SV === 1, "at start a stand-in sits where PostHog would be, so an injected snippet cannot start it");
+  a.run(`posthog.init("phc_other",{api_host:"x"}); posthog.register({a:1}); posthog.capture("x");`);
   a.run(`plAdd("timer", 125)`);
-  ok(a.calls.length === 0 && a.ctx.LGActivity._state().queued === 1, "before the snippet: nothing sent, the event waits");
-  a.snippet(); a.ctx.posthog._newSession("0194aaaa-0000-7000-8000-000000000001");
   a.fire("DOMContentLoaded");
-  const cfg = a.ctx.posthog._cfg();
-  ok(typeof cfg.before_send === "function" && cfg.session_recording.maskAllInputs === true && /#loginGate/.test(cfg.session_recording.maskTextSelector), "on start: every event checked before sending, typed input and email text masked in recordings");
-  const caps = () => a.calls.filter((c) => c[0] === "capture");
-  ok(caps()[0][1] === "practice_logged" && caps()[0][2].kind === "timer" && caps()[0][2].seconds === 125, "the waiting event is sent once PostHog is there: practice_logged, timer, 125 s", JSON.stringify(caps()[0]));
-  ok(caps()[1] && caps()[1][1] === "app_opened" && caps()[1][2].signed_in === false, "app_opened on load", JSON.stringify(caps()[1]));
+  ok(a.scripts.length === 0 && a.calls.length === 0, "signed out: PostHog's library is not loaded and nothing is sent", JSON.stringify(a.scripts));
+  ok(a.ctx.LGActivity._state().queued === 3, "the events of this visit wait (practice, app opened, the Home screen)", String(a.ctx.LGActivity._state().queued));
 
-  // sign-in: identify with the account number only, once the buyer check passed
-  const uid = "6f1c2d3e-4b5a-4c6d-8e7f-0123456789ab";
-  await a.run(`startSession({id:"${uid}", email:"buyer@example.com"})`); await new Promise((r) => setImmediate(r));
+  // ---------- sign-in with the switch on (no row yet = on) ----------
+  await signIn(a);
+  ok(a.scripts.length === 1 && /us-assets\.i\.posthog\.com\/static\/array\.js$/.test(a.scripts[0]), "a signed-in buyer with Usage data on: the library is loaded, once", JSON.stringify(a.scripts));
+  const init = a.calls.find((c) => c[0] === "init"), cfg = init && init[2];
+  ok(init && /^phc_/.test(init[1]) && cfg.api_host === "https://us.i.posthog.com" && cfg.person_profiles === "identified_only" && typeof cfg.before_send === "function"
+    && cfg.session_recording.maskAllInputs === true && /#loginGate/.test(cfg.session_recording.maskTextSelector) && cfg.mask_all_element_attributes === true && cfg.advanced_disable_flags === true,
+    "it starts with every event checked before sending, typed input and email text masked in recordings, and no /flags request");
+  const reg = a.calls.find((c) => c[0] === "register");
+  ok(reg && reg[1].brand === "LEA112" && reg[1].site === "member-toolkit", "every event carries the brand and the site", JSON.stringify(reg));
   const ids = a.calls.filter((c) => c[0] === "identify");
-  ok(ids.length === 1 && ids[0][1] === uid && ids[0][2] === undefined, "sign-in: identify with the account number, no person properties (no email, no name)", JSON.stringify(ids));
-  await a.run(`startSession({id:"${uid}", email:"buyer@example.com"})`); await new Promise((r) => setImmediate(r));
-  ok(a.calls.filter((c) => c[0] === "identify").length === 1, "the same player again: no second identify");
-  await a.run(`startSession({id:"11111111-2222-4333-8444-555555555555", email:"stranger@example.com"})`); await new Promise((r) => setImmediate(r));
-  ok(a.calls.filter((c) => c[0] === "identify").length === 1, "not a buyer: no identify");
+  ok(ids.length === 1 && ids[0][1] === UID && ids[0][2] === undefined, "sign-in: identify with the account number, no person properties (no email, no name)", JSON.stringify(ids));
+  const order = a.calls.map((c) => c[0]);
+  ok(order.indexOf("identify") < order.indexOf("capture"), "the player is identified before the first event is sent");
+  const first = a.caps().map((c) => c[1]);
+  ok(first[0] === "practice_logged" && first[1] === "app_opened" && first[2] === "screen_opened" && a.caps()[2][2].screen === "home", "the waiting events are then sent in order", JSON.stringify(first));
+  ok(a.caps()[0][2].kind === "timer" && a.caps()[0][2].seconds === 125, "practice_logged, timer, 125 s", JSON.stringify(a.caps()[0][2]));
+  await signIn(a);
+  ok(a.count("identify") === 1 && a.scripts.length === 1, "the same player again: no second identify, no second load");
+  ok(JSON.parse(a.ctx.localStorage.getItem("lg_usage:" + UID)).on === true, "the choice read from the account is kept on the phone");
 
-  // the events
+  // ---------- the events ----------
+  const from = a.caps().length;
   a.run(`plAdd("tick", 0, 4)`); a.run(`plAdd("routine", 300.4, 4)`); a.run(`plAdd("drill", 0.3)`);
   a.run(`LGActivity.lessonDone(12,"watched")`); a.run(`LGActivity.milestone("streak3")`);
   a.run(`LGActivity.track("board_joined",{name_style:"nickname", nickname:"Rocker Sam"})`); a.run(`LGActivity.track("points_switched",{on:true})`);
   ok(a.run(`LGActivity.track("something_else",{x:1})`) === false, "an event not on the list is refused");
-  const ev = Object.fromEntries(caps().slice(2).map((c) => [c[1], c[2]]));
+  let ev = Object.fromEntries(a.caps().slice(from).map((c) => [c[1], c[2]]));
   ok(ev.plan_day_ticked && ev.plan_day_ticked.day === 4, "plan_day_ticked with the plan day", JSON.stringify(ev.plan_day_ticked));
   ok(ev.practice_logged && ev.practice_logged.kind === "routine" && ev.practice_logged.seconds === 300 && ev.practice_logged.plan_day === 4, "practice_logged with kind and seconds", JSON.stringify(ev.practice_logged));
-  ok(caps().filter((c) => c[1] === "practice_logged").length === 2, "under a second is not logged, so not sent");
+  ok(a.caps().filter((c) => c[1] === "practice_logged").length === 2, "under a second is not logged, so not sent");
   ok(ev.lesson_done && ev.lesson_done.lesson === 12 && ev.lesson_done.how === "watched", "lesson_done with the lesson and how", JSON.stringify(ev.lesson_done));
   ok(ev.milestone_earned && ev.milestone_earned.code === "streak3", "milestone_earned with the code", JSON.stringify(ev.milestone_earned));
   ok(ev.board_joined && ev.board_joined.name_style === "nickname" && !("nickname" in ev.board_joined), "board_joined carries the name style, never the nickname", JSON.stringify(ev.board_joined));
   ok(ev.points_switched && ev.points_switched.on === true, "points_switched with on or off", JSON.stringify(ev.points_switched));
 
-  // nothing personal leaves the phone
+  // ---------- S2: the new events ----------
+  const lastOf = (name) => { const c = a.caps().filter((x) => x[1] === name).pop(); if (!c) return null; const o = Object.assign({}, c[2]); delete o.$current_url; return o; };
+  const n = (name) => a.caps().filter((x) => x[1] === name).length;
+  // screens
+  a.run(`switchTab("drill")`);
+  ok(lastOf("screen_left").screen === "home" && typeof lastOf("screen_left").seconds === "number" && lastOf("screen_opened").screen === "drill", "a tab change: screen_left for the old screen with its seconds, screen_opened for the new one", JSON.stringify([lastOf("screen_left"), lastOf("screen_opened")]));
+  const so = n("screen_opened"); a.run(`switchTab("drill")`);
+  ok(n("screen_opened") === so, "the same screen again: no second screen_opened");
+  a.run(`switchTab("lesson")`);
+  ok(lastOf("screen_opened").screen === "lessons", "a tab that sends the player on counts as the screen they land on", JSON.stringify(lastOf("screen_opened")));
+  a.ctx.document.visibilityState = "hidden"; a.fire("visibilitychange");
+  const leftHidden = a.caps().filter((x) => x[1] === "screen_left").pop();
+  ok(leftHidden[2].screen === "lessons" && leftHidden[3] && leftHidden[3].transport === "sendBeacon", "the app hidden: screen_left, sent at once so it is not lost", JSON.stringify(leftHidden));
+  a.ctx.document.visibilityState = "visible"; a.fire("visibilitychange");
+  ok(lastOf("screen_opened").screen === "lessons" && n("screen_opened") === so + 2, "back in the app: screen_opened for the same screen again");
+  // lessons
+  a.run(`LGActivity.lessonPaused(7)`);
+  ok(lastOf("lesson_paused").lesson === 7 && lastOf("lesson_paused").position_s === 184 && lastOf("lesson_paused").share === 0.43, "lesson_paused with the lesson, the position in seconds and the share watched", JSON.stringify(lastOf("lesson_paused")));
+  a.run(`LGActivity.lessonLeft(7)`);
+  ok(lastOf("lesson_left").lesson === 7 && lastOf("lesson_left").position_s === 184 && lastOf("lesson_left").share === 0.43, "lesson_left the same way", JSON.stringify(lastOf("lesson_left")));
+  a.ctx.__lessonOpen = true; const ll = n("lesson_left"); a.fireWin("pagehide");
+  ok(n("lesson_left") === ll + 1 && a.caps().filter((x) => x[1] === "lesson_left").pop()[3].transport === "sendBeacon", "the page closed with a lesson open: lesson_left, sent at once");
+  a.ctx.__lessonOpen = false;
+  // tempo ladder
+  a.run(`fmNotYet()`);
+  ok(JSON.stringify(lastOf("exercise_retried")) === JSON.stringify({ lesson: 4, exercise: "12", tempo: 52, target: 60 }), "Not yet on the tempo ladder: exercise_retried with lesson, exercise, tempo and target tempo", JSON.stringify(lastOf("exercise_retried")));
+  // drill
+  a.run(`drFinish()`);
+  ok(n("drill_done") === 0, "the drill not running: no drill_done");
+  a.run(`dr.phase="run"; drFinish()`);
+  ok(JSON.stringify(lastOf("drill_done")) === JSON.stringify({ pair: "G-C", changes: 23, best_before: 21, by_ear: true }), "a finished minute: drill_done with the chord pair, the changes and the best before", JSON.stringify(lastOf("drill_done")));
+  // chord check: C with the D string muted (middle finger) and the B string wrong
+  a.run(`cc.res={1:{result:"rings"},2:{result:"muted"},3:{result:"rings"},4:{result:"wrong"},5:{result:"rings"}}; ccSave()`);
+  ok(JSON.stringify(lastOf("chord_check_done")) === JSON.stringify({ chord: "C", strings: 5, ringing: 3, muted: "D", wrong: "B", finger: "middle finger" }), "a finished chord check: the chord, strings ringing, muted, wrong and the finger named", JSON.stringify(lastOf("chord_check_done")));
+  a.run(`cc.res={1:{result:"rings"},2:{result:"rings"},3:{result:"muted"},4:{result:"rings"},5:{result:"rings"}}; ccSave()`);
+  ok(lastOf("chord_check_done").muted === "G" && lastOf("chord_check_done").finger === "middle finger", "a muted open string names the finger leaning on it", JSON.stringify(lastOf("chord_check_done")));
+  // routine
+  a.run(`rt={step:1, stepAt:Date.now(), counted:[60,45,0,0], prior:0, day:6, done:false}; rtPause()`);
+  ok(JSON.stringify(lastOf("routine_stopped")) === JSON.stringify({ step: "changes", seconds: 105, plan_day: 6 }), "the routine paused: routine_stopped with the step reached and the seconds in", JSON.stringify(lastOf("routine_stopped")));
+  const rs = n("routine_stopped"); a.run(`rtPause()`);
+  ok(n("routine_stopped") === rs, "paused already: no second routine_stopped");
+  a.run(`rt.step=3; rt.counted=[60,180,120,30]; rtClose()`);
+  ok(lastOf("routine_stopped").step === "song" && lastOf("routine_stopped").seconds === 390, "the routine closed before its end: the step and seconds", JSON.stringify(lastOf("routine_stopped")));
+  a.run(`rt={step:3, stepAt:null, counted:[60,180,120,240], prior:0, day:6, done:true}; rtClose()`);
+  ok(n("routine_stopped") === rs + 1, "a finished routine closed: no routine_stopped");
+  // song
+  a.run(`paStop()`);
+  ok(n("song_stopped") === 0, "no play-along running: no song_stopped");
+  a.ctx.__part = "Chorus 1";
+  a.run(`pa={playing:true, song:{title:"Knockin' on Heaven's Door", artist:"Bob Dylan"}, bpm:68, started:Date.now()-42000}; paStop()`);
+  const ss = lastOf("song_stopped");
+  ok(ss.song === "Knockin' on Heaven's Door" && ss.part === "Chorus 1" && ss.tempo === 68 && ss.seconds >= 41 && ss.seconds <= 43, "a play-along stopped: the song, the part of the song map reached and the tempo", JSON.stringify(ss));
+
+  // ---------- nothing personal leaves the phone ----------
   a.ctx.__url = "https://app.leanguitarist.com/#access_token=eyJhbGciOi.abc.def&refresh_token=r3fr3sh&type=magiclink";
   a.run(`LGActivity.track("practice_logged",{kind:"me@mail.com", seconds:5})`);
-  const last = caps().pop()[2];
+  const last = a.caps().pop()[2];
   ok(!/eyJhbGciOi|r3fr3sh/.test(JSON.stringify(last)) && /access_token=\[removed\]/.test(last.$current_url), "a sign-in token in the address is taken out", last.$current_url);
   ok(last.kind === "[email]", "an email in any property is taken out", last.kind);
   const bs = a.ctx.LGActivity._beforeSend({ event: "$identify", properties: { $set: { email: "x@y.com", name: "Sam", plan: "club" } }, $set_once: { first_name: "Sam" } });
   ok(!("email" in bs.properties.$set) && !("name" in bs.properties.$set) && bs.properties.$set.plan === "club" && !("first_name" in bs.$set_once), "person properties: email and name are dropped");
   ok(a.ctx.LGActivity._clean("Signed in as SAM.Smith+lg@Example.co.uk today") === "Signed in as [email] today", "an email inside text is taken out");
-
-  // sign-out: reset
-  a.run(`clearSignedIn()`);
-  ok(a.calls.filter((c) => c[0] === "reset").length === 1, "sign-out on this device: reset");
-  a.run(`clearSignedIn()`);
-  ok(a.calls.filter((c) => c[0] === "reset").length === 1, "already signed out: no second reset");
-  await a.run(`startSession({id:"${uid}", email:"buyer@example.com"})`); await new Promise((r) => setImmediate(r));
-  ok(a.calls.filter((c) => c[0] === "identify").length === 2, "signing in again after a sign-out identifies again");
-  a.run(`onAuthChange("SIGNED_OUT", null)`);
-  ok(a.calls.filter((c) => c[0] === "reset").length === 2, "signed out from another tab or the session ended: reset");
-  a.run(`onAuthChange("INITIAL_SESSION", null)`);
-  ok(a.calls.filter((c) => c[0] === "reset").length === 2, "starting offline with no session read yet: no reset");
-
-  // a new page on the same phone, signed out before its account check finished: still reset
-  const c = makeApp(); c.ctx.localStorage = a.ctx.localStorage; c.snippet(); c.fire("DOMContentLoaded");
-  a.ctx.localStorage.setItem("lg_ph_who", "1");
-  c.run(`clearSignedIn()`);
-  ok(c.calls.filter((x) => x[0] === "reset").length === 1, "a stored identity from an earlier visit: reset on sign-out");
-
-  // recordings: 1 session in 5
-  let on = 0; const n = 5000; const one = a.ctx.LGActivity._oneIn;
-  for (let i = 0; i < n; i++) if (one("0194" + i.toString(16).padStart(8, "0") + "-0000-7000-8000-" + (i * 7919).toString(16).padStart(12, "0"), 5)) on++;
-  ok(on > n * 0.17 && on < n * 0.23, "recordings: about 1 session in 5 is recorded", `${on} of ${n}`);
-  const recs = a.calls.filter((c) => c[0] === "rec");
-  ok(recs.length === 1, "one recording decision for the session", JSON.stringify(recs));
-  a.ctx.posthog._newSession("0194aaaa-0000-7000-8000-000000000001");
-  ok(a.calls.filter((c) => c[0] === "rec").length === 1, "the same session: no new decision");
-  a.ctx.posthog._newSession("0194aaaa-0000-7000-8000-000000000002");
-  ok(a.calls.filter((c) => c[0] === "rec").length === 2, "a new session: decided again");
-  const same = one("abc", 5) === one("abc", 5);
-  ok(same, "the same session id always gets the same answer (every device and tab agree)");
-
-  // no PostHog at all: nothing breaks
-  const b = makeApp(); b.fire("DOMContentLoaded");
-  let threw = false; try { b.run(`plAdd("timer",60); LGActivity.track("app_opened",{}); clearSignedIn();`); } catch (e) { threw = true; }
-  ok(!threw && b.run(`plAdd("timer",60)`).s === 60, "PostHog blocked or missing: the app works the same, plAdd still returns its entry");
-
-  // the sign-in link's token in a person property ($initial_current_url, found on the preview 17 Dec 2026)
   {
-    const b = makeApp();
     const tok = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ4In0.sig";
-    const ev = b.ctx.LGActivity._beforeSend({ event: "$pageview", properties: { $current_url: "https://x/#access_token=" + tok + "&type=magiclink" },
+    const e2 = a.ctx.LGActivity._beforeSend({ event: "$pageview", properties: { $current_url: "https://x/#access_token=" + tok + "&type=magiclink" },
       $set_once: { $initial_current_url: "https://x/#access_token=" + tok + "&refresh_token=abc" }, $set: { $current_url: "https://x/?code=123" } });
-    const all = JSON.stringify(ev);
-    ok(all.indexOf(tok) < 0 && all.indexOf("refresh_token=abc") < 0 && all.indexOf("code=123") < 0 && /access_token=\[removed\]/.test(ev.$set_once.$initial_current_url),
-      "sign-in tokens taken out of person properties too ($set_once $initial_current_url, $set)", ev.$set_once.$initial_current_url);
+    const all = JSON.stringify(e2);
+    ok(all.indexOf(tok) < 0 && all.indexOf("refresh_token=abc") < 0 && all.indexOf("code=123") < 0 && /access_token=\[removed\]/.test(e2.$set_once.$initial_current_url),
+      "sign-in tokens taken out of person properties too ($set_once $initial_current_url, $set)", e2.$set_once.$initial_current_url);
   }
-  // the snippet's own posthog.init gets before_send and the masks, so its first $pageview is cleaned
-  {
-    const c = makeApp(); let got = null;
-    c.ctx.posthog = []; c.ctx.posthog.init = function (k, cfg) { got = cfg; };   // the snippet's stub, made after activity.js loaded
-    c.run(`posthog.init("phc_test", { api_host: "https://us.i.posthog.com", person_profiles: "identified_only", session_recording: { recordCrossOriginIframes: true } })`);
-    ok(got && typeof got.before_send === "function" && got.api_host === "https://us.i.posthog.com" && got.person_profiles === "identified_only"
-      && got.session_recording.maskAllInputs === true && got.session_recording.recordCrossOriginIframes === true && /#loginGate/.test(got.session_recording.maskTextSelector) && got.mask_all_element_attributes === true && got.advanced_disable_flags === true,
-      "the snippet's own init keeps its settings, gets the cleaning and masks from the first event, and sends no /flags request");
-  }
+  ok(a.caps().every((c) => !/@/.test(JSON.stringify(c[2]).replace("[email]", ""))), "no event sent in this run holds an email address");
+
+  // ---------- recordings: 1 session in 5 ----------
+  let on = 0; const N = 5000; const one = a.ctx.LGActivity._oneIn;
+  for (let i = 0; i < N; i++) if (one("0194" + i.toString(16).padStart(8, "0") + "-0000-7000-8000-" + (i * 7919).toString(16).padStart(12, "0"), 5)) on++;
+  ok(on > N * 0.17 && on < N * 0.23, "recordings: about 1 session in 5 is recorded", `${on} of ${N}`);
+  ok(a.count("rec") === 1, "one recording decision for the session", JSON.stringify(a.calls.filter((c) => c[0] === "rec")));
+  a.ctx.posthog._newSession("0194aaaa-0000-7000-8000-000000000001");
+  ok(a.count("rec") === 1, "the same session: no new decision");
+  a.ctx.posthog._newSession("0194aaaa-0000-7000-8000-000000000002");
+  ok(a.count("rec") === 2, "a new session: decided again");
+  ok(one("abc", 5) === one("abc", 5), "the same session id always gets the same answer (every device and tab agree)");
+
+  // ---------- the Usage data switch: off ----------
+  let before = a.caps().length;
+  a.run(`LGActivity.toggleUsage()`); await tick();
+  ok(a.ctx.LGActivity.usageOn() === false && a.count("opt_out") === 1 && a.calls.filter((c) => c[0] === "rec" && c[1] === "stop").length >= 1, "Usage data off: PostHog is told to stop and the recording stops");
+  ok(a.srv.saved.length === 1 && a.srv.saved[0].user_id === UID && a.srv.saved[0].usage_data === false && Object.keys(a.srv.saved[0]).length === 2, "the choice is saved to the account: the player's row and usage_data only", JSON.stringify(a.srv.saved));
+  ok(JSON.parse(a.ctx.localStorage.getItem("lg_usage:" + UID)).dirty === false, "once saved, the phone's copy is marked saved");
+  a.run(`plAdd("timer", 60); switchTab("songs"); LGActivity.lessonPaused(7); dr.phase="run"; drFinish();`);
+  ok(a.caps().length === before && a.ctx.LGActivity._state().queued === 0, "switched off: no event is sent and none waits");
+  ok(a.count("reset") === 0, "switching off is not a sign-out: no reset");
+  // ...and on again
+  a.run(`LGActivity.toggleUsage()`); await tick();
+  ok(a.ctx.LGActivity.usageOn() === true && a.count("opt_in") === 1 && a.srv.usage === true && a.count("identify") === 2 && a.scripts.length === 1, "Usage data on again: PostHog starts again for the same player, with no second load");
+  ok(a.caps().length > before && a.caps().pop()[1] === "screen_opened", "and the screen the player is on is opened again", JSON.stringify(a.caps().pop()));
+
+  // ---------- sign-out: reset, then nothing ----------
+  a.run(`clearSignedIn()`);
+  ok(a.count("reset") === 1 && a.count("opt_out") === 2, "sign-out on this device: reset, and PostHog is told to stop");
+  a.run(`clearSignedIn()`);
+  ok(a.count("reset") === 1, "already signed out: no second reset");
+  before = a.caps().length;
+  a.run(`plAdd("timer", 60); switchTab("home");`);
+  ok(a.caps().length === before && a.ctx.LGActivity._state().queued === 0, "signed out: no event is sent and none waits for the next player");
+  await signIn(a);
+  ok(a.count("identify") === 3 && a.count("opt_in") === 2, "signing in again after a sign-out identifies again");
+  a.run(`onAuthChange("SIGNED_OUT", null)`);
+  ok(a.count("reset") === 2, "signed out from another tab or the session ended: reset");
+  a.run(`onAuthChange("INITIAL_SESSION", null)`);
+  ok(a.count("reset") === 2, "starting offline with no session read yet: no reset");
+  await signIn(a, "11111111-2222-4333-8444-555555555555", "stranger@example.com");
+  ok(a.count("identify") === 3, "not a buyer: no identify");
+
+  // ---------- a player whose account says off: nothing is ever loaded ----------
+  const b = makeApp({ usage: false });
+  b.fire("DOMContentLoaded"); b.run(`plAdd("timer", 60)`);
+  await signIn(b);
+  b.run(`plAdd("tick", 0, 2); switchTab("drill"); dr.phase="run"; drFinish();`); await tick();
+  ok(b.scripts.length === 0 && b.calls.length === 0 && b.ctx.posthog.__lgBlock === 1 && b.ctx.LGActivity._state().queued === 0, "Usage data off in the account: the library is never loaded, nothing is sent, nothing waits");
+  ok(b.ctx.LGActivity.usageOn() === false, "the switch shows off");
+  b.run(`LGActivity.toggleUsage()`); await tick();
+  ok(b.scripts.length === 1 && b.count("identify") === 1 && b.srv.usage === true, "switched on: the library loads and the player is identified");
+
+  // ---------- a choice made offline wins over the account's and is sent at the next sign-in ----------
+  const store = (() => { const m = {}; return { getItem: (k) => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); }, removeItem: (k) => { delete m[k]; } }; })();
+  const c1 = makeApp({ storage: store, saveError: { message: "Failed to fetch" } });
+  c1.fire("DOMContentLoaded"); await signIn(c1);
+  c1.run(`LGActivity.toggleUsage()`); await tick();
+  ok(c1.ctx.LGActivity.usageOn() === false && c1.srv.usage === undefined && JSON.parse(store.getItem("lg_usage:" + UID)).dirty === true, "the save failed: the choice still holds on this phone and is marked not saved");
+  const c2 = makeApp({ storage: store, usage: true });
+  c2.fire("DOMContentLoaded"); await signIn(c2);
+  ok(c2.scripts.length === 0 && c2.ctx.LGActivity.usageOn() === false && c2.srv.saved.length === 1 && c2.srv.saved[0].usage_data === false, "next visit: the phone's unsaved choice (off) wins, nothing is loaded, and it is sent to the account");
+
+  // ---------- the choice cannot be read ----------
+  const d = makeApp({ readError: { message: "Failed to fetch" } });
+  d.fire("DOMContentLoaded"); await signIn(d);
+  ok(d.scripts.length === 0 && d.ctx.LGActivity.usageOn() === null, "the account cannot be read and the phone holds no choice: nothing is loaded this visit");
+  const e = makeApp({ readError: { code: "42703", message: 'column player_settings.usage_data does not exist' } });
+  e.fire("DOMContentLoaded"); await signIn(e);
+  ok(e.scripts.length === 1 && e.ctx.LGActivity.usageOn() === true, "the column is not there yet (SQL not run): on, the default");
+
+  // ---------- a second player on the same phone ----------
+  const f = makeApp({ storage: store });   // the first player's choice on this phone is off
+  f.fire("DOMContentLoaded"); await signIn(f, UID2, "buyer2@example.com");
+  ok(f.scripts.length === 1 && f.count("identify") === 1 && f.calls.find((x) => x[0] === "identify")[1] === UID2, "another player on the same phone has their own choice");
+
+  // ---------- an earlier visit told PostHog to stop: a player with the switch on starts it again ----------
+  const g = makeApp({ optedOut: true });
+  g.fire("DOMContentLoaded"); await signIn(g);
+  ok(g.count("opt_in") === 1 && g.calls.find((x) => x[0] === "opt_in")[1].captureEventName === false && g.caps().length >= 2, "PostHog stopped on this phone earlier: started again without an extra event of its own");
+
+  // ---------- a stored identity from an earlier visit: reset on sign-out ----------
+  const h = makeApp(); h.fire("DOMContentLoaded");
+  h.ctx.localStorage.setItem("lg_ph_who", "1");
+  h.run(`clearSignedIn()`);
+  ok(h.ctx.localStorage.getItem("lg_ph_who") === null && h.calls.length === 0, "signed out before this visit's account check: the stored mark is cleared, and with no library loaded nothing is sent");
+
+  // ---------- PostHog blocked: nothing breaks ----------
+  const k = makeApp({ lib: "blocked" }); k.fire("DOMContentLoaded");
+  let threw = false; try { await signIn(k); k.run(`plAdd("timer",60); LGActivity.track("app_opened",{}); switchTab("songs"); LGActivity.toggleUsage(); LGActivity.toggleUsage(); clearSignedIn();`); await tick(); } catch (x) { threw = true; }
+  ok(!threw && k.run(`plAdd("timer",60)`).s === 60 && k.caps().length === 0 && k.ctx.posthog.__lgBlock === 1, "PostHog blocked or missing: the app works the same, plAdd still returns its entry");
+
   console.log(fails ? `\n${fails} FAILED` : "\nALL PASSED");
   process.exit(fails ? 1 : 0);
 })();

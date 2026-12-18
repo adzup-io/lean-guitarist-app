@@ -1,18 +1,32 @@
-/* ============ F13: PLAYER ACTIVITY RECORD (PostHog) ============
-   docs/001-app-next-version-prd.md, section 5 (row F13) and 5d ("Privacy").
-   PostHog itself is added by Netlify's snippet injection at the end of <body> (project 630321,
-   US Cloud). This file only talks to it:
-   - identify on sign-in, with the account number (the Supabase user id) only: no email, no name;
+/* ============ F13 and S2: PLAYER ACTIVITY RECORD (PostHog) ============
+   docs/001-app-next-version-prd.md, section 5 (row F13) and 5d ("Privacy");
+   docs/003-stuck-feedback-loop.md, decisions 1, 2, 3 and 11 and section 4 (part S2).
+
+   Who is recorded: only a player who is signed in, is on the buyer list, and has "Usage data"
+   on (Account screen; on to start; saved in public.player_settings.usage_data,
+   docs/sql/008-s2-usage-data.sql). Until all three are known, PostHog's library is not even
+   loaded, so nothing leaves the phone. Signed out, or the switch off: nothing is sent.
+
+   This file loads PostHog itself (project 630321, US Cloud; the project key is a public,
+   write-only client key, like the Supabase publishable key in js/account.js) and then:
+   - identify with the account number (the Supabase user id) only: no email, no name;
    - reset on sign-out, so the next player on the same phone starts as someone new;
    - the app's own events, each with a short fixed list of properties (LGActivity.EVENTS);
-   - session recordings for 1 session in 5, with the text that shows an email masked;
+   - session recordings for 1 session in 5, with typed fields and the text that shows an email masked;
    - every event checked before it leaves the phone: an email address or a sign-in token in any
      property is taken out.
    Other features send their events through LGActivity.track(name, props) (milestones: F14;
-   the weekly board and points: F15). Nothing here changes what the player sees, and if
-   PostHog is blocked or missing every call does nothing. */
+   the weekly board and points: F15). Most hooks wrap the app's own functions from here, so those
+   files stay as they are; js/lessons.js calls lessonPaused and lessonLeft. Nothing here changes
+   what the player sees apart from the "Usage data" switch, and if PostHog is blocked or missing
+   every call does nothing. */
 (function(){
   "use strict";
+  const PH_KEY="phc_yiLAbCgSUPKtaE7D8mCJGt34Em9dD3SFdcXksNJF8dZ4";
+  const PH_HOST="https://us.i.posthog.com";
+  const PH_LIB="https://us-assets.i.posthog.com/static/array.js";
+  const PRIVACY_URL="https://leanguitarist.com/privacy-policy";
+
   /* The events and the only properties each may carry. */
   const EVENTS={
     app_opened:["signed_in","standalone"],
@@ -21,18 +35,35 @@
     lesson_done:["lesson","how"],
     milestone_earned:["code"],
     board_joined:["name_style"],
-    points_switched:["on"]
+    points_switched:["on"],
+    /* S2 (docs/003-stuck-feedback-loop.md, section 4) */
+    screen_opened:["screen"],
+    screen_left:["screen","seconds"],
+    lesson_paused:["lesson","position_s","share"],
+    lesson_left:["lesson","position_s","share"],
+    exercise_retried:["lesson","exercise","tempo","target"],
+    drill_done:["pair","changes","best_before","by_ear"],
+    chord_check_done:["chord","strings","ringing","muted","wrong","finger"],
+    routine_stopped:["step","seconds","plan_day"],
+    song_stopped:["song","part","tempo","seconds"]
   };
   const RECORD_ONE_IN=5;              /* recordings: 1 session in 5 */
   const REOPEN_MS=30*60*1000;         /* back after 30 minutes away counts as opening the app again */
+  const QUEUE_MAX=60;                 /* events kept while the player's choice is not known yet */
   const MASK=["#loginGate",".rmmail",".rmnote",".ph-mask"].join(",");  /* text that can show an email or a first name */
   const EMAIL_RE=/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
   const TOKEN_RE=/((?:access|refresh|provider)_token|token_hash|code)=[^&#\s"]*/gi;
 
-  let ready=false, queue=[], who=null, hiddenAt=0, sampledFor="";
+  let ready=false, queue=[], who=null, hiddenAt=0, sampledFor="", leaving=false;
+  let usageOn=null;                   /* this player's "Usage data" choice: null until it is known */
+  let lib=null, starting=null, gen=0; /* gen: goes up on every sign-in, sign-out and switch, so a late answer is dropped */
+  let hold=true;                      /* events may wait for the player's choice; false after a sign-out, until the next sign-in */
 
-  function ph(){ const p=window.posthog; return (p && typeof p.capture==="function") ? p : null; }
-  function run(fn){ if(ready){ try{ const p=ph(); if(p) fn(p); }catch(_){} } else queue.push(fn); }
+  function ph(){ const p=window.posthog; return (p && !p.__lgBlock && typeof p.capture==="function") ? p : null; }
+  function run(fn){
+    if(ready){ try{ const p=ph(); if(p) fn(p); }catch(_){} }
+    else if(hold && usageOn!==false){ queue.push(fn); if(queue.length>QUEUE_MAX) queue.shift(); }
+  }
 
   /* ---- what may leave the phone ---- */
   function clean(v){
@@ -62,9 +93,133 @@
 
   function track(name,p){
     if(!EVENTS[name]) return false;
-    const pr=props(name,p);
-    run(x=>x.capture(name,pr));
+    const pr=props(name,p), now=leaving;
+    /* while the page is going away the event is sent at once, so it is not lost with the page */
+    run(x=>{ if(now) x.capture(name,pr,{transport:"sendBeacon"}); else x.capture(name,pr); });
     return true;
+  }
+
+  /* ---- PostHog's library: loaded by this file, and only for a player it may record ----
+     Netlify used to add PostHog's snippet to the page; until that snippet is taken out it must not
+     start PostHog by itself (it would record signed-out visitors and players with the switch off).
+     The stand-in below makes that snippet do nothing: it sees __SV and leaves window.posthog alone,
+     and its init and register calls land on these empty functions. */
+  function block(){
+    try{
+      const p=window.posthog;
+      if(p && (p.__loaded || p.__lgBlock)) return;
+      const nop=function(){};
+      window.posthog={__SV:1, __lgBlock:1, _i:[], init:nop, register:nop, capture:nop, identify:nop, reset:nop, people:{}};
+    }catch(_){}
+  }
+  block();
+  function loadLib(){
+    if(lib) return lib;
+    lib=new Promise((res,rej)=>{
+      try{
+        if(window.posthog && window.posthog.__lgBlock) window.posthog=undefined;
+        const s=document.createElement("script");
+        s.src=PH_LIB; s.async=true; s.crossOrigin="anonymous";
+        s.onload=()=>res();
+        s.onerror=()=>{ lib=null; block(); rej(new Error("PostHog did not load")); };
+        (document.head||document.documentElement).appendChild(s);
+      }catch(e){ lib=null; block(); rej(e); }
+    });
+    return lib;
+  }
+  /* advanced_disable_flags: the app uses no feature flags (the 1-in-5 recording choice is made
+     here), and the /flags request sends person properties, $initial_current_url with the sign-in
+     link's #access_token among them, without passing through before_send. */
+  function config(){
+    return { api_host:PH_HOST, defaults:"2026-05-30", person_profiles:"identified_only",
+      before_send:beforeSend, mask_all_element_attributes:true,
+      advanced_disable_flags:true, advanced_disable_decide:true,
+      session_recording:{maskAllInputs:true, maskTextSelector:MASK} };
+  }
+
+  /* ---- recordings: 1 session in 5, decided from the session's own id ---- */
+  function oneIn(id,n){ let h=2166136261; for(let i=0;i<id.length;i++){ h^=id.charCodeAt(i); h=Math.imul(h,16777619); } return ((h>>>0)%n)===0; }
+  function sample(id){
+    if(!id || id===sampledFor || !ready) return;
+    sampledFor=id;
+    const p=ph(); if(!p) return;
+    try{ if(oneIn(String(id),RECORD_ONE_IN)) p.startSessionRecording(); else p.stopSessionRecording(); }catch(_){}
+  }
+
+  /* ---- start and stop ---- */
+  /* Starts PostHog for the signed-in player `id`, whose switch is on. */
+  function begin(id){
+    if(ready || starting) return starting;
+    const mine=()=>who===id && usageOn===true;
+    starting=loadLib().then(()=>{
+      starting=null;
+      if(!mine()) return;
+      const p=window.posthog; if(!p || typeof p.init!=="function") return;
+      if(!p.__loaded) p.init(PH_KEY,config());
+      /* a player who switched it off, or a sign-out, on this phone earlier */
+      try{ if(typeof p.has_opted_out_capturing==="function" && p.has_opted_out_capturing()) p.opt_in_capturing({captureEventName:false}); }catch(_){}
+      try{ p.register({brand:"LEA112", site:"member-toolkit"}); }catch(_){}
+      try{ p.identify(id); }catch(_){}   /* the account number only: no person properties */
+      ready=true;
+      try{ if(typeof p.onSessionId==="function") p.onSessionId(sample); }catch(_){}
+      const q=queue; queue=[]; q.forEach(fn=>{ try{ fn(p); }catch(_){} });
+    }).catch(()=>{ starting=null; });
+    return starting;
+  }
+  /* Stops sending from this phone: the switch went off, or the player signed out. */
+  function halt(reset){
+    gen++; queue=[]; sampledFor="";
+    const p=ph(), was=ready; ready=false;
+    if(!p || (!was && !p.__loaded)) return;
+    try{ p.stopSessionRecording(); }catch(_){}
+    if(reset){ try{ p.reset(); }catch(_){} }
+    try{ p.opt_out_capturing(); }catch(_){}
+  }
+
+  /* ---- the "Usage data" switch ----
+     Kept on this phone per player ("lg_usage:<account number>": {on, dirty}) and in
+     player_settings.usage_data. A choice made here that is not saved yet (dirty) wins over the
+     account's and is sent again at the next sign-in. */
+  function useKey(u){ return "lg_usage:"+u; }
+  function useGet(u){ try{ const v=JSON.parse(localStorage.getItem(useKey(u))||"null"); return v && typeof v.on==="boolean" ? v : null; }catch(_){ return null; } }
+  function useSet(u,v){ try{ localStorage.setItem(useKey(u),JSON.stringify(v)); }catch(_){} }
+  function ops(kind,task,x){ try{ if(window.LGOps){ if(kind==="err") LGOps.logError(task,x); else LGOps.logCost(task,"supabase:call",1); } }catch(_){} }
+  function db(){ return (typeof sb!=="undefined" && sb) ? sb : null; }
+  /* the column or the table is not there yet (the SQL file not run): the switch still works on this phone */
+  function noColumn(e){ const c=String((e&&e.code)||""); return c==="42703"||c==="42P01"||c==="PGRST204"||c==="PGRST205"||/usage_data|does not exist|schema cache/i.test(String((e&&e.message)||"")); }
+  async function useSave(u,on){
+    const s=db(); if(!s) return false;
+    ops("cost","usage data: save");
+    try{
+      const {error}=await s.from("player_settings").upsert({user_id:u, usage_data:on},{onConflict:"user_id"});
+      if(error){ ops("err","usage data: save",error); return false; }
+      const cur=useGet(u); if(cur && cur.on===on) useSet(u,{on, dirty:false});
+      return true;
+    }catch(e){ ops("err","usage data: save",e); return false; }
+  }
+  /* The player's choice: true, false, or null when it cannot be known now (then nothing is sent). */
+  async function useLoad(u){
+    const local=useGet(u);
+    if(local && local.dirty){ useSave(u,local.on); return local.on; }
+    const s=db(); if(!s) return local?local.on:null;
+    ops("cost","usage data: read");
+    try{
+      const {data,error}=await s.from("player_settings").select("usage_data").eq("user_id",u).maybeSingle();
+      if(error){ if(!noColumn(error)) ops("err","usage data: read",error); return local?local.on:(noColumn(error)?true:null); }
+      const now=useGet(u); if(now && now.dirty) return now.on;       /* switched while the answer was on its way */
+      const on=!(data && data.usage_data===false);                    /* no row yet: on, the default */
+      useSet(u,{on, dirty:false});
+      return on;
+    }catch(e){ ops("err","usage data: read",e); return local?local.on:null; }
+  }
+  function decide(id){
+    const g=++gen;
+    return useLoad(id).then(on=>{
+      if(g!==gen || who!==id) return;
+      usageOn=on;
+      if(on===true) begin(id); else halt(false);
+      drawSwitch();
+    }).catch(()=>{});
   }
 
   /* ---- who is playing ---- */
@@ -75,78 +230,55 @@
   function identify(user){
     const id=user && user.id ? String(user.id) : "";
     if(!/^[0-9a-f-]{36}$/i.test(id) || who===id) return;
-    who=id; whoSet(true);
-    run(x=>x.identify(id));   /* the account number only: no person properties */
+    if(who!==null) queue=[];           /* another player's waiting events are not this player's */
+    who=id; whoSet(true); usageOn=null; hold=true;
+    return decide(id);
   }
   function forget(){
     if(who===null && !whoGet()) return;
-    who=null; whoSet(false);
-    run(x=>x.reset());
+    who=null; whoSet(false); usageOn=null; hold=false;
+    halt(true);
   }
 
-  /* ---- recordings: 1 session in 5, decided from the session's own id ---- */
-  function oneIn(id,n){ let h=2166136261; for(let i=0;i<id.length;i++){ h^=id.charCodeAt(i); h=Math.imul(h,16777619); } return ((h>>>0)%n)===0; }
-  function sample(id){
-    if(!id || id===sampledFor) return;
-    sampledFor=id;
-    const p=ph(); if(!p) return;
-    try{ if(oneIn(String(id),RECORD_ONE_IN)) p.startSessionRecording(); else p.stopSessionRecording(); }catch(_){}
+  function toggleUsage(){
+    const id=who; if(!id) return;
+    const on=!(usageOn!==false);
+    usageOn=on; useSet(id,{on, dirty:true});
+    if(on){ gen++; begin(id); if(curScreen){ screenAt=Date.now(); track("screen_opened",{screen:curScreen}); } }
+    else halt(false);
+    drawSwitch();
+    const g=gen;
+    useSave(id,on).then(ok=>{ if(g!==gen || who!==id) return;
+      try{ if(typeof toast==="function") toast(ok?(on?"Usage data on":"Usage data off"):(on?"Usage data on. We'll save it to your account when you're back online":"Usage data off on this device. We'll save it to your account when you're back online")); }catch(_){} });
   }
-
-  /* ---- the snippet's own init gets the cleaning from its very first event ----
-     This file loads before Netlify's PostHog snippet, so it can add before_send and the
-     recording masks to the snippet's posthog.init call; set_config in start() then only
-     repeats them. Without this the first $pageview, sent at init, would leave uncleaned. */
-  /* advanced_disable_flags: the app uses no feature flags (the 1-in-5 recording choice is made
-     here), and the /flags request sends person properties, $initial_current_url with the sign-in
-     link's #access_token among them, without passing through before_send. */
-  const INIT_EXTRA={ before_send:beforeSend, mask_all_element_attributes:true, advanced_disable_flags:true, advanced_disable_decide:true };
-  function hookInit(v){
-    if(v && typeof v.init==="function" && !v.__lgInit){
-      const i=v.init;
-      v.init=function(k,c,n){ const cfg=Object.assign({},c,INIT_EXTRA);
-        cfg.session_recording=Object.assign({},c&&c.session_recording,{maskAllInputs:true, maskTextSelector:MASK});
-        return i.call(this,k,cfg,n); };
-      try{ Object.defineProperty(v,"__lgInit",{value:1}); }catch(_){ v.__lgInit=1; }
-    }
-    return v;
+  /* The switch and its line on the Account screen (js/account.js showSignin("account")). */
+  function switchHtml(){
+    const on=usageOn!==false;
+    return '<div class="rmrow" id="udRow"><span id="udLbl">Usage data</span>'+
+      '<button type="button" class="rmsw" id="udSw" role="switch" aria-checked="'+on+'" aria-labelledby="udLbl" onclick="LGActivity.toggleUsage()"></button></div>'+
+      '<p class="sismall" id="udNote">On: our analytics tool records how you use the app under your account number, never your name, your email or anything you type, so we can fix what\'s hard, and we may email you a question if you look stuck. Off: the analytics tool and those emails both stop. '+
+      '<a href="'+PRIVACY_URL+'" target="_blank" rel="noopener">Privacy policy</a></p>';
   }
-  (function watchPosthog(){
+  function drawSwitch(){
     try{
-      const d=Object.getOwnPropertyDescriptor(window,"posthog");
-      if(d && !d.configurable) return;
-      if(d && !d.get && d.value && d.value.__loaded) return;      /* already started: nothing to add */
-      let cur=d && !d.get ? d.value : undefined; const g=d&&d.get, st=d&&d.set;
-      Object.defineProperty(window,"posthog",{configurable:true,
-        get(){ return hookInit(g ? g.call(window) : cur); },
-        set(v){ if(st) st.call(window,v); else cur=v; }});
+      const g=document.getElementById("loginGate"), b=document.getElementById("siBody");
+      if(!g || !b || !g.dataset || g.dataset.screen!=="account" || !who) return;
+      const sw=document.getElementById("udSw");
+      if(sw){ sw.setAttribute("aria-checked",String(usageOn!==false)); return; }
+      const out=Array.prototype.filter.call(b.querySelectorAll("button"),x=>/signOut\(\)/.test(x.getAttribute("onclick")||""))[0];
+      const box=document.createElement("div"); box.id="udBox"; box.innerHTML=switchHtml();
+      if(out) b.insertBefore(box,out); else b.appendChild(box);
     }catch(_){}
-  })();
-
-  /* ---- start once the snippet has made window.posthog ---- */
-  function start(){
-    if(ready) return;
-    const p=ph(); if(!p) return;
-    try{
-      p.set_config({
-        before_send:beforeSend,
-        session_recording:{maskAllInputs:true, maskTextSelector:MASK},
-        mask_all_element_attributes:true
-      });
-      if(typeof p.onSessionId==="function") p.onSessionId(sample);
-    }catch(_){}
-    ready=true;
-    const q=queue; queue=[]; q.forEach(fn=>{ try{ fn(p); }catch(_){} });
-  }
-  function opened(){
-    const standalone=!!((window.matchMedia&&window.matchMedia("(display-mode: standalone)").matches)||navigator.standalone);
-    track("app_opened",{signed_in:!!(typeof sbUser!=="undefined"&&sbUser&&typeof accessOk!=="undefined"&&accessOk), standalone});
   }
 
   /* ---- hooks into the existing code (wrapped, so those files stay as they are) ---- */
-  function wrap(name,after){
+  function wrap(name,after,before){
     const f=window[name]; if(typeof f!=="function") return;
-    window[name]=function(){ const r=f.apply(this,arguments); try{ after(r,arguments); }catch(_){} return r; };
+    window[name]=function(){
+      let b; if(before){ try{ b=before(arguments); }catch(_){} }
+      const r=f.apply(this,arguments);
+      try{ after(r,arguments,b); }catch(_){}
+      return r; };
   }
   /* Sign-in: the buyer check passed (account.js startSession resolves {status:"ok"}). */
   wrap("startSession",(r,args)=>{ const user=args[0];
@@ -154,6 +286,7 @@
   /* Sign-out: on this device (Sign out, not a buyer) or from another tab or an ended session. */
   wrap("clearSignedIn",()=>forget());
   wrap("onAuthChange",(r,args)=>{ if(args[0]==="SIGNED_OUT" && !args[1]) forget(); });
+  wrap("showSignin",()=>drawSwitch());
   /* Practice: every entry the practice log keeps (js/practice-log.js plAdd returns it). */
   wrap("plAdd",e=>{
     if(!e) return;
@@ -161,25 +294,117 @@
     else track("practice_logged",{kind:e.k, seconds:e.s, plan_day:e.r});
   });
 
-  /* A player already signed in on this device (a stored session) is the same person again;
-     PostHog keeps them identified between visits, and identify() is called once more when
-     the buyer check passes. */
+  /* ---- S2: screens (the app's tabs, js/core.js switchTab) ---- */
+  let curScreen="", screenAt=0;
+  function activeTab(){ try{ const t=document.querySelector(".tab.active"); return t && t.id ? String(t.id).slice(2) : ""; }catch(_){ return ""; } }
+  function screenLeave(){
+    if(!curScreen || !screenAt) return;
+    const secs=Math.min(86400,Math.max(0,Math.round((Date.now()-screenAt)/1000)));
+    screenAt=0;
+    track("screen_left",{screen:curScreen, seconds:secs});
+  }
+  function screenShow(id){
+    if(!id) return;
+    if(id===curScreen && screenAt) return;
+    if(id!==curScreen) screenLeave();
+    curScreen=id; screenAt=Date.now();
+    track("screen_opened",{screen:id});
+  }
+  /* read from the page after the switch, so a tab that sends the player on (a lesson with none open) counts once */
+  wrap("switchTab",()=>screenShow(activeTab()));
+
+  /* ---- S2: lessons (called from js/lessons.js) ---- */
+  function lessonAt(id){
+    let pos=0, sh=0;
+    try{ if(typeof LGLessons!=="undefined"){ pos=Number((LGLessons.progress(id)||{}).position_s)||0; sh=Math.round((Number(LGLessons.share(id))||0)*100)/100; } }catch(_){}
+    return {lesson:id, position_s:Math.round(pos), share:sh};
+  }
+  function lessonPaused(id){ return track("lesson_paused",lessonAt(id)); }
+  function lessonLeft(id){ return track("lesson_left",lessonAt(id)); }
+
+  /* ---- S2: the tempo ladder's "Not yet" (js/tempoladder.js): the same exercise again at the same tempo ---- */
+  wrap("fmNotYet",()=>{
+    const c=typeof LGLadder!=="undefined" && LGLadder.current ? LGLadder.current() : null;
+    if(c) track("exercise_retried",{lesson:c.lesson, exercise:c.ex, tempo:c.bpm, target:c.t});
+  });
+
+  /* ---- S2: a finished minute of the chord change drill (js/drill.js drFinish) ---- */
+  wrap("drFinish",(r,a,was)=>{
+    if(!was || typeof dr==="undefined" || dr.phase!=="done" || !dr.result) return;
+    track("drill_done",{pair:dr.pair, changes:dr.result.n, best_before:dr.result.prevBest, by_ear:!!dr.result.byEar});
+  },()=>typeof dr!=="undefined" && dr.phase==="run");
+
+  /* ---- S2: a finished chord check (js/chordcheck.js ccSave) ---- */
+  wrap("ccSave",()=>{
+    if(typeof cc==="undefined" || typeof ccShape!=="function") return;
+    const sh=ccShape(); if(!sh) return;
+    const name=s=>typeof ccStringName==="function"?ccStringName(s):String(s);
+    const fingers=typeof CC_FINGERS!=="undefined"?CC_FINGERS:[];
+    const played=sh.frets.map((f,s)=>f==null?null:s).filter(s=>s!=null);
+    const by=k=>played.filter(s=>cc.res[s] && cc.res[s].result===k);
+    /* the finger the check names first: the muted or wrong string's own finger, or the one leaning on an open string */
+    let finger="";
+    played.some(s=>{ const r=cc.res[s]; if(!r || (r.result!=="muted" && r.result!=="wrong")) return false;
+      if(sh.frets[s]>0) finger=fingers[sh.fingers[s]]||"";
+      else if(r.result==="muted"){ const n=[s-1,s+1].filter(x=>x>=0 && x<6 && sh.frets[x]>0 && sh.fingers[x])[0]; if(n!=null) finger=fingers[sh.fingers[n]]||""; }
+      return !!finger; });
+    track("chord_check_done",{chord:cc.chord, strings:played.length, ringing:by("rings").length,
+      muted:by("muted").map(name).join(","), wrong:by("wrong").map(name).join(","), finger});
+  });
+
+  /* ---- S2: the 10-minute routine stopped before its end (js/routine.js): Pause, Close or Finish early ---- */
+  const RT_NAMES={tune:"tune", change:"changes", strum:"strum", song:"song"};
+  function rtSnap(needRunning){
+    if(typeof rt==="undefined" || !rt || rt.done || typeof rtState!=="function" || typeof RT_STEPS==="undefined") return null;
+    if(needRunning && !rt.stepAt) return null;
+    const s=rtState(rt,Date.now()); if(s.done) return null;
+    const id=(RT_STEPS[s.step]||{}).id;
+    return {step:RT_NAMES[id]||String(id||""), seconds:s.counted.reduce((a,b)=>a+b,0)+(rt.prior||0), plan_day:rt.day||0};
+  }
+  const rtSent=(r,a,snap)=>{ if(snap) track("routine_stopped",snap); };
+  wrap("rtPause",rtSent,()=>rtSnap(true));
+  wrap("rtClose",rtSent,()=>rtSnap(false));
+  wrap("rtFinish",rtSent,()=>rtSnap(false));
+
+  /* ---- S2: a play-along stopped (js/playalong.js paStop), with the part of the song map it had reached ---- */
+  wrap("paStop",(r,a,snap)=>{ if(snap) track("song_stopped",snap); },()=>{
+    if(typeof pa==="undefined" || !pa || !pa.playing) return null;
+    let part=""; try{ const n=document.getElementById("smNow"); part=n?String(n.textContent||"").trim():""; }catch(_){}
+    return {song:(pa.song&&pa.song.title)||"", part, tempo:Number(pa.bpm)||0,
+      seconds:pa.started?Math.max(0,Math.round((Date.now()-pa.started)/1000)):0};
+  });
+
+  function opened(){
+    const standalone=!!((window.matchMedia&&window.matchMedia("(display-mode: standalone)").matches)||navigator.standalone);
+    track("app_opened",{signed_in:!!(typeof sbUser!=="undefined"&&sbUser&&typeof accessOk!=="undefined"&&accessOk), standalone});
+  }
+  function lessonOpen(){ try{ const c=typeof LGLessons!=="undefined" && LGLessons._cur ? LGLessons._cur() : null; return c && c.player ? c.id : null; }catch(_){ return null; } }
+
+  /* A player already signed in on this device (a stored session) is identified again when this
+     visit's buyer check passes; until then, and with the switch off, nothing is sent. */
   function boot(){
-    start();
-    if(!ready){ let n=0; const t=setInterval(()=>{ start(); if(ready||++n>40) clearInterval(t); },250); }
     opened();
+    screenShow(activeTab()||"home");
   }
   document.addEventListener("visibilitychange",()=>{
-    if(document.visibilityState==="hidden") hiddenAt=Date.now();
-    else if(hiddenAt && Date.now()-hiddenAt>=REOPEN_MS){ hiddenAt=0; opened(); }
+    if(document.visibilityState==="hidden"){ hiddenAt=Date.now(); leaving=true; try{ screenLeave(); } finally{ leaving=false; } }
+    else{
+      if(hiddenAt && Date.now()-hiddenAt>=REOPEN_MS) opened();
+      hiddenAt=0;
+      if(curScreen && !screenAt){ screenAt=Date.now(); track("screen_opened",{screen:curScreen}); }
+    }
   });
+  window.addEventListener("pagehide",()=>{ leaving=true; try{ const id=lessonOpen(); if(id!=null) lessonLeft(id); screenLeave(); } finally{ leaving=false; } });
   if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",boot); else setTimeout(boot,0);
 
   window.LGActivity={
-    EVENTS, track, identify, forget,
+    EVENTS, track, identify, forget, toggleUsage,
+    usageOn:()=>usageOn,
     lessonDone:(id,how)=>track("lesson_done",{lesson:id, how:how||"hand"}),
+    lessonPaused, lessonLeft,
     milestone:code=>track("milestone_earned",{code}),
     /* for the tests */
-    _clean:clean, _beforeSend:beforeSend, _oneIn:oneIn, _state:()=>({ready, queued:queue.length, who, sampledFor})
+    _clean:clean, _beforeSend:beforeSend, _oneIn:oneIn, _config:config,
+    _state:()=>({ready, queued:queue.length, who, sampledFor, usageOn})
   };
 })();

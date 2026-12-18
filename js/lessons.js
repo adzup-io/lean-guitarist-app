@@ -225,6 +225,7 @@ const LGLessons=(()=>{
   function stopPlayer(){
     if(!cur) return;
     flush(true);
+    if(cur.player && window.LGActivity) LGActivity.lessonLeft(cur.id); /* S2: left the lesson, with where the player got to */
     try{ if(cur.player) cur.player.off&&cur.player.off("timeupdate"); }catch(_){}
     const f=document.getElementById("flFrame"); if(f) f.src="about:blank";
     cur=null;
@@ -258,7 +259,7 @@ const LGLessons=(()=>{
         if(at>5 && (!d || at<d-10 || !isDone(id))) try{ pl.setCurrentTime(at); }catch(_){}
         pl.on("timeupdate",t=>{ if(cur===me) onTime(Number(t&&t.seconds)||0, Number(t&&t.duration)||0); });
         pl.on("play",()=>{ if(cur===me){ me.playing=true; me.last=null; } });
-        pl.on("pause",()=>{ if(cur===me){ me.playing=false; flush(false); cur.last=null; } });
+        pl.on("pause",()=>{ if(cur===me){ me.playing=false; flush(false); cur.last=null; if(window.LGActivity) LGActivity.lessonPaused(id); /* S2 */ } });
         pl.on("ended",()=>{ if(cur===me){ me.playing=false; flush(false); cur.last=null; drawMeter(); askComplete(id); } });
         pl.on("seeked",()=>{ if(cur===me){ me.last=null; } });
       });
