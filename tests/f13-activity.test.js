@@ -58,7 +58,7 @@ function makeApp(opts = {}) {
   vm.runInContext(`
     var sbUser=null, accessOk=false;
     var sb={ from(t){ return {
-      select(){ return { eq(){ return { maybeSingle(){ return Promise.resolve(__srv.readError?{data:null,error:__srv.readError}:{data:__srv.usage===undefined?null:{usage_data:__srv.usage},error:null}); } }; } }; },
+      select(){ return { eq(){ return { maybeSingle(){ if(__srv.hold){ const v=__srv.hold.value; __srv.hold=null; return new Promise(r=>{ __srv.release=()=>r({data:{usage_data:v},error:null}); }); } return Promise.resolve(__srv.readError?{data:null,error:__srv.readError}:{data:__srv.usage===undefined?null:{usage_data:__srv.usage},error:null}); } }; } }; },
       upsert(row){ __srv.saved.push(row); if(!__srv.saveError) __srv.usage=row.usage_data; return Promise.resolve({error:__srv.saveError}); } }; } };
     function startSession(user){ const good=user.email.indexOf("buyer")>=0; if(good){ sbUser=user; accessOk=true; } return Promise.resolve(good ? {status:"ok"} : {status:"notbuyer"}); }
     function clearSignedIn(){ sbUser=null; accessOk=false; }
@@ -191,7 +191,7 @@ const signIn = async (a, id = UID, email = "buyer@example.com") => { await a.run
   a.run(`paStop()`);
   ok(n("song_stopped") === 0, "no play-along running: no song_stopped");
   a.ctx.__part = "Chorus 1";
-  a.run(`pa={playing:true, song:{title:"Knockin' on Heaven's Door", artist:"Bob Dylan"}, bpm:68, started:Date.now()-42000}; paStop()`);
+  a.run(`pa={playing:true, song:{title:"Knockin' on Heaven's Door", artist:"Bob Dylan"}, bpm:68, started:Date.now()-42000}; var SONGS=[pa.song]; var songKey=function(x){ return x.title; }; paStop()`);
   const ss = lastOf("song_stopped");
   ok(ss.song === "Knockin' on Heaven's Door" && ss.part === "Chorus 1" && ss.tempo === 68 && ss.seconds >= 41 && ss.seconds <= 43, "a play-along stopped: the song, the part of the song map reached and the tempo", JSON.stringify(ss));
 
@@ -375,8 +375,29 @@ const signIn = async (a, id = UID, email = "buyer@example.com") => { await a.run
   v.run(`rt={id:"r9", day:2, step:2, stepAt:1, counted:[60,180,30,0], prior:0, done:false}`);
   v.run(`rtPause()`); v.run(`rtClose()`);
   ok(vn("routine_stopped").length === 1 && Object.keys(vn("routine_stopped")[0][2]).filter((k) => k[0] !== "$").sort().join() === "plan_day,seconds,step", "the routine paused and then closed with no practice between: one routine_stopped, with its three listed properties only", JSON.stringify(vn("routine_stopped").map((c) => c[2])));
-  v.run(`var songKey=function(s){ return s.title+"|"+s.artist+"|"+s.genre; }; pa.song={title:"Knockin' on Heaven's Door", artist:"Bob Dylan and friends", genre:"Folk rock"}; pa.playing=true; pa.started=Date.now()-3000; paStop()`);
+  v.run(`var songKey=function(s){ return s.title+"|"+s.artist+"|"+s.genre; }; pa.song={title:"Knockin' on Heaven's Door", artist:"Bob Dylan and friends", genre:"Folk rock"}; SONGS=[pa.song]; pa.playing=true; pa.started=Date.now()-3000; paStop()`);
   ok(vn("song_stopped").length === 1 && vn("song_stopped")[0][2].song === "Knockin' on Heaven's Door|Bob Dylan and friends|Folk rock", "song_stopped carries the app's whole song key (over 40 characters)", JSON.stringify(vn("song_stopped")[0][2].song));
+
+  // ---------- outside check round 3 ----------
+  v.run(`pa.song={title:"Grandma Rosie's lullaby", artist:"My song", genre:""}; pa.playing=true; pa.started=Date.now()-3000; paStop()`);
+  ok(vn("song_stopped").length === 2 && vn("song_stopped")[1][2].song === "other" && !JSON.stringify(v.caps()).includes("Rosie"), "a song that is not in the app's own list is sent as \"other\", never its title", JSON.stringify(vn("song_stopped")[1][2].song));
+
+  const r3 = makeApp({ readError: { message: "Failed to fetch" } });
+  r3.ctx.localStorage.setItem("lg_usage:" + UID, JSON.stringify({ on: true, dirty: false }));   // a Yes copied from the account on an earlier visit
+  r3.fire("DOMContentLoaded"); await signIn(r3);
+  ok(r3.scripts.length === 0 && r3.calls.length === 0 && r3.ctx.LGActivity.usageOn() === null, "the account cannot be read and the phone only holds a Yes copied from it earlier (it may be an Off by now): nothing is loaded or sent");
+
+  const r4 = makeApp({ readError: { message: "Failed to fetch" } });
+  r4.ctx.localStorage.setItem("lg_usage:" + UID, JSON.stringify({ on: true, dirty: true }));   // a Yes given on this phone, not saved yet
+  r4.fire("DOMContentLoaded"); await signIn(r4);
+  ok(r4.scripts.length === 1 && r4.ctx.LGActivity.usageOn() === true, "the account cannot be read and the player said Yes on this phone (not saved yet): that Yes counts");
+
+  const r5 = makeApp();
+  r5.srv.hold = { value: true };   // the account read is slow, and it will answer Yes
+  r5.fire("DOMContentLoaded"); await signIn(r5);
+  r5.run(`LGActivity.toggleUsage(); LGActivity.toggleUsage();`); await tick();   // on, then off, while the read is on its way
+  r5.srv.release(); await tick(); await tick();
+  ok(r5.ctx.LGActivity.usageOn() === false && JSON.parse(r5.ctx.localStorage.getItem("lg_usage:" + UID)).on === false && r5.srv.usage === false, "an old Yes that arrives after the player switched off is dropped: nothing written, the switch stays off", r5.ctx.localStorage.getItem("lg_usage:" + UID));
 
   // ---------- a second player on the same phone ----------
   const f = makeApp({ storage: store });   // the first player's choice on this phone is off

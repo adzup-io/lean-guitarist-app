@@ -85,6 +85,9 @@ for (let i = 0; i < 3; i++) await log(brief, D('2026-11-20', i), 'timer', 600);
 // Ready for coaching by hours: 4 long sessions of 100 minutes in the last 28 days.
 const hours = await player('hours');
 for (let i = 0; i < 4; i++) await log(hours, D('2026-11-20', i * 3), 'drill', 6000);
+// Just under six hours (5 h 59 min 30 s, which rounds to 360 minutes) is not ready; exactly six hours is.
+const under6 = await player('under6'); await log(under6, D('2026-11-20', 0), 'drill', 21570);
+const at6 = await player('at6'); await log(at6, D('2026-11-20', 0), 'drill', 21600);
 // Ready for coaching by days: 12 days of 5 minutes.
 const days12 = await player('days12');
 for (let i = 0; i < 12; i++) await log(days12, D('2026-11-25', i), 'timer', 300);
@@ -137,6 +140,8 @@ ok(sl7.slipping === true && sl7.active === false, 'slipping: from the 7th day wi
 ok(s.brief.slipping === false && s.brief.slipping_reason === null, 'not slipping: a 3-day streak is under 5', String(s.brief.slipping));
 
 ok(s.hours.ready_for_coaching === true && /6\.7 hours of practice in the last 28 days/.test(s.hours.ready_reason), 'ready for coaching: 400 minutes (6.7 hours) in the last 28 days', s.hours.ready_reason);
+ok(s.under6.ready_for_coaching === false && s.under6.ready_reason === null, 'not ready for coaching: 5 hours 59 minutes 30 seconds is under six hours, though it rounds to 360 minutes', String(s.under6.ready_reason));
+ok(s.at6.ready_for_coaching === true && /^6\.0 hours of practice in the last 28 days$/.test(s.at6.ready_reason), 'ready for coaching: exactly six hours in the last 28 days', s.at6.ready_reason);
 ok(s.days12.ready_for_coaching === true && /^12 practice days in the last 28 days$/.test(s.days12.ready_reason), 'ready for coaching: 12 practice days in the last 28 days', s.days12.ready_reason);
 const c = s.camp;
 ok(c.campfire_ticked === 19 && c.plan_days_ticked === 21 && c.campfire_score === 100, '5a example 15: 19 skills, 21 plan days, 70 minutes: score 100', `${c.campfire_ticked} ${c.plan_days_ticked} ${c.campfire_score}`);

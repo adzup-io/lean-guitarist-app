@@ -2,8 +2,8 @@
    docs/001-app-next-version-prd.md, section 5 (row F13) and 5d ("Privacy");
    docs/003-stuck-feedback-loop.md, decisions 1, 2, 3 and 11 and section 4 (part S2).
 
-   Who is recorded: only a player who is signed in, is on the buyer list, and has "Usage data"
-   on (Account screen; on to start; saved in public.player_settings.usage_data,
+   Who is recorded: only a player who is signed in, is on the buyer list, and has said yes to
+   "Usage data" (asked once at first sign-in, off until a yes; the switch is on the Account screen; saved in public.player_settings.usage_data,
    docs/sql/008-s2-usage-data.sql). Until all three are known, PostHog's library is not even
    loaded, so nothing leaves the phone. Signed out, or the switch off: nothing is sent.
 
@@ -225,16 +225,21 @@
   /* The player's choice: true (yes), false (not now, or switched off), "ask" when the player has never
      been asked (requirements decision 11 as changed 18 Dec 2026: the app asks before it tracks), or
      null when it cannot be known now. Only true loads or sends anything. */
-  async function useLoad(u){
+  async function useLoad(u,live){
+    const ok=()=>!live || live();   /* the caller still wants this answer: only then is anything written */
     const local=useGet(u);
+    /* the account cannot be read: only a choice made on this phone and not yet saved counts; an
+       answer copied from the account earlier may be out of date (an Off given on another device) */
+    const kept=()=>local && local.dirty ? local.on : null;
     /* an unsaved "off" on this phone holds at once. An unsaved "on" is checked against the account
        first: a "no" given on another device since then wins (when the two disagree, no wins). */
-    if(local && local.dirty && local.on===false){ useSave(u,false); return false; }
-    const s=db(); if(!s) return local?local.on:null;
+    if(local && local.dirty && local.on===false){ if(ok()) useSave(u,false); return false; }
+    const s=db(); if(!s) return kept();
     ops("cost","usage data: read");
     try{
       const {data,error}=await s.from("player_settings").select("usage_data").eq("user_id",u).maybeSingle();
-      if(error){ if(!noColumn(error)) ops("err","usage data: read",error); const l=useGet(u); return l?l.on:(noColumn(error)?"ask":null); }
+      if(error){ if(!noColumn(error)) ops("err","usage data: read",error); const l=useGet(u); return l && l.dirty ? l.on : (noColumn(error) ? (l ? l.on : "ask") : null); }
+      if(!ok()) return null;
       const v=data?data.usage_data:null;
       const now=useGet(u);
       if(now && now.dirty){
@@ -245,21 +250,26 @@
       /* no row, or no answer in the account yet: this phone's own answer if it has one (sent again), else ask */
       if(now){ useSet(u,{on:now.on, dirty:true}); useSave(u,now.on); return now.on; }
       return "ask";
-    }catch(e){ ops("err","usage data: read",e); return local?local.on:null; }
+    }catch(e){ ops("err","usage data: read",e); return kept(); }
   }
   /* An Off given on another device stops this one too: the choice is read again when the app comes back on
      screen and every 5 minutes while it stays open. A local choice made meanwhile (gen) wins over a late answer. */
   function recheck(){
-    if(!who || needAsk || usageOn===null || Date.now()-checkedAt<300000) return;
+    if(!who || needAsk) return;
+    /* not known yet (the account could not be read): tried again every minute, with nothing loaded or sent meanwhile */
+    if(Date.now()-checkedAt<(usageOn===null?60000:300000)) return;
     try{ if(document.visibilityState==="hidden") return; }catch(_){}
+    if(usageOn===null){ decide(who); return; }
     const id=who, g=gen; checkedAt=Date.now();
-    useLoad(id).then(on=>{ if(g!==gen || who!==id || needAsk || on==="ask" || on===null || on===usageOn) return;
+    const live=()=>g===gen && who===id && !needAsk;
+    useLoad(id,live).then(on=>{ if(!live() || on==="ask" || on===usageOn) return;
+      if(on===null){ if(usageOn===true){ usageOn=null; halt(false); drawSwitch(); } return; }   /* the account cannot be read: tracking pauses until it can */
       usageOn=on; if(on===true){ gen++; begin(id); } else halt(false); drawSwitch(); }).catch(()=>{});
   }
   try{ setInterval(recheck,60000); }catch(_){}
   function decide(id){
     const g=++gen; checkedAt=Date.now();
-    return useLoad(id).then(on=>{
+    return useLoad(id,()=>g===gen && who===id).then(on=>{
       if(g!==gen || who!==id) return;
       if(on==="ask"){ usageOn=false; needAsk=true; hold=false; halt(false); drawAsk(); }
       else{ usageOn=on; needAsk=false; if(on===true) begin(id); else halt(false); }
@@ -282,8 +292,9 @@
     return decide(id);
   }
   function forget(){
+    attempt++;   /* first, so a sign-out always cancels a buyer check still on its way */
     if(who===null && !whoGet()) return;
-    who=null; whoSet(false); usageOn=null; hold=false; openedFor=null; attempt++; needAsk=false; askGone();
+    who=null; whoSet(false); usageOn=null; hold=false; openedFor=null; needAsk=false; askGone();
     halt(true);
   }
 
@@ -455,7 +466,8 @@
   wrap("paStop",(r,a,snap)=>{ if(snap) track("song_stopped",snap); },()=>{
     if(typeof pa==="undefined" || !pa || !pa.playing || songEnding) return null;   /* a song played to its end is not a stop */
     let part=""; try{ const n=document.getElementById("smNow"); part=n?String(n.textContent||"").trim():""; }catch(_){}
-    let song=""; try{ song=pa.song?(typeof songKey==="function"?songKey(pa.song):pa.song.title)||"":""; }catch(_){}
+    /* only a song from the app's own list is named; anything else is sent as "other", never its title */
+    let song="other"; try{ if(pa.song && typeof SONGS!=="undefined" && SONGS.indexOf(pa.song)>=0 && typeof songKey==="function") song=songKey(pa.song)||"other"; }catch(_){}
     return {song, part, tempo:Number(pa.bpm)||0,
       seconds:pa.started?Math.max(0,Math.round((Date.now()-pa.started)/1000)):0};
   });

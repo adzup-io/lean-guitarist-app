@@ -209,10 +209,10 @@ as $$
     case when t.last_day is not null and t.today - t.last_day >= 7 and t.streak_at_last >= 5
       then 'Had a ' || t.streak_at_last || '-day streak, then ' || (t.today - t.last_day) || ' days without practice (last practised ' || to_char(t.last_day, 'FMDD Mon YYYY') || ')'
     end,
-    (t.pd28 >= 12 or t.m28 >= 360 or t.score >= 80 or t.plan >= 21),
+    (t.pd28 >= 12 or t.secs28 >= 21600 or t.score >= 80 or t.plan >= 21),   -- six hours, from unrounded seconds
     nullif(concat_ws('; ',
       case when t.pd28 >= 12 then t.pd28 || ' practice days in the last 28 days' end,
-      case when t.m28 >= 360 then round(t.m28 / 60.0, 1) || ' hours of practice in the last 28 days' end,
+      case when t.secs28 >= 21600 then round(t.secs28 / 3600.0, 1) || ' hours of practice in the last 28 days' end,
       case when t.score >= 80 then 'campfire-ready score ' || t.score end,
       case when t.plan >= 21 then '21-day plan finished' end), '')
   from t
