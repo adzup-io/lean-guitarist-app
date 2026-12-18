@@ -456,7 +456,8 @@
       '<div class="rec-info"><b>'+title+'</b><small>'+whenText(t.at)+' &middot; <span id="recTime_'+t.id+'">'+(playing?"0:00 / ":"")+fmtSecs(t.secs)+'</span>'+(t.from==="playalong"?' &middot; with play-along':'')+'</small>'+
       '<div class="rec-bar"><i id="recBar_'+t.id+'"></i></div></div>'+
       '<div class="rec-acts"><button type="button" class="chip rec-keep '+(t.kept?'on':'')+'" aria-pressed="'+!!t.kept+'" onclick="LGRec.keep(\''+t.id+'\')">'+(t.kept?'&#9733; Kept':'&#9734; Keep')+'</button>'+
-      '<button type="button" class="chip rec-del'+(del?' on red':'')+'" onclick="LGRec.remove(\''+t.id+'\')">'+(del?'Delete? Tap again':'Delete')+'</button></div></li>';
+      '<button type="button" class="chip rec-del'+(del?' on red':'')+'" onclick="LGRec.remove(\''+t.id+'\')">'+(del?'Delete? Tap again':'Delete')+'</button>'+
+      (typeof LGReview!=="undefined"?LGReview.chip(t):'')+'</div></li>';
   }
   function render(){
     const box=$("recBox"); if(!box) return;
@@ -484,7 +485,7 @@
       '</div>'+
       '<div class="card rec-list"><div class="rec-lhead"><b>Your takes</b><small>'+(n?n+' of '+MAX+(kept?' &middot; '+kept+' kept':''):'')+'</small></div>'+
         (n?'<ul class="rec-takes" aria-live="polite">'+st.takes.map(takeRow).join("")+'</ul>':'<p class="f6-note">'+(st.loaded?'No takes yet. Your first one will show here.':'Loading...')+'</p>')+
-        '<p class="f6-note">Takes stay on this phone only: nothing is uploaded, and no one else hears them. Up to '+MAX+' are kept; a new one replaces your oldest take that isn\'t marked Keep. Clearing your browser\'s data for this app removes them.</p>'+
+        '<p class="f6-note">'+(typeof LGReview!=="undefined"?'Takes stay on this phone only: nothing is uploaded, and no one else hears them, unless you pay for a teacher review and choose to send one. ':'Takes stay on this phone only: nothing is uploaded, and no one else hears them. ')+'Up to '+MAX+' are kept; a new one replaces your oldest take that isn\'t marked Keep. Clearing your browser\'s data for this app removes them.</p>'+
         (n?'<button type="button" class="btn ghost rec-delall" onclick="LGRec.removeAll()">'+(st.confirmAll?'Delete all '+n+' takes? Tap again':'Delete all my takes')+'</button>':'')+
       '</div>';
     if(st.playing) tick();
@@ -496,7 +497,7 @@
     let was=sec.classList.contains("active");
     new MutationObserver(()=>{
       const on=sec.classList.contains("active"); if(on===was) return; was=on;
-      if(on){ refresh(); return; }
+      if(on){ refresh(); if(typeof LGReview!=="undefined") LGReview.refresh(); return; }
       if(st.from==="tool"&&st.phase!=="idle"&&st.phase!=="saving") finish("left");
       stopPlayback(true); st.confirmDel=null; st.confirmAll=false;
     }).observe(sec,{attributes:true,attributeFilter:["class"]});
@@ -506,6 +507,7 @@
   window.LGRec={open,start,stop,play,stopPlayback,remove,removeAll,keep,kind:setKind,auto:setAuto,list,refresh,
     paStart,paStopped,paToggle:paToggleRec,paChip,allTakes,isOn:()=>paRec,
     state:()=>({phase:st.phase,from:st.from,takes:st.takes.length,playing:st.playing?st.playing.id:null,msg:st.msg,heard:st.heard,floor:st.floor}),
-    MAX,MAX_SECS,_save:save};
+    MAX,MAX_SECS,_save:save,
+    audio:getAudio, render};   /* F11 (js/review.js): the sound of a take for its own player, and a redraw */
   render();
 })();
