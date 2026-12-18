@@ -140,6 +140,7 @@
     return { api_host:PH_HOST, defaults:"2026-05-30", person_profiles:"identified_only",
       before_send:beforeSend, mask_all_element_attributes:true, mask_all_text:true,   /* taps are recorded without the text of what was tapped */
       advanced_disable_flags:true, advanced_disable_decide:true,
+      enable_recording_console_log:false,   /* the project has console capture on; the app's own log lines are not for PostHog */
       session_recording:{maskAllInputs:true, maskTextSelector:"*"} };   /* recordings show the screens and the taps with every piece of text hidden: text a player typed is shown back in many places (own songs, setlist, notes) */
   }
 
