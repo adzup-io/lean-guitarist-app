@@ -90,7 +90,13 @@ function enRender(loading){
   g.style.display="flex";
   const sv=document.getElementById("enSaveBtn"); if(sv&&enSaving) sv.disabled=true;
 }
-function enToggle(){ if(!enState||enState.error||enSaving) return; enState.on=!enState.on; enRender(); }
+/* The switch is changed in place, not redrawn, so a keyboard or screen-reader user keeps their place on it. */
+function enToggle(){
+  if(!enState||enState.error||enSaving) return;
+  enState.on=!enState.on;
+  const sw=document.getElementById("enSw");
+  if(sw) sw.setAttribute("aria-checked",String(enState.on)); else enRender();
+}
 async function enSave(){
   if(!enState||enState.error||enSaving) return;
   if(!enSignedIn()||sbUser.id!==enLoadedFor){ toast("Please sign in again"); showSignin("signin"); return; }
