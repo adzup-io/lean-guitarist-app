@@ -181,6 +181,18 @@ live = true;
   await tap(page, '#enSw');
   await page.locator('#siBody button', { hasText: 'Back to the app' }).click();
   row(!(await gateUp()) && db.writes.length === 2, 'Back to the app', 'closes the screen without saving the change');
+  { // a stale screen: the emails were switched off somewhere else (the unsubscribe link in an email) while this screen showed on
+    const keep = db.row, n0 = db.writes.length;
+    db.row = Object.assign({ show_points: false, weekly_goal_min: 70 }, db.row || {}, { encouragement_emails: true });
+    await acct(); await tap(page, '#enOpenBtn'); await page.waitForSelector('#enSw');
+    db.row = Object.assign({}, db.row, { encouragement_emails: false });
+    await tap(page, '#enSaveBtn'); await page.waitForTimeout(800);
+    const st = await state();
+    row(db.writes.length === n0 && st.on === 'false' && st.screen === 'encourage', 'A stale screen', 'switched off elsewhere while it showed on: Save writes nothing, the switch now shows off, and the player is asked to check it');
+    await tap(page, '#enSaveBtn'); await page.waitForTimeout(800);
+    row(!(await gateUp()) && db.writes.length === n0, 'Save with the switch untouched', 'closes the screen and writes nothing');
+    db.row = keep;
+  }
 
   // the save is refused
   db.failWrite = true;

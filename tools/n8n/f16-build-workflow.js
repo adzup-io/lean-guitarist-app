@@ -228,7 +228,7 @@ const workflow = {
   name: 'LEA112 | App - encouragement emails (hourly)',
   active: false,
   nodes, connections,
-  settings: { saveDataErrorExecution: 'all', saveDataSuccessExecution: 'all', errorWorkflow: 'fj3dnh1Et1QkJus1', timezone: 'Australia/Brisbane', executionOrder: 'v1' },
+  settings: { saveDataErrorExecution: 'all', saveDataSuccessExecution: 'none', /* a finished run keeps no copy of its emails, links or practice figures; the sent log is the record. A failed run keeps its data so it can be fixed */ errorWorkflow: 'fj3dnh1Et1QkJus1', timezone: 'Australia/Brisbane', executionOrder: 'v1' },
   tags: [{ name: 'LEA112' }],
   meta: { draft: 'F16. Not in n8n. Built by tools/n8n/f16-build-workflow.js from tools/n8n/f16-encouragement.js. PAUSED is true in Settings.' },
 };

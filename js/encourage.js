@@ -43,6 +43,7 @@ const EN_TEXT={
   savedOn:"Saved. Encouragement emails are on",
   savedOff:"Saved. Encouragement emails are off",
   failed:"Couldn't save. Please try again",
+  changed:"This was changed since you opened it. Check it and save again",
   loadFailed:"We couldn't load this setting just now. Please check your connection and try again."
 };
 
@@ -116,9 +117,23 @@ async function enSave(){
   const screen=enScreen, row=enRow(sbUser.id,enState.on);
   enSaving=true; enRender();
   try{
-    if(typeof opsCost==="function") opsCost("encouragement emails: save");
-    const {error}=await sb.from("player_settings").upsert(row,{onConflict:"user_id"});
-    if(error) throw error;
+    /* Read what the account holds now. If it changed somewhere else since this screen opened
+       (the unsubscribe link in an email, another device), show that and write nothing: a stale
+       screen must never switch the emails back on. An untouched switch is never written. */
+    const cur=await sb.from("player_settings").select("encouragement_emails").eq("user_id",row.user_id).maybeSingle();
+    if(cur.error) throw cur.error;
+    const now=enIsOn(cur.data);
+    if(now!==enState.saved){
+      enSaving=false;
+      if(screen!==enScreen) return;
+      if(!enSame(row.user_id)){ closeSignin(); return; }
+      enState={on:now, saved:now}; enRender(); toast(EN_TEXT.changed); return;
+    }
+    if(row.encouragement_emails!==now){
+      if(typeof opsCost==="function") opsCost("encouragement emails: save");
+      const {error}=await sb.from("player_settings").upsert(row,{onConflict:"user_id"});
+      if(error) throw error;
+    }
     enSaving=false;
     if(screen!==enScreen) return;
     if(!enSame(row.user_id)){ closeSignin(); return; }

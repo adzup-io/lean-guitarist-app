@@ -4,7 +4,7 @@
    the emails". The block between the two "---- shared" lines is pasted into those nodes
    unchanged; tests/f16-rules.test.js tests it.
 
-   DRAFT. The job is not in n8n, and no wording here is approved. The wording's master copy is in
+   Wording approved by Cliff, 18 Dec 2026 ("Yes, all six"). The wording's master copy is in
    adzup-framework, Projects/LEA112_Lean_Guitarist/Email_Sequences/Emails/LEA112_ENC_Email_*.md;
    when Cliff changes a word there, the same word changes here.
 
@@ -124,10 +124,11 @@ function f16ReminderDay(f) {
 function f16PickOne(f, stat, sent, stop, opts) {
   opts = opts || {};
   const email = f16Lc(f.email), T = f.today, now = Date.parse(opts.now || new Date().toISOString());
+  // the off switch is read first, so a report always shows a switched-off player as switched off
+  if (f.encouragement_emails === false) return { skip: 'encouragement emails switched off', quiet: f.time_zone_known === false || (!opts.anyHour && Number(f.local_hour) !== F16.SEND_HOUR) };
   // no time zone on record yet (the app saves it when the player next opens it): never guess one
   if (f.time_zone_known === false) return { skip: 'no time zone known yet', quiet: true };
   if (!opts.anyHour && Number(f.local_hour) !== F16.SEND_HOUR) return { skip: 'not 6pm for this player', quiet: true };
-  if (f.encouragement_emails === false) return { skip: 'encouragement emails switched off' };
   if (!email || F16.STAFF.test(email)) return { skip: 'staff or test address' };
   if (stop && stop.has(email)) return { skip: 'on the do-not-email list' };
   if (F16.TYPO.test(email)) return { skip: 'typo domain' };
