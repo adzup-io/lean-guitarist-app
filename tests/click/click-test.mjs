@@ -2433,14 +2433,15 @@ try {
     v(80, 'Module 3: The Unlock (Days 8-14)', 3, 'The E minor chord'), v(81, 'Module 4: Performance Ready (Days 15-21)', 4, 'Common mistakes'),
     v(84, 'Finger Autopilot', 1, 'Finger Autopilot', 'finger-autopilot'),
   ];
-  let keys = [], member = false, founder = false, offers = OFFERS_FIX, srvProg = [];
-  await p.route(/\/rest\/v1\/rpc\/my_products/, r => r.request().method() === 'OPTIONS' ? J(r, 200, {}) : J(r, 200, keys));
+  let keys = [], member = false, founder = false, former = false, failAccess = false, failOwned = false, offers = OFFERS_FIX, srvProg = [];
+  await p.route(/\/rest\/v1\/rpc\/my_products/, r => r.request().method() === 'OPTIONS' ? J(r, 200, {}) : failOwned ? J(r, 503, { message: 'test: products down' }) : J(r, 200, keys));
   await p.route(/\/rest\/v1\/offers/, r => r.request().method() === 'OPTIONS' ? J(r, 200, {}) : J(r, 200, offers));
   await p.route(/\/rest\/v1\/lessons\?/, r => r.request().method() === 'OPTIONS' ? J(r, 200, {}) : J(r, 200, /product=not\.is\.null/.test(r.request().url()) ? LES.filter(l => keys.includes(l.product)) : []));
   await p.route(/\/rest\/v1\/access\?/, r => {
     if (r.request().method() === 'OPTIONS') return J(r, 200, {});
+    if (failAccess) return J(r, 503, { message: 'test: access down' });
     const one = /vnd\.pgrst\.object/.test(r.request().headers()['accept'] || '');
-    const row = { email: BUYER.email, first_name: 'Test', founder, library_granted: false, club_until: member ? new Date(Date.now() + 7 * 864e5).toISOString() : null, club_status: member ? 'active' : null };
+    const row = { email: BUYER.email, first_name: 'Test', founder, library_granted: false, club_until: member ? new Date(Date.now() + 7 * 864e5).toISOString() : former ? new Date(Date.now() - 864e5).toISOString() : null, club_status: member ? 'active' : former ? 'cancelled' : null };
     return J(r, 200, one ? row : [row]);
   });
   await p.route(/\/rest\/v1\/lesson_progress/, r => r.request().method() === 'GET' ? J(r, 200, srvProg) : (held++, J(r, 201, [])));
@@ -2535,6 +2536,54 @@ try {
   row(/Core Chord Formula done/.test(t) && /Lean Guitarist Club/.test(t) && /Try 7 days for \$1/.test(t), 'Offers: Home recommends the club once every course lesson is done', t.slice(0, 120));
   member = true; await show('home');
   row(!(await txt('#t-home .c5-rec')), 'Offers: not to a club member', 'none');
+
+  member = false;
+  // #more is used once: closing the tuner later (history.back) stays on the screen the player is on
+  await p.evaluate(() => { switchTab('home'); location.hash = '#more'; }); await sleep(300);
+  const used = await p.evaluate(() => ({ tab: document.querySelector('.tab.active').id, hash: location.hash }));
+  await p.evaluate(() => { switchTab('home'); location.hash = 'tuner'; }); await sleep(500);
+  const tunerUp = await p.evaluate(() => document.getElementById('tunerView').classList.contains('show'));
+  await p.evaluate(() => history.back()); await sleep(600);
+  const closed = await p.evaluate(() => ({ tab: document.querySelector('.tab.active').id, up: document.getElementById('tunerView').classList.contains('show') }));
+  row(used.tab === 't-more' && used.hash === '' && tunerUp && !closed.up && closed.tab === 't-home', 'Offers: #more is used once, so closing the tuner later does not reopen More', JSON.stringify({ used, tunerUp, closed }));
+
+  // a former club member is offered the club on the rejoin checkout, with no $1 week, on More and on Home
+  const FORMER = 'https://leanguitarist.com/club-rejoin-3741';
+  const clubBtn = sel => p.evaluate(s => { const c = document.querySelector(s); const a = c && c.querySelector('a.c5-btn'); return { href: a ? a.href : '', label: a ? a.innerText.trim() : '', text: c ? c.innerText.replace(/\s+/g, ' ') : '' }; }, sel);
+  keys = ['core-chord-formula']; former = true;
+  srvProg = [75, 77, 80, 81].map(id => ({ lesson_id: id, position_s: 0, seen: '', watched_s: 60, done_at: new Date().toISOString(), rev: 0 }));
+  await show('more'); const fm = await clubBtn('#t-more .c5-card[data-offer="club"]');
+  await show('home'); const fh = await clubBtn('#t-home .c5-rec');
+  row([fm, fh].every(x => x.href === FORMER && x.label === 'Join the club' && !/\$/.test(x.text)), 'Offers: a former club member goes to the rejoin checkout from More and Home, with no $1 week', JSON.stringify([fm, fh]).slice(0, 220));
+  former = false; srvProg = []; keys = [];
+
+  // nothing is sold before the app knows the player does not have it: a failed first read shows no buy button
+  const firstRead = tab => p.evaluate(async t => { const s = sbUser; sbUser = null; await LGClub.refresh(); LGCourse.reset(); Object.keys(localStorage).filter(k => k === 'lg_c2:' + s.id).forEach(k => localStorage.removeItem(k)); sbUser = s; await LGClub.refresh(); await LGCourse.load(true); await LGMore.load(true); switchTab(t); return [...document.querySelectorAll('#t-more .c5-card')].map(c => c.dataset.offer).join(','); }, tab);
+  const e1 = p.__errs.length; founder = true; failAccess = true;
+  const noClub = await firstRead('more');
+  row(noClub === 'finger-autopilot,rhythm-range-system,teacher-check,teacher-check-4,coaching-room', 'Offers: the club read fails, so neither the club nor Core Chord Formula is sold', noClub);
+  failAccess = false; founder = false; failOwned = true; keys = ['finger-autopilot'];
+  const noOwned = await firstRead('more');
+  row(noOwned === 'club,teacher-check,teacher-check-4,coaching-room', 'Offers: the owned-products read fails on a new device, so no course is sold', noOwned);
+  failOwned = false; await p.evaluate(() => LGCourse.load(true)); await sleep(300);
+  const nowKnown = await p.evaluate(() => [...document.querySelectorAll('#t-more .c5-card')].map(c => c.dataset.offer + (c.classList.contains('c5-own') ? ':own' : '')).join(','));
+  row(/finger-autopilot:own/.test(nowKnown) && /core-chord-formula(,|$)/.test(nowKnown), 'Offers: once that read comes back, More shows the courses by itself', nowKnown);
+  p.__errs.splice(e1); keys = []; // the app logs the failed reads on purpose
+
+  // the day-7 teacher check card on Home takes its price from the table, and Home draws without one
+  const day7 = () => p.evaluate(async () => {
+    const was = Object.assign({}, practiceDone); for (let d = 1; d <= 4; d++) practiceDone[d] = true;
+    LGOnboard.sessionReady({ id: sbUser.id, created_at: new Date(Date.now() - 9 * 864e5).toISOString() });
+    let threw = ''; try { switchTab('home'); renderHome(); } catch (e) { threw = String(e.message || e); }
+    const c = document.querySelector('#t-home .ob-tc'), out = { card: c ? c.querySelector('.k').textContent : '', threw };
+    for (let d = 1; d <= 4; d++) { if (was[d]) practiceDone[d] = was[d]; else delete practiceDone[d]; }
+    return out;
+  });
+  await show('home'); const d7 = await day7();
+  row(!d7.threw && /Teacher check · \$47/.test(d7.card), 'Offers: the day-7 teacher check card on Home shows the price from the table', JSON.stringify(d7));
+  offers = []; await show('home'); const d7n = await day7();
+  row(!d7n.threw && d7n.card === 'Teacher check', 'Offers: with no price loaded, the day-7 card and Home still draw', JSON.stringify(d7n));
+  offers = OFFERS_FIX; await show('more');
 
   // Core Chord Formula is never priced to a club member or a founder who does not own it
   keys = []; srvProg = []; member = true; founder = false; await show('more');

@@ -75,7 +75,12 @@ const LGMore=(()=>{
 
   const fresh=()=>okAt>0&&Date.now()-okAt<C5_CACHE_MS; /* prices and links older than 3 days are never shown, even in a page left open */
   const down=()=>(failed||(okAt>0&&!fresh()))&&!(fresh()&&offers.length); /* a failed read, or a copy past its age: say so and offer Try again */
-  const offer=k=>fresh()?offers.find(o=>o.key===k)||null:null;
+  /* a former club member rejoins on their own checkout, with no $1 week (js/club.js, Cliff 17 Dec 2026) */
+  function view(o){
+    const c=club();
+    return o.key==="club"&&c&&c.rejoining&&c.rejoining()?Object.assign({},o,{button:"Join the club", note:"", price:0, url:c5Url(c.joinUrl())}):o;
+  }
+  const offer=k=>{ const o=fresh()?offers.find(x=>x.key===k):null; return o?view(o):null; };
   function isCourse(k){ return C5_COURSES.indexOf(k)>=0; }
   /* owned: the product is on the buyer list, or (the club) the library is open */
   function owns(k){
@@ -88,7 +93,15 @@ const LGMore=(()=>{
     if(k!=="core-chord-formula"||owns(k)) return false;
     const c=club(); return !!(c&&((c.isFounder&&c.isFounder())||(c.isMember&&c.isMember())));
   }
-  const shown=()=>fresh()?offers.filter(o=>!hidden(o.key)):[];
+  /* Nothing is sold before the app knows this player does not have it: a course needs the owned products read,
+     the club needs the club read, and Core Chord Formula needs both. A failed read shows no buy button. */
+  function ready(k){
+    if(owns(k)) return true;
+    const c=club(), clubOk=!!(c&&c.known&&c.known());
+    if(isCourse(k)) return !!(course()&&course().known())&&(k!=="core-chord-formula"||clubOk);
+    return k!=="club"||clubOk;
+  }
+  const shown=()=>fresh()?offers.filter(o=>!hidden(o.key)&&ready(o.key)).map(view):[];
 
   /* ---------- the card ---------- */
   function picHtml(o,own){
@@ -163,7 +176,7 @@ const LGMore=(()=>{
 
   /* ---------- Recommended next ---------- */
   function recLine(k,why){
-    const o=offer(k); if(!o||owns(k)||hidden(k)||!signedIn()) return "";
+    const o=offer(k); if(!o||owns(k)||hidden(k)||!ready(k)||!signedIn()) return "";
     return '<div class="card c5-rec" data-offer="'+esc(o.key)+'"><div class="k">Recommended next</div><h3>'+esc(o.name)+'</h3><p>'+esc(why)+'</p>'+
       '<a class="btn ghost c5-btn" href="'+esc(o.url)+'" target="_blank" rel="noopener" onclick="c5Go('+esc(JSON.stringify(o.key))+')" onauxclick="c5Go('+esc(JSON.stringify(o.key))+')">'+esc(o.button)+'</a>'+
       (o.note?'<p class="c5-note">'+esc(o.note)+'</p>':"")+'</div>';
@@ -241,7 +254,7 @@ const LGMore=(()=>{
   window.addEventListener("pageshow",onReturn);
   if(club()&&club().onChange) club().onChange(()=>{ if(!signedIn()&&waiting) pause(); load(); onReturn(); redrawAll(); });
 
-  return { load, offer, failed:()=>down(), offers:()=>shown().slice(), owns, hidden, card, coursesHtml, linkHtml, render, shown:shownTab, recHtml, homeHtml, go, onReturn,
+  return { load, offer, failed:()=>down(), offers:()=>shown().slice(), owns, hidden, card, coursesHtml, linkHtml, render, shown:shownTab, recHtml, homeHtml, go, onReturn, redraw:redrawAll,
     checkNow:()=>checkNow().then(ok=>{ if(!ok&&waiting) toast("Not there yet"); }),
     tip:k=>{ tip=tip===k?null:k; redrawAll(); }, _waiting:()=>waiting, _stop:stopWaiting };
 })();
@@ -253,8 +266,13 @@ function c5Tip(k){ LGMore.tip(k); }
 function c5Retry(){ toast("Loading..."); LGMore.load(true); }
 function c5CheckNow(){ toast("Checking..."); LGMore.checkNow(); }
 /* The #more address opens the More screen: the "More from Lean Guitarist" button in the members'
-   portal (m.leanguitarist.com) links to app.leanguitarist.com/#more. */
-function c5FromAddress(){ if(location.hash==="#more") c5More(); }
+   portal (m.leanguitarist.com) links to app.leanguitarist.com/#more.
+   It is used once: left in the address it would reopen More when the tuner closes (history.back). */
+function c5FromAddress(){
+  if(location.hash!=="#more") return;
+  try{ history.replaceState(null,"",location.pathname+location.search); }catch(_){}
+  c5More();
+}
 window.addEventListener("hashchange",c5FromAddress);
 setTimeout(c5FromAddress,0);
 LGMore.load();

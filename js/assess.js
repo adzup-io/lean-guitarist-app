@@ -224,7 +224,7 @@ const LGAssess=(()=>{
     manage(member()?manageStep:"");
   }
 
-  return { extras, refresh, open, openSingle, manage, leave, checkpointOf, lastEx, skip:c=>{ skip(c); refresh(); }, _clearSkips:()=>{ Object.keys(skipMem).forEach(k=>delete skipMem[k]); }, cfg:AS_CFG };
+  return { extras, refresh, open, openSingle, price:()=>live(AS_CFG.single).price, manage, leave, checkpointOf, lastEx, skip:c=>{ skip(c); refresh(); }, _clearSkips:()=>{ Object.keys(skipMem).forEach(k=>delete skipMem[k]); }, cfg:AS_CFG };
 })();
 
 function asLessonExtras(l){ return LGAssess.extras(l); }
