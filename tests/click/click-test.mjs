@@ -37,9 +37,11 @@ const SB_KEY = 'sb-xoyatbnihfnbovnstewu-auth-token';
 const BUYER = { id: '00000000-0000-4000-8000-00000000c7e5', email: 'click-test-buyer@example.com' };
 const rows = [];
 let failed = 0;
-// the $12 Level 1 practice pack's checkout; packOnSale is set from the shipped config in the teacher check block
+// the $12 Level 1 practice pack's checkout; packOnSale is set from the shipped config in the teacher check block.
+// packStep: whether the cancel steps still have the pack step (Cliff, 18 Dec 2026: not at $12, so it comes out);
+// read from the shipped config, so this file passes against the app before and after the step is taken out.
 const PACK_URL = 'https://link.fastpaydirect.com/payment-link/6b0e5bdf21a48a3872d2add6';
-let packOnSale = false;
+let packOnSale = false, packStep = true;
 const row = (pass, control, what) => { rows.push([pass ? 'PASS' : 'FAIL', control, what]); if (!pass) failed++; };
 
 // ---------- where the app is ----------
@@ -1218,9 +1220,9 @@ try {
   // checkout (PACK_URL); the checks read which and expect that. The preview job runs this file from main against a
   // pull request's preview, so it must pass for both states. The checks below turn the switch off and on themselves,
   // and put it back as shipped at the end.
-  const shipped = await p.evaluate(() => ({ live: LGAssess.cfg.live, pack: LGAssess.cfg.practicePack.url }));
-  packOnSale = shipped.pack === PACK_URL;
-  row(shipped.live === true && (!shipped.pack || packOnSale), 'Teacher check: shipped switched on, with the practice pack ' + (packOnSale ? 'on its $12 checkout' : 'still off'), JSON.stringify(shipped));
+  const shipped = await p.evaluate(() => ({ live: LGAssess.cfg.live, step: !!LGAssess.cfg.practicePack, pack: LGAssess.cfg.practicePack ? LGAssess.cfg.practicePack.url : null }));
+  packStep = shipped.step; packOnSale = shipped.pack === PACK_URL;
+  row(shipped.live === true && (!shipped.pack || packOnSale), 'Teacher check: shipped switched on, with the practice pack ' + (!packStep ? 'taken out' : packOnSale ? 'on its $12 checkout' : 'still off'), JSON.stringify(shipped));
   await p.evaluate(() => { LGAssess.cfg.live = false; });
   const cp = await p.evaluate(() => [9101, 9102, 9103].map(id => LGAssess.checkpointOf(LGLessons.byId(id))));
   row(cp[0] === 0 && cp[1] === 10 && cp[2] === 0, 'Teacher check: the lesson reaching exercise 10 is checkpoint 1, the others are not', cp.join(', '));
@@ -1292,24 +1294,30 @@ try {
   row(!(await gate()), 'Teacher check: the offers sheet does not open outside the club', String(await gate()));
   row(!/Teacher check|Checkpoint/.test(await txt('#asSlot')), 'Teacher check: not shown to a player outside the club', (await txt('#asSlot')) || 'empty');
 
-  // the cancel steps: pause, then the practice pack, cancel on every step
+  // the cancel steps: pause, then the practice pack (while packStep), cancel on every step
   member = true; status = 'active'; await signIn(); await p.evaluate(() => showSignin('account')); await sleep(200);
   await p.tap('#siBody button:has-text("Manage my membership")'); await sleep(200);
   sh = await txt('#siBody');
   row(/Pause for one month/.test(sh) && /restarts one month after that, at \$19 a month/.test(sh) && /\$19 a month[^]*Charged in US dollars/.test(sh) && /Cancel my club/.test(sh) && /info@leanguitarist\.com/.test(sh), 'Cancel steps: Manage my membership opens the pause first (email while off), with cancel on the screen', sh.slice(0, 130));
   await shot('4-pause-step');
-  await p.tap('#siBody button:has-text("No thanks")'); await sleep(200);
-  sh = await txt('#siBody');
-  row(/Level 1 practice pack \$12/.test(sh) && /cancel my club/i.test(sh) && /Charged in US dollars/.test(sh) && (!packOnSale || (/Buying the pack does not cancel your club/.test(sh) && /after your club ends/.test(sh))), 'Cancel steps: No thanks shows the practice pack' + (packOnSale ? ', saying buying it does not cancel the club' : ''), sh.slice(0, 110));
-  await shot('5-practice-pack');
-  const packBtn = await p.evaluate(() => { const b = [...document.querySelectorAll('#siBody .as-btn')]; return b.filter(x => x.disabled && /Opening soon/.test(x.innerText)).length + ' disabled, links ' + document.querySelectorAll('#siBody a.as-btn').length; });
-  row(packBtn === '1 disabled, links 0', 'Cancel steps: while the switch is off, the practice pack reads Opening soon with no checkout link', packBtn);
-  await p.evaluate(() => { LGAssess.cfg.live = true; asManage('pack'); }); await sleep(150);
-  const packOn = await p.evaluate((u) => [...document.querySelectorAll('#siBody .as-btn')].filter(x => x.disabled && /Opening soon/.test(x.innerText)).length + ' disabled, links ' + [...document.querySelectorAll('#siBody a.as-btn')].filter(a => a.href === u && a.target === '_blank').length, PACK_URL);
-  await p.evaluate(() => { LGAssess.cfg.live = false; asManage('pack'); }); await sleep(150);
-  if (packOnSale) row(packOn === '0 disabled, links 1', 'Cancel steps: switched on, Get the practice pack opens its $12 checkout in a new tab', packOn);
-  else row(packOn === '1 disabled, links 0', 'Cancel steps: switched on, the practice pack still reads Opening soon with no checkout link', packOn);
-  await p.tap('#siBody button:has-text("cancel my club")'); await sleep(200);
+  if (packStep) {
+    await p.tap('#siBody button:has-text("No thanks")'); await sleep(200);
+    sh = await txt('#siBody');
+    row(/Level 1 practice pack \$12/.test(sh) && /cancel my club/i.test(sh) && /Charged in US dollars/.test(sh) && (!packOnSale || (/Buying the pack does not cancel your club/.test(sh) && /after your club ends/.test(sh))), 'Cancel steps: No thanks shows the practice pack' + (packOnSale ? ', saying buying it does not cancel the club' : ''), sh.slice(0, 110));
+    await shot('5-practice-pack');
+    const packBtn = await p.evaluate(() => { const b = [...document.querySelectorAll('#siBody .as-btn')]; return b.filter(x => x.disabled && /Opening soon/.test(x.innerText)).length + ' disabled, links ' + document.querySelectorAll('#siBody a.as-btn').length; });
+    row(packBtn === '1 disabled, links 0', 'Cancel steps: while the switch is off, the practice pack reads Opening soon with no checkout link', packBtn);
+    await p.evaluate(() => { LGAssess.cfg.live = true; asManage('pack'); }); await sleep(150);
+    const packOn = await p.evaluate((u) => [...document.querySelectorAll('#siBody .as-btn')].filter(x => x.disabled && /Opening soon/.test(x.innerText)).length + ' disabled, links ' + [...document.querySelectorAll('#siBody a.as-btn')].filter(a => a.href === u && a.target === '_blank').length, PACK_URL);
+    await p.evaluate(() => { LGAssess.cfg.live = false; asManage('pack'); }); await sleep(150);
+    if (packOnSale) row(packOn === '0 disabled, links 1', 'Cancel steps: switched on, Get the practice pack opens its $12 checkout in a new tab', packOn);
+    else row(packOn === '1 disabled, links 0', 'Cancel steps: switched on, the practice pack still reads Opening soon with no checkout link', packOn);
+    await p.tap('#siBody button:has-text("cancel my club")'); await sleep(200);
+  } else {
+    sh = await txt('#siBody');
+    row(!/practice pack/i.test(sh) && !/No thanks/.test(sh), 'Cancel steps: the pause step offers no practice pack and no No thanks step', sh.slice(0, 130));
+    await p.tap('#siBody button:has-text("Cancel my club")'); await sleep(200);
+  }
   sh = await txt('#siBody');
   row(/stay open until \d+ \w+ 20\d\d/.test(sh) && /info@leanguitarist\.com/.test(sh), 'Cancel steps: Cancel my membership shows the end date and how to cancel', sh.slice(0, 130));
   // LGC rejoin: the line shows only once the rejoin checkout is set (LGClub.REJOIN_URL), never a price number
@@ -1326,7 +1334,7 @@ try {
   const order = await p.evaluate(async () => {
     const was = LGAssess.cfg.live; LGClub.REJOIN_URL = 'https://leanguitarist.com/club-rejoin-3741'; LGAssess.cfg.live = true;
     const has = () => (document.getElementById('siBody').innerText || '').includes('rejoining later costs more');
-    asManage('pause'); const onPause = has(); asManage('pack'); const onPack = has();
+    asManage('pause'); const onPause = has(); let onPack = false; if (LGAssess.cfg.practicePack) { asManage('pack'); onPack = has(); }
     asManage('cancel'); const line = document.querySelector('#siBody .as-rejoin'), btn = document.getElementById('asLeave');
     const before = !!(line && btn && (line.compareDocumentPosition(btn) & Node.DOCUMENT_POSITION_FOLLOWING));
     LGAssess.cfg.live = was; return { onPause, onPack, before, btn: btn ? btn.innerText.trim() : '' };
@@ -1341,7 +1349,8 @@ try {
   await p.evaluate(() => closeSignin());
   status = 'trial'; await signIn(); await p.evaluate(() => asManage()); await sleep(200);
   sh = await txt('#siBody'); await p.evaluate(() => closeSignin());
-  row(!/Pause for one month/.test(sh) && /practice pack/.test(sh), 'Cancel steps: on the 7-day trial there is no pause, the pack comes first', sh.slice(0, 80));
+  if (packStep) row(!/Pause for one month/.test(sh) && /practice pack/.test(sh), 'Cancel steps: on the 7-day trial there is no pause, the pack comes first', sh.slice(0, 80));
+  else row(!/Pause for one month/.test(sh) && !/practice pack/i.test(sh) && /Cancel my membership/.test(sh), 'Cancel steps: on the 7-day trial there is no pause and no pack, the cancel step comes first', sh.slice(0, 80));
   status = 'cancelled'; await signIn(); await p.evaluate(() => showSignin('account')); await sleep(200);
   const hasManage = /Manage my membership/.test(await txt('#siBody'));
   await p.evaluate(() => asManage()); await sleep(200); sh = await txt('#siBody'); await p.evaluate(() => closeSignin());
