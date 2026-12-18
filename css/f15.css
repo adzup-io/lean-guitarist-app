@@ -1,0 +1,28 @@
+/* F15: the weekly practice board (js/board.js) */
+.bd-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.bd-head b{font-size:17px}
+.bd-head span{font-size:13px;color:var(--muted)}
+.bd-count{margin:8px 0 4px;font-size:12px;color:var(--muted)}
+.bd-list{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-direction:column;gap:4px}
+.bd-row{display:grid;grid-template-columns:28px 1fr auto auto;gap:8px;align-items:center;font-size:14px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:#fff}
+.bd-row.me{background:#fff6e0;border-color:#e8b931;font-weight:700}
+.bd-pl{font-weight:700;color:var(--red);text-align:center}
+.bd-nm{min-width:0;overflow-wrap:anywhere;white-space:normal}
+.bd-nm i{font-style:normal;font-size:11px;font-weight:700;color:var(--muted);margin-left:4px}
+.bd-mn{font-weight:700;white-space:nowrap}
+.bd-dy{font-size:12px;color:var(--muted);white-space:nowrap;min-width:46px;text-align:right}
+.bd-gap{text-align:center;color:var(--muted);line-height:1}
+.bd-rule{margin-top:10px}
+.bd-btn{margin-top:12px;width:100%;justify-content:center}
+.gate .bd-left{text-align:left;margin-bottom:10px}
+.gate .bd-err{color:var(--red);font-weight:600;min-height:0}
+.gate .bd-err:empty{display:none}
+.gate .bd-opts{display:flex;flex-direction:column;gap:6px;margin:6px 0 10px}
+.gate .bd-opt{display:flex;align-items:center;gap:10px;text-align:left;border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:14px;cursor:pointer;min-height:44px}
+.gate .bd-opt.on{border-color:var(--blue);background:#f3f7ff}
+.gate .bd-opt input{width:20px;height:20px;margin:0;flex:0 0 auto;accent-color:var(--blue)}
+.gate .bd-opt span{display:flex;flex-direction:column}
+.gate .bd-opt small{font-size:12px;color:var(--muted);font-weight:400}
+.gate .bd-opt:focus-within{outline:3px solid var(--blue);outline-offset:2px}
+.gate .bd-init{max-width:64px;text-transform:uppercase;text-align:center}
+@media (max-width:360px){.bd-row{grid-template-columns:24px 1fr auto;}.bd-dy{grid-column:2/-1;text-align:left}}

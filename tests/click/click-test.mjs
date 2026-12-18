@@ -2259,6 +2259,70 @@ try {
   for (const re of [/\/rest\/v1\/practice_log/, /\/rest\/v1\/rpc\/practice_points_before/, /\/rest\/v1\/milestones/, /\/rest\/v1\/player_settings/]) await p.unroute(re);
 } catch (e) { row(false, 'Milestones checks', String(e.message || e).split('\n')[0]); }
 
+// ---------- 13. the weekly practice board (F15) ----------
+// A signed-in player, with the board answered here as public.practice_board() answers it: only joined players, by the
+// name they picked, with their minutes and days. Two other players have joined (one under a nickname); a third has
+// not, so never shows. The player's own board choice is answered as public.player_settings holds it. The player joins
+// under a nickname (a rude one is refused first), shows on the board, then leaves and is off it on the next read.
+// Nothing is written to Supabase.
+if (process.env.CT_PROGRESS) console.error('[section 13: weekly board]', Math.round((Date.now() - t0) / 1000), 's');
+try {
+  const p = pages[1] || page;
+  const J = (r, s, b) => r.fulfill({ status: s, contentType: 'application/json', body: JSON.stringify(b) });
+  const one = r => /vnd\.pgrst\.object/.test(r.request().headers()['accept'] || '');
+  let set = null; const writes = []; let reads = 0;
+  const others = [{ name: 'Strum King', minutes: 120, days: 3 }, { name: 'Anna S.', minutes: 50, days: 2 }];   // Cara has not joined
+  const mineName = () => set && set.on_board ? (set.board_name_style === 'nickname' ? set.nickname : 'Test') : null;
+  await p.route(/\/rest\/v1\/rpc\/practice_board/, r => {
+    reads++;
+    const all = others.map(x => ({ ...x, me: false }));
+    if (mineName()) all.push({ name: mineName(), minutes: 64, days: 4, me: true });
+    all.sort((a, b) => b.minutes - a.minutes || b.days - a.days);
+    return J(r, 200, all.map((x, i) => ({ place: i + 1, ...x, players: all.length })));
+  });
+  await p.route(/\/rest\/v1\/player_settings/, r => {
+    const q = r.request();
+    if (q.method() === 'GET') return one(r) ? J(r, 200, set) : J(r, 200, set ? [set] : []);
+    held++; let b = {}; try { b = JSON.parse(q.postData() || '{}'); } catch (_) {} b = Array.isArray(b) ? b[0] : b; writes.push(b); set = { ...(set || {}), ...b }; return J(r, 201, []);
+  });
+  const names = () => p.evaluate(() => [...document.querySelectorAll('#bdCard .bd-row')].map(x => x.querySelector('.bd-nm').textContent + '|' + x.querySelector('.bd-mn').textContent + (x.classList.contains('me') ? '|me' : '')));
+  await fresh(p);
+  await p.evaluate(() => switchTab('ready'));
+  await p.waitForSelector('#bdCard .bd-row', { timeout: 10000 });
+  const n0 = await names(), btn0 = await p.textContent('#bdOpenBtn');
+  row(n0.length === 2 && /Strum King\|120 min/.test(n0[0]) && /Anna S\.\|50 min/.test(n0[1]) && !n0.some(x => /Cara/.test(x)) && /Join the weekly board/.test(btn0),
+    'Weekly board: Progress shows the two joined players by their chosen names, most minutes first; the one not joined never shows', n0.join(', '));
+  await p.click('#bdOpenBtn'); await p.waitForSelector('#bdJoinSw', { timeout: 5000 });
+  const sw0 = await p.getAttribute('#bdJoinSw', 'aria-checked');
+  await p.click('#bdJoinSw'); await p.waitForSelector('input[name="bdStyle"]', { timeout: 5000 });
+  const def = await p.evaluate(() => { const c = document.querySelector('input[name="bdStyle"]:checked'); return c && c.value; }), shown0 = await p.textContent('#bdShown');
+  row(sw0 === 'false' && def === 'first' && /Test/.test(shown0), 'Weekly board: Join is off to start; switched on, the name pick starts at first name only', `switch ${sw0}, pick ${def}, "${shown0.trim()}"`);
+  await p.click('input[name="bdStyle"][value="nickname"]'); await p.waitForSelector('#bdNick');
+  await p.fill('#bdNick', 'F4ck Face'); await p.click('#bdSaveBtn'); await sleep(300);
+  const err = await p.textContent('#bdErr');
+  row(/can't be used/.test(err) && writes.length === 0, 'Weekly board: a rude nickname is refused before anything is saved', `"${err.trim()}", ${writes.length} saves`);
+  await p.fill('#bdNick', 'Picker Pete'); await p.click('#bdSaveBtn'); await sleep(1500);
+  const w1 = writes[writes.length - 1] || {};
+  const n1 = await names();
+  row(w1.on_board === true && w1.board_name_style === 'nickname' && w1.nickname === 'Picker Pete' && !!w1.time_zone && n1.some(x => x === 'Picker Pete you|64 min|me'),
+    'Weekly board: joining under a nickname saves it with the time zone, and the player shows on the board as "Picker Pete"', `${JSON.stringify(w1)}; ${n1.join(', ')}`);
+  const btn1 = await p.textContent('#bdOpenBtn');
+  await p.click('#bdOpenBtn'); await p.waitForSelector('#bdJoinSw');
+  const sw1 = await p.getAttribute('#bdJoinSw', 'aria-checked');
+  const before = reads;
+  await p.click('#bdJoinSw'); await p.click('#bdSaveBtn'); await sleep(1500);
+  const w2 = writes[writes.length - 1] || {}, n2 = await names();
+  row(/Board settings/.test(btn1) && sw1 === 'true' && w2.on_board === false && reads > before && !n2.some(x => /Picker|me/.test(x)),
+    'Weekly board: leaving saves at once and the board read straight after no longer has the player', `${JSON.stringify({ on_board: w2.on_board })}; ${n2.join(', ')}`);
+  // the account screen opens the same settings
+  await p.click('[aria-label="Your account"]'); await p.waitForSelector('.gate button:has-text("Weekly practice board")', { timeout: 5000 });
+  await p.click('.gate button:has-text("Weekly practice board")'); await p.waitForSelector('#bdJoinSw', { timeout: 5000 });
+  const sw2 = await p.getAttribute('#bdJoinSw', 'aria-checked');
+  await p.click('.gate button:has-text("Back to the app")'); await sleep(300);
+  row(sw2 === 'false', 'Weekly board: the account screen opens the board settings, showing the player off the board', `switch ${sw2}`);
+  for (const re of [/\/rest\/v1\/rpc\/practice_board/, /\/rest\/v1\/player_settings/]) await p.unroute(re);
+} catch (e) { row(false, 'Weekly board checks', String(e.message || e).split('\n')[0]); }
+
 // ---------- 11. the course shelves (C2) ----------
 // A signed-in player, with the course and its bumps answered here the way the database answers them:
 // a product's lessons come back only for an owner, a course video address is refused with reason

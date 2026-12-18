@@ -135,6 +135,7 @@ function renderProgressCard(S){
       <p class="hm-note">A day counts when you practise at least 1 minute on the timer or tick a day of the 21-day plan. Each week, Monday to Sunday, up to 2 days off are rest days and keep your streak going; a third day off ends it.</p>
     </div>`;
   if(typeof msAfterRender==="function") msAfterRender(S);
+  if(typeof bdAfterRender==="function") bdAfterRender(S);
 }
 
 /* js/core.js switchTab() calls this after a tab is shown. */
