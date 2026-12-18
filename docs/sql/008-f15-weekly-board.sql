@@ -47,8 +47,8 @@ grant update (user_id, on_board, board_name_style, nickname, board_first, board_
 -- ---------- names: tidy, then check against the word list ----------
 -- The list is kept in step with BD_BLOCK in js/board.js (tests/f15-rules.test.js checks they
 -- match). "any": refused wherever it appears once spaces are taken out and look-alike digits
--- are read as letters (sh1t), letters said more than once count once (shiiit), and a word
--- with no vowels (fck) is also looked for with the vowels taken out (f4ck). "word": refused
+-- are read as letters (sh1t), letters said more than once count once (shiiit), and
+-- "fck" is also looked for with the vowels taken out (f4ck). "word": refused
 -- only as a whole word, because it sits inside ordinary words (class, bassist, Dickens,
 -- therapist). "name": refused as a whole name, so nobody passes as staff. "real": first names
 -- that hold an "any" word (Harshit, Nazir), taken out before that check. "alone": first names
@@ -69,11 +69,17 @@ declare
     'homo','queer','negro','jap','paki'];
   name_words text[] := array['admin','administrator','moderator','mod','staff','support','official','leanguitarist',
     'lean guitarist','joakim','joakim groesvik','groesvik','teacher','coach','owner','system','anonymous'];
-  real_words text[] := array['harshit','harshita','akshit','akshita','rakshit','rakshita','arshit','nishit','nishita',
-    'ishit','ishita','dikshit','dikshita','kshitij','kshitiz','yoshito','yoshitaka',
-    'yoshiteru','toshitaka','nazir','nazira','nazirah','nazim','nazima','nazia','nazif',
-    'naziha','nazish','ignazio','ignazia','fuki','fukuko','fukumi','pornchai','pornthip',
-    'porntip','pornpan','siriporn','somporn','supaporn','suporn','wanporn'];
+  real_words text[] := array['akshit','akshita','akshith','akshitha','amporn','arshit','dikshit','dikshita','dikshith',
+    'fuki','fukiko','fukue','fukuko','fukumi','harshit','harshita','harshith','harshitha',
+    'ignazia','ignazio','inazio','ishit','ishita','ishitha','jiraporn','kanyaporn','kshitij',
+    'kshitiz','lakshit','lakshita','lakshith','lakshitha','mahboob','mahbooba','mehboob',
+    'mehbooba','nattaporn','nazia','nazif','nazih','naziha','nazik','nazim','nazima',
+    'nazimuddin','nazir','nazira','nazirah','naziruddin','nazish','nishit','nishita','nishith',
+    'nishitha','parikshit','patcharaporn','piyaporn','pornchai','pornpan','pornsak','pornsiri',
+    'pornthip','porntida','porntip','rakshit','rakshita','rakshith','rakshitha','ratchaporn',
+    'sasiporn','siriporn','somporn','supaporn','suporn','suwaporn','thanaporn','toshitaka',
+    'toshito','umaporn','wannaporn','wanporn','wilaiporn','yoshitada','yoshitaka','yoshiteru',
+    'yoshito','yoshitomo','yoshitsugu'];
   alone_words text[] := array['dick','ho'];
   t text; squashed text; rest text; w text;
 begin
@@ -86,7 +92,7 @@ begin
   foreach w in array any_words loop
     if position(w in rest) > 0
        or (w !~ '(.)\1' and position(w in regexp_replace(rest, '(.)\1+', '\1', 'g')) > 0)
-       or (w !~ '[aeiouy]' and position(w in regexp_replace(rest, '[aeiouy]', '', 'g')) > 0) then return false; end if;
+       or (w = 'fck' and position(w in regexp_replace(rest, '[aeiouy]', '', 'g')) > 0) then return false; end if;
   end loop;
   foreach w in array word_words loop
     if w = any(string_to_array(t, ' ')) or w = squashed then return false; end if;

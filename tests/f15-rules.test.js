@@ -24,9 +24,9 @@ eq("nickname pattern matches the database", re("nickname !~ '\\^\\[([^\\]]*)\\]\
 eq("first name pattern matches the database", re("board_first !~ '\\^\\[([^\\]]*)\\]\\{2,20\\}\\$'"), "A-Za-zÀ-ÖØ-öø-ÿĀ-ž'' -");
 
 /* rude words refused, look-alikes too; ordinary names and words containing a short one kept */
-const bad=["Fuck","f u c k","F4ck","sh1t","Big Dick","ass","Shiiit","Admin","Joakim","Lean Guitarist","Kys","Bitchy","Nazi Rock","Nazi Nazir","Harshit Shit","Sh Harshit it","My Dick"];
+const bad=["Fuck","f u c k","F4ck","sh1t","Big Dick","ass","Shiiit","Admin","Joakim","Lean Guitarist","Kys","Bitchy","Nazi Rock","Nazi Nazir","Harshit Shit","Sh Harshit it","My Dick","kkk","K K K"];
 eq("refused: rude words, spaced or with look-alike digits, and staff names", bad.filter(B.bdNameOk), []);
-const good=["Cliff","Bob","Nigel","Dickens","Classy","Bassist","Grasshopper","Therapist Tom","Torpedo","Analog Al","Document","Hello","Sam 77","Scott","Matsu","Penny","Shelly","Hancock","Moderato","Dick","Nazir 7","Harshit Kumar","Anne-Akshita"].concat(B.BD_BLOCK.real);
+const good=["Cliff","Bob","Nigel","Dickens","Classy","Bassist","Grasshopper","Therapist Tom","Torpedo","Analog Al","Document","Hello","Sam 77","Scott","Matsu","Penny","Shelly","Hancock","Moderato","Dick","Nazir 7","Harshit Kumar","Anne-Akshita","Kikuko","Nikki Kay","Mikko K"].concat(B.BD_BLOCK.real);
 eq("kept: names and ordinary words with a short rude word inside them", good.filter(n=>!B.bdNameOk(n)), []);
 
 /* a nickname is 2 to 20 letters, digits or spaces, not on the list */

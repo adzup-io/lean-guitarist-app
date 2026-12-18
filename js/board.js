@@ -28,11 +28,17 @@ const BD_BLOCK={
     'homo','queer','negro','jap','paki'],
   name:['admin','administrator','moderator','mod','staff','support','official','leanguitarist',
     'lean guitarist','joakim','joakim groesvik','groesvik','teacher','coach','owner','system','anonymous'],
-  real:['harshit','harshita','akshit','akshita','rakshit','rakshita','arshit','nishit','nishita',
-    'ishit','ishita','dikshit','dikshita','kshitij','kshitiz','yoshito','yoshitaka',
-    'yoshiteru','toshitaka','nazir','nazira','nazirah','nazim','nazima','nazia','nazif',
-    'naziha','nazish','ignazio','ignazia','fuki','fukuko','fukumi','pornchai','pornthip',
-    'porntip','pornpan','siriporn','somporn','supaporn','suporn','wanporn'],
+  real:['akshit','akshita','akshith','akshitha','amporn','arshit','dikshit','dikshita','dikshith',
+    'fuki','fukiko','fukue','fukuko','fukumi','harshit','harshita','harshith','harshitha',
+    'ignazia','ignazio','inazio','ishit','ishita','ishitha','jiraporn','kanyaporn','kshitij',
+    'kshitiz','lakshit','lakshita','lakshith','lakshitha','mahboob','mahbooba','mehboob',
+    'mehbooba','nattaporn','nazia','nazif','nazih','naziha','nazik','nazim','nazima',
+    'nazimuddin','nazir','nazira','nazirah','naziruddin','nazish','nishit','nishita','nishith',
+    'nishitha','parikshit','patcharaporn','piyaporn','pornchai','pornpan','pornsak','pornsiri',
+    'pornthip','porntida','porntip','rakshit','rakshita','rakshith','rakshitha','ratchaporn',
+    'sasiporn','siriporn','somporn','supaporn','suporn','suwaporn','thanaporn','toshitaka',
+    'toshito','umaporn','wannaporn','wanporn','wilaiporn','yoshitada','yoshitaka','yoshiteru',
+    'yoshito','yoshitomo','yoshitsugu'],
   alone:['dick','ho']
 };
 const BD_REAL_RE=new RegExp("(^|[ '-])("+BD_BLOCK.real.join("|")+")(?=$|[ '-])","g");
@@ -49,7 +55,7 @@ function bdNameOk(s){
   const sq=t.replace(/ /g,""), words=t.split(" ");
   const rest=t.replace(BD_REAL_RE,"$1").replace(/ /g,""), once=rest.replace(/(.)\1+/g,"$1");
   const bare=rest.replace(/[aeiouy]/g,"");
-  if(BD_BLOCK.any.some(w=>rest.indexOf(w)>=0 || (!/(.)\1/.test(w) && once.indexOf(w)>=0) || (!/[aeiouy]/.test(w) && bare.indexOf(w)>=0))) return false;
+  if(BD_BLOCK.any.some(w=>rest.indexOf(w)>=0 || (!/(.)\1/.test(w) && once.indexOf(w)>=0) || (w==="fck" && bare.indexOf(w)>=0))) return false;
   if(BD_BLOCK.word.some(w=>words.indexOf(w)>=0 || w===sq)) return false;
   if(BD_BLOCK.name.some(w=>w===t || w.replace(/ /g,"")===sq)) return false;
   return true;
