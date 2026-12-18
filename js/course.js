@@ -68,7 +68,7 @@ function c2ForFp(l,pairs){
 }
 
 const LGCourse=(()=>{
-  let owned=[], list=[], dataFor="", loading=null, lastLoad=0;
+  let owned=[], list=[], dataFor="", loading=null, lastLoad=0, saved=false; /* saved: this device kept a copy for this player */
   const open={};  /* product key -> shelf open or not (the first shelf opens by default) */
   const LL=()=>typeof LGLessons!=="undefined"?LGLessons:null;
   function signedIn(){ return !!(typeof sb!=="undefined" && sb && typeof sbUser!=="undefined" && sbUser && typeof accessOk!=="undefined" && accessOk); }
@@ -81,12 +81,14 @@ const LGCourse=(()=>{
   /* what this device kept for this player, so the shelf draws at once and offline */
   function read(){
     const u=uid(); if(dataFor===u) return;
-    dataFor=u; owned=[]; list=[]; lastLoad=0;
+    dataFor=u; owned=[]; list=[]; lastLoad=0; saved=false;
     if(!u) return;
-    try{ const c=JSON.parse(localStorage.getItem(C2_CACHE+u)); if(c&&Array.isArray(c.owned)&&Array.isArray(c.list)){ owned=c.owned.filter(k=>typeof k==="string"); list=c.list.filter(l=>l&&l.id!=null&&l.product&&owned.indexOf(l.product)>=0); } }catch(_){}
+    try{ const c=JSON.parse(localStorage.getItem(C2_CACHE+u)); if(c&&Array.isArray(c.owned)&&Array.isArray(c.list)){ saved=true; owned=c.owned.filter(k=>typeof k==="string"); list=c.list.filter(l=>l&&l.id!=null&&l.product&&owned.indexOf(l.product)>=0); } }catch(_){}
   }
   function keep(){ const u=uid(); if(!u) return; try{ localStorage.setItem(C2_CACHE+u,JSON.stringify({at:Date.now(),owned,list})); }catch(_){} }
-  function stamp(){ return JSON.stringify([owned,list.map(l=>[l.id,l.position,l.title,l.module,l.seconds,l.vault,l.words?1:0,(l.downloads||[]).length])]); }
+  /* what this player owns is known: read this session, or kept on this device (C5 shows no price before this) */
+  function known(){ read(); return !!uid()&&(saved||lastLoad>0); }
+  function stamp(){ return JSON.stringify([known(),owned,list.map(l=>[l.id,l.position,l.title,l.module,l.seconds,l.vault,l.words?1:0,(l.downloads||[]).length])]); }
 
   function load(force){
     read();
@@ -111,7 +113,7 @@ const LGCourse=(()=>{
       }catch(e){ if(missing(e)){ if(uid()===u){ owned=[]; list=[]; lastLoad=Date.now(); } } else err("course: read shelves",e); }
       return list;
     })();
-    loading.finally(()=>{ loading=null; if(stamp()!==before){ const l=LL(); if(l&&l.redrawRows) l.redrawRows(); if(typeof renderHome==="function") renderHome(); } });
+    loading.finally(()=>{ loading=null; if(stamp()!==before){ const l=LL(); if(l&&l.redrawRows) l.redrawRows(); if(typeof renderHome==="function") renderHome(); if(typeof LGMore!=="undefined") LGMore.redraw(); } });
     return loading;
   }
 
@@ -193,7 +195,7 @@ const LGCourse=(()=>{
   const forFp=l=>c2ForFp(l,typeof DR_PAIRS!=="undefined"?DR_PAIRS:[]);
 
   function reset(){ dataFor=""; read(); }
-  return { load, owns, byId, list:()=>{ read(); return list; }, lessonsOf, playable, hasVideo:playable, counts, shelves, next:nextAfter, carryOn, today,
+  return { load, owns, known, byId, list:()=>{ read(); return list; }, lessonsOf, playable, hasVideo:playable, counts, shelves, next:nextAfter, carryOn, today,
     kicker, lockHtml, extrasHtml, shelvesHtml, forFp, name, reset, owned:()=>{ read(); return owned.slice(); },
     toggle:(k,o)=>{ open[k]=!!o; } };
 })();

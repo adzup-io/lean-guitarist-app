@@ -280,8 +280,8 @@ const LGOnboard=(()=>{
     const u=uid();
     if(!u || madeFor!==u || !madeAt || typeof LGAssess==="undefined" || !LGAssess.openSingle) return "";
     if(flag("tc_hide") || planTicks()<OB_TC_TICKS || Date.now()-madeAt < OB_TC_DAYS*86400000) return "";
-    const c=LGAssess.cfg;
-    return '<div class="card ob-tc"><span class="k">'+esc(c.name)+' &middot; '+esc(c.single.price)+'</span>'+
+    const c=LGAssess.cfg, price=LGAssess.price?LGAssess.price():""; /* from the offers table (js/more.js); left out until it has loaded */
+    return '<div class="card ob-tc"><span class="k">'+esc(c.name)+(price?' &middot; '+esc(price):'')+'</span>'+
       '<b>A week in. Want a teacher\'s eye on your playing?</b>'+
       '<small>'+c.minutes+' minutes on Zoom: a teacher watches you play and gives you a plan for what to work on next.</small>'+
       '<div class="ob-rmbtns"><button class="btn" type="button" onclick="obTeacherCheck()">See the teacher check</button>'+

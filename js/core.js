@@ -157,6 +157,7 @@ const TABS=[
  {id:"home",label:"Home",nav:1,icon:`<path d="M12 3 2 11h3v9h5v-6h4v6h5v-9h3z"/>`},
  {id:"lessons",label:"Lessons",nav:1.5,icon:`<path d="M4 5h11a2 2 0 0 1 2 2v12H6a2 2 0 0 1-2-2zm4 3v6l5-3zM19 8h1.5v12.5H7V19h12z"/>`},
  {id:"lesson",label:"Lesson",parent:"lessons",icon:""},
+ {id:"more",label:"More from Lean Guitarist",parent:"lessons",icon:""},
  {id:"tools",label:"Tools",nav:4,icon:`<path d="M22.7 19 13.6 9.9a6.3 6.3 0 0 0-1.5-6.7A6.5 6.5 0 0 0 5 1.8l4.3 4.3-3 3L1.8 4.9a6.4 6.4 0 0 0 1.4 7.2 6.3 6.3 0 0 0 6.7 1.5l9.1 9.1a1 1 0 0 0 1.4 0l2.3-2.3a1 1 0 0 0 0-1.4z"/>`},
  {id:"routine",label:"10-minute routine",parent:"tools",desc:"Today's routine from the 21-day plan, step by step",icon:`<path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm1 11h-5v-2h3V6h2z"/>`},
  {id:"drill",label:"Chord drill",parent:"tools",desc:"One minute, two chords: count your changes",icon:`<path d="M7 7h10l-3-3 1.4-1.4L21 8l-5.6 5.4L14 12l3-3H7zm10 10H7l3 3-1.4 1.4L3 16l5.6-5.4L10 12l-3 3h10z"/>`},
