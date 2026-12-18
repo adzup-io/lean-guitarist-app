@@ -87,7 +87,7 @@ row(/^[0-9a-f-]{36}$/.test(uid), 'Signed in on the preview through the test link
 // the question: the app asks before it tracks
 const ask = A.p.locator('#udAsk');
 const askTxt = (await ask.count()) ? (await ask.innerText()).replace(/\s+/g, ' ').trim() : '';
-row(askTxt === "Help us make the app better? We'll see how you use it, never your name, email or what you type. Yes Not now", 'Signed in, never asked: the question shows with the approved words and its two buttons', askTxt);
+row(askTxt.replace(/\s+/g, ' ').trim() === "We've updated our privacy policy. Read it Help us make the app better? We'll see how you use it, never your name, email or what you type. Yes Not now", 'Signed in, never asked: the one-line policy notice and the question show with the approved words and the two buttons', askTxt);
 await A.p.click('#nav-practice'); await sleep(1500); await A.p.click('#nav-home'); await sleep(4000);
 row(A.all.length === 0 && (await libTag(A)) === 0 && !(await A.p.evaluate(() => !!(window.posthog && window.posthog.__loaded))), 'Before an answer: the app is used, and no request of any kind goes to PostHog (not even the library download)', A.all.length + ' requests');
 row(await A.p.evaluate(() => { const r = document.getElementById('udAsk').getBoundingClientRect(), n = document.getElementById('nav').getBoundingClientRect(); return r.bottom <= n.top + 1 && r.top > 0 && r.left >= 0 && r.right <= innerWidth; }), 'The question sits above the tab bar, inside the screen, and the app can be used around it');

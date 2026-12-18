@@ -294,7 +294,7 @@
      Wording: adzup-framework Projects/LEA112_Lean_Guitarist/Brand_Core/LEA112_Privacy_Wording_App_Usage.md, Option 5.
      "Not now" is an answer too: it is saved, the switch stays off and the question does not come back.
      The card sits under the sign-in and Account screens (z-index below .gate), so it shows once the app does. */
-  const POLICY_NOTE=false;   /* Option 9's line above the question: set true in the sitting S2 goes live, once Cliff has approved that wording */
+  const POLICY_NOTE=true;   /* Option 9's one line above the question (the wording file's table: it goes live with part S2). Set false to take it out */
   function answer(yes){ if(!who || !needAsk) return; setUsage(!!yes,false); }
   function askGone(){ try{ const el=document.getElementById("udAsk"); if(el && el.parentNode) el.parentNode.removeChild(el); }catch(_){} }
   function askHtml(){

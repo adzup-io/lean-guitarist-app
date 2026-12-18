@@ -291,7 +291,7 @@ const signIn = async (a, id = UID, email = "buyer@example.com") => { await a.run
   q.fire("DOMContentLoaded"); q.run(`plAdd({k:"timer", s:61})`); await signIn(q);
   ok(q.scripts.length === 0 && q.calls.length === 0 && q.ctx.LGActivity.usageOn() === false && q.ctx.LGActivity._state().ask === true, "a player never asked: nothing is loaded, nothing is sent, the switch shows off");
   ok(!!q.els.udAsk && /Help us make the app better\?<\/b> We'll see how you use it, never your name, email or what you type\./.test(q.els.udAsk.innerHTML) && />Yes<\/button>/.test(q.els.udAsk.innerHTML) && />Not now<\/button>/.test(q.els.udAsk.innerHTML), "the question is on screen with the approved words and its two buttons");
-  ok(/ph-no-capture/.test(q.els.udAsk.className) && !/privacy policy/i.test(q.els.udAsk.innerHTML), "it is kept out of PostHog's own tap recording, and the policy-update line is off until its wording is approved");
+  ok(/ph-no-capture/.test(q.els.udAsk.className) && /We've updated our privacy policy\. <a href="https:\/\/leanguitarist\.com\/privacy-policy"[^>]*>Read it<\/a>/.test(q.els.udAsk.innerHTML), "it is kept out of PostHog's own tap recording, and the one-line policy notice shows above the question with its link");
   ok(q.ctx.LGActivity._state().queued === 0, "what the player did before answering is not kept for later");
   q.run(`switchTab("practice")`); q.run(`plAdd({k:"timer", s:62})`); await tick();
   ok(q.scripts.length === 0 && q.calls.length === 0 && q.ctx.LGActivity._state().queued === 0 && q.srv.saved.length === 0, "the app used with the question unanswered: still nothing loaded, sent, kept or saved");
