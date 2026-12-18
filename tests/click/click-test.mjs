@@ -802,6 +802,113 @@ try {
   clubRow = { club_until: iso(5 * 864e5), club_status: 'active' }; await signIn();
   clubRow = { club_until: iso(-60000), club_status: 'cancelled' }; await back(); await sleep(800); h = await home();
   row(h.includes('Join the Lean Guitarist Club') && !(await p.evaluate(() => LGClub.isMember())), 'Club: club_until passed, locked again on return to the app', h.slice(0, 60));
+  // LGC rejoin (17 Dec 2026): a former member (cancelled, time paid for passed). While the rejoin checkout is not
+  // set, Join is exactly as for everyone; once set, it goes to the rejoin checkout with no $1 week shown.
+  // A member, even one who has cancelled inside the time paid for, never gets it.
+  const P29 = t => /(\$|US\$|A\$|USD|AUD)\s*29(\.\d\d)?(?!\d)|(?<![\d.])29(\.\d\d)?\s*(USD|AUD|dollars?|a\s+month|per\s+month|\/\s*mo(nth)?)\b/i.test(String(t).replace(/Save \$29\b/g, ''));
+  globalThis.__P29 = P29;
+  const sheetNow = () => p.evaluate(() => { openClub(); const a = document.getElementById('fcJoin'); const r = { href: a ? a.getAttribute('href') : '', label: a ? a.innerText.trim() : '', text: document.getElementById('siBody').innerText.replace(/\s+/g, ' ') }; closeSignin(); return r; });
+  const rjShipped = await p.evaluate(() => LGClub.REJOIN_URL);
+  row(rjShipped === 'https://leanguitarist.com/club-rejoin-3741', 'Club rejoin: the app ships with the live rejoin checkout (CLUB_REJOIN_URL club-rejoin-3741)', String(rjShipped));
+  await p.evaluate(() => { LGClub.REJOIN_URL = null; });
+  let rj = await sheetNow();
+  row(rj.href === (await p.evaluate(() => LGClub.JOIN_URL)) && rj.label === 'Join for $1' && rj.text.includes(PRICE) && (await p.evaluate(() => LGClub.isFormer())), 'Club rejoin: not set, a former member joins on the club checkout as before', `${rj.label} -> ${rj.href}`);
+  await p.evaluate(() => { LGClub.REJOIN_URL = 'https://leanguitarist.com/club-rejoin-3741'; renderHome(); });
+  rj = await sheetNow(); h = await home();
+  row(rj.href === 'https://leanguitarist.com/club-rejoin-3741' && rj.label === 'Join the club' && !rj.text.includes('$1 for 7 days') && !h.includes('$1 for 7 days') && !P29(rj.text + h), 'Club rejoin: set, a former member goes to the rejoin checkout, no $1 week, no price number', `${rj.label} -> ${rj.href}`);
+  clubRow = { club_until: iso(-60000), club_status: null }; await signIn(); rj = await sheetNow();
+  row(rj.href === (await p.evaluate(() => LGClub.JOIN_URL)) && rj.label === 'Join for $1', 'Club rejoin: set, a player with no cancelled status still joins on the club checkout', `${rj.label} -> ${rj.href}`);
+  clubRow = { club_until: iso(3 * 864e5), club_status: 'cancelled' }; await signIn(); rj = await sheetNow();
+  row(!rj.href && /You're in the club/.test(rj.text), 'Club rejoin: set, a member who cancelled inside the time paid for is still in the club, no rejoin', rj.text.slice(0, 60));
+  clubRow = { club_until: iso(20 * 864e5), club_status: 'active' }; await signIn(); rj = await sheetNow(); h = await home();
+  row(!rj.href && /You're in the club/.test(rj.text) && !(await p.evaluate(() => LGClub.isFormer())) && !/Join/.test(h), 'Club rejoin: set, an active member is in the club, never sent to the rejoin checkout', rj.text.slice(0, 60));
+  // (outside check rounds 1 and 2) every Join entry point, tapped for real, in both settings: the Home club card, the
+  // account screen, the founders' card. Each card's own text, the sheet it opens, and the link the final tap asks for
+  // (caught before the browser leaves, so no checkout is loaded or paid). No $29 in any form on any of them.
+  const tapToSheet = async (sel, acct) => {
+    await p.evaluate(a => { try { closeSignin(); } catch (_) {} if (a) showSignin('account'); }, !!acct); await sleep(200);
+    const before = await p.evaluate(a => (a ? (document.getElementById('fcAcct') || {}).innerText : document.getElementById('t-home').innerText) || '', !!acct);
+    await p.tap(sel); await sleep(200);
+    const r = await p.evaluate(() => { const a = document.getElementById('fcJoin'); return { href: a ? a.getAttribute('href') : '', label: a ? a.innerText.trim() : '', text: document.getElementById('siBody').innerText.replace(/\s+/g, ' ') }; });
+    await p.evaluate(() => { window.__went = null; window.__grab = e => { const a = e.target.closest && e.target.closest('a'); if (a) { window.__went = a.href; e.preventDefault(); } }; window.addEventListener('click', window.__grab, true); });
+    if (r.href) { await p.tap('#fcJoin'); await sleep(200); }
+    r.went = await p.evaluate(() => { window.removeEventListener('click', window.__grab, true); window.__grab = null; try { closeSignin(); } catch (_) {} localStorage.removeItem('lg_club_checkout'); return window.__went; });
+    r.card = before.replace(/\s+/g, ' ');
+    return r;
+  };
+  const RJU = 'https://leanguitarist.com/club-rejoin-3741';
+  const JU = await p.evaluate(() => LGClub.JOIN_URL);
+  for (const on of [false, true]) {
+    await p.evaluate(u => { LGClub.REJOIN_URL = u; }, on ? RJU : null);
+    clubRow = { club_until: iso(-60000), club_status: 'cancelled' }; await signIn();
+    const viaCard = await tapToSheet('#t-home .fc-card .fc-btn');
+    const viaAcct = await tapToSheet('#fcAcct button:has-text("Join the Lean Guitarist Club")', true);
+    clubRow = { club_until: iso(-60000), club_status: 'cancelled', founder: true }; await signIn();
+    const viaFd = await tapToSheet('#t-home .fd-card .fc-btn');
+    const all = [viaCard, viaAcct, viaFd];
+    const ok = on
+      ? all.every(v => v.href === RJU && v.went === RJU && v.label === 'Join the club' && !v.text.includes('$1 for 7 days')) && !viaCard.card.includes('$1 for 7 days') && !viaFd.card.includes('$1 for 7 days')
+      : all.every(v => v.href === JU && v.went === JU && v.label === 'Join for $1' && v.text.includes(PRICE)) && viaCard.card.includes(PRICE) && viaFd.card.includes(PRICE);
+    const noP = !all.some(v => P29(v.text + ' ' + v.card));
+    row(ok && noP, `Club rejoin: ${on ? 'set' : 'not set'}, a former member's Home card, account screen and founders' card ${on ? 'all lead to the rejoin checkout, no $1 week' : 'show the club price and lead to the club checkout as before'}, no $29 anywhere`, all.map((v, k) => `${['card', 'account', 'founders'][k]} ${v.label} -> ${v.went}`).join('; '));
+  }
+  // (#25 outside check) with the rejoin checkout set, nobody but a former member is offered it, on any entry point:
+  // a player with no status, a member who cancelled inside the time paid for, an active member (the feed writes a
+  // contact with an active subscription and a cancelled duplicate checkout as one of these two member rows).
+  // Exact expectations, with the shipped club checkout address (the test's own is put back after): a player not in
+  // the club (no status) has every entry point, and each opens "Join for $1" on the club checkout; a member (cancelled
+  // inside the time paid for, or active) has no Join or upgrade button at all. A failed tap fails the row.
+  const testJoin2 = await p.evaluate(() => LGClub.JOIN_URL);
+  await p.evaluate(u => { LGClub.REJOIN_URL = u; LGClub.JOIN_URL = CLUB_JOIN_URL; }, RJU);
+  const SJU = await p.evaluate(() => CLUB_JOIN_URL);
+  const notFormer = [['no status', { club_until: iso(-60000), club_status: null }, false], ['cancelled inside the paid time', { club_until: iso(3 * 864e5), club_status: 'cancelled' }, true], ['active', { club_until: iso(20 * 864e5), club_status: 'active' }, true]];
+  const seen = []; let bad = 0;
+  for (const [nm, r, member] of notFormer) for (const fd of [false, true]) {
+    clubRow = Object.assign({}, r, { founder: fd }); await signIn();
+    const who = `${nm}${fd ? ', founder' : ''}`;
+    const acctText = fd ? 'See the upgrade' : 'Join the Lean Guitarist Club';
+    const surfaces = [['Home card', '#t-home .fc-card .fc-btn', false], ['account', `#fcAcct button:has-text("${acctText}")`, true]].concat(fd ? [["founders' card", '#t-home .fd-card .fc-btn', false]] : []);
+    if (member) {
+      const btns = await p.evaluate(() => { try { closeSignin(); } catch (_) {} const home = [...document.querySelectorAll('#t-home .fc-card button, #t-home .fc-card a, #t-home .fd-card button, #t-home .fd-card a')].map(e => e.innerText.trim()).filter(t => /join|upgrade/i.test(t)); showSignin('account'); const acct = [...document.querySelectorAll('#fcAcct button, #fcAcct a')].map(e => e.innerText.trim()).filter(t => /join|upgrade/i.test(t)); closeSignin(); return { home, acct }; });
+      const ok = !btns.home.length && !btns.acct.length && !(await p.evaluate(() => LGClub.isFormer()));
+      if (!ok) bad++;
+      seen.push(`${who}: in the club, no Join on Home or account (${ok ? 'none' : JSON.stringify(btns)})`);
+    } else for (const [where, sel, acct] of surfaces) {
+      let v;
+      try { v = await tapToSheet(sel, acct); } catch (e) { v = { href: '', went: null, label: 'tap failed: ' + String(e.message || e).slice(0, 60) }; }
+      const ok = v.href === SJU && v.went === SJU && v.label === 'Join for $1';
+      if (!ok) bad++;
+      seen.push(`${who}, ${where}: ${v.label} -> ${v.went}${ok ? '' : ' (WRONG)'}`);
+    }
+  }
+  await p.evaluate(u => { LGClub.JOIN_URL = u; }, testJoin2);
+  row(!bad, "Club rejoin: set, a player with no status (each entry point opens Join for $1 on the club checkout) and a member who cancelled inside the paid time or is active (no Join at all), each plain and as a founder, never get the rejoin checkout", seen.join('; '));
+  // (#25 outside check) the shipped addresses, untouched by the test: a former member's final Join tap really opens a
+  // new tab on the rejoin checkout (the tab is closed at once; nothing is paid).
+  if (rjShipped) {
+    const testJoin = await p.evaluate(() => LGClub.JOIN_URL);
+    await p.evaluate(u => { LGClub.REJOIN_URL = u; LGClub.JOIN_URL = CLUB_JOIN_URL; }, rjShipped);
+    const opened = [];
+    for (const [sel, acct, fd] of [['#t-home .fc-card .fc-btn', false, false], ['#fcAcct button:has-text("Join the Lean Guitarist Club")', true, false], ['#t-home .fd-card .fc-btn', false, true]]) {
+      clubRow = { club_until: iso(-60000), club_status: 'cancelled', founder: fd }; await signIn();
+      await p.evaluate(a => { try { closeSignin(); } catch (_) {} if (a) showSignin('account'); }, acct); await sleep(200);
+      await p.tap(sel); await sleep(200);
+      const lab = await p.evaluate(() => { const a = document.getElementById('fcJoin'); return a ? a.innerText.trim() : ''; });
+      await p.evaluate(() => { if (window.__grab) window.removeEventListener('click', window.__grab, true); window.__grab = null; });
+      const tab = p.waitForEvent('popup', { timeout: 10000 }).catch(() => null);
+      // the test's own guard (section 4 start) cancels any tap on #fcJoin so the suite never opens a checkout; this
+      // row lifts it for the app's real link alone by taking the id off it (its address, target and onclick stay)
+      await p.evaluate(() => { const a = document.getElementById('fcJoin'); a.removeAttribute('id'); a.setAttribute('data-ct', 'join'); });
+      await p.tap('[data-ct="join"]'); const t = await tab; let u = '';
+      if (t) { await t.waitForLoadState('commit', { timeout: 15000 }).catch(() => {}); u = t.url(); await t.close().catch(() => {}); }
+      await p.evaluate(() => { try { closeSignin(); } catch (_) {} localStorage.removeItem('lg_club_checkout'); });
+      opened.push({ lab, u });
+    }
+    await p.evaluate(u => { LGClub.JOIN_URL = u; }, testJoin);
+    row(opened.every(o => o.lab === 'Join the club' && o.u.startsWith(rjShipped)), "Club rejoin: as shipped, a former member's Join on the Home card, account screen and founders' card opens a new tab on the rejoin checkout", opened.map(o => `${o.lab} -> ${o.u}`).join('; '));
+  }
+  await p.evaluate(u => { LGClub.REJOIN_URL = u; renderHome(); }, rjShipped);
+  clubRow = { club_until: iso(-60000), club_status: 'cancelled' }; await signIn();
 
   clubRow = { club_until: iso(2500), club_status: 'active' }; await signIn(); const was = await p.evaluate(() => LGClub.isMember());
   await sleep(3500); h = await home();
@@ -1205,6 +1312,27 @@ try {
   await p.tap('#siBody button:has-text("cancel my club")'); await sleep(200);
   sh = await txt('#siBody');
   row(/stay open until \d+ \w+ 20\d\d/.test(sh) && /info@leanguitarist\.com/.test(sh), 'Cancel steps: Cancel my membership shows the end date and how to cancel', sh.slice(0, 130));
+  // LGC rejoin: the line shows only once the rejoin checkout is set (LGClub.REJOIN_URL), never a price number
+  const RJ = 'If you leave, rejoining later costs more than your founding price.';
+  const P29C = t => globalThis.__P29(t);
+  const rjOn = await p.evaluate(() => !!LGClub.REJOIN_URL);
+  row(sh.includes(RJ) === rjOn && !P29C(sh), `Cancel steps: rejoin checkout ${rjOn ? 'set, the cancel step says rejoining costs more' : 'not set, no rejoin line'}, no price number`, sh.includes(RJ) ? RJ : 'no rejoin line');
+  await p.evaluate(() => { LGClub.REJOIN_URL = 'https://leanguitarist.com/club-rejoin-3741'; asManage('cancel'); }); await sleep(150);
+  const shOn = await txt('#siBody');
+  await p.evaluate(u => { LGClub.REJOIN_URL = u; asManage('cancel'); }, rjOn ? 'https://leanguitarist.com/club-rejoin-3741' : null); await sleep(150);
+  const onAt = shOn.indexOf(RJ);
+  row(onAt >= 0 && !P29C(shOn), 'Cancel steps: with the rejoin checkout set, the line shows on the cancel step, no price number', onAt >= 0 ? RJ : shOn.slice(0, 130));
+  // (outside check round 1) the line is above the real confirm button, and on no earlier step
+  const order = await p.evaluate(async () => {
+    const was = LGAssess.cfg.live; LGClub.REJOIN_URL = 'https://leanguitarist.com/club-rejoin-3741'; LGAssess.cfg.live = true;
+    const has = () => (document.getElementById('siBody').innerText || '').includes('rejoining later costs more');
+    asManage('pause'); const onPause = has(); asManage('pack'); const onPack = has();
+    asManage('cancel'); const line = document.querySelector('#siBody .as-rejoin'), btn = document.getElementById('asLeave');
+    const before = !!(line && btn && (line.compareDocumentPosition(btn) & Node.DOCUMENT_POSITION_FOLLOWING));
+    LGAssess.cfg.live = was; return { onPause, onPack, before, btn: btn ? btn.innerText.trim() : '' };
+  });
+  await p.evaluate(u => { LGClub.REJOIN_URL = u; asManage('cancel'); }, rjOn ? 'https://leanguitarist.com/club-rejoin-3741' : null); await sleep(150);
+  row(order.before && order.btn === 'Cancel my membership' && !order.onPause && !order.onPack, 'Cancel steps: with the rejoin checkout set, the line sits above the Cancel my membership button and on neither the pause nor the pack step', JSON.stringify(order));
   await shot('6-cancel-step');
   await p.tap('#siBody button:has-text("Keep my membership")'); await sleep(200);
   row(!(await gate()), 'Cancel steps: Keep my membership closes the sheet', 'closed');
@@ -2299,9 +2427,13 @@ try {
     const open = async url => { const p = await c.newPage(); p.on('pageerror', e => errs.push(String(e.message || e).split('\n')[0])); await p.goto(url, { waitUntil: 'load' }); return p; };
     return { c, open };
   }
-  const at = p => p.evaluate(() => ({ tab: (document.querySelector('.tab.active') || {}).id, title: (document.querySelector('#t-lesson.active h2') || {}).textContent || '', gate: document.getElementById('loginGate').style.display === 'flex', hash: location.hash, tuner: !!document.querySelector('#tunerView.show'), kept: localStorage.getItem('lg-wanted-lesson') }));
-  const settle = async (p, tab) => { await p.waitForFunction(t => (document.querySelector('.tab.active') || {}).id === t && !localStorage.getItem('lg-wanted-lesson'), tab, { timeout: 8000 }).catch(() => {}); await sleep(300); return at(p); };
+  const at = p => p.evaluate(() => ({ tab: (document.querySelector('.tab.active') || {}).id, title: (document.querySelector('#t-lesson.active h2') || {}).textContent || '', gate: document.getElementById('loginGate').style.display === 'flex', hash: location.hash, tuner: !!document.querySelector('#tunerView.show'), kept: Object.keys(localStorage).filter(k => k.indexOf('lg-wanted-lesson') === 0).map(k => { try { return JSON.parse(localStorage.getItem(k)); } catch (_) { return { id: '?', at: 0 }; } }).sort((x, y) => x.at - y.at).map(v => v.id).join(',') }));
+  const settle = async (p, tab) => { await p.waitForFunction(t => (document.querySelector('.tab.active') || {}).id === t && !Object.keys(localStorage).some(k => k.indexOf('lg-wanted-lesson') === 0), tab, { timeout: 8000 }).catch(() => {}); await sleep(300); return at(p); };
   const say = a => `tab ${a.tab}, "${a.title}", gate ${a.gate}, address "${a.hash}"`;
+  // a tab the player is not looking at, and looking at it again (every page of a test browser counts as in front)
+  const look = (p, on) => p.evaluate(on => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (on ? 'visible' : 'hidden') }); Object.defineProperty(document, 'hidden', { configurable: true, get: () => !on }); document.dispatchEvent(new Event('visibilitychange')); }, on);
+  const emailed = () => base + `#access_token=${token()}&expires_in=3600&refresh_token=click-test-refresh&token_type=bearer&type=magiclink`;
+  const codeSignIn = async p => { await p.fill('#siEmail', BUYER.email); await p.tap('#siSend'); await p.waitForSelector('#siCode', { timeout: 8000 }); await p.fill('#siCode', '123456'); await p.tap('#siVerify'); await p.waitForFunction(() => document.getElementById('loginGate').dataset.screen === 'moved', null, { timeout: 10000 }); };
 
   let k = await linkCase(), p = await k.open(base + '#lesson-9101'), a = await settle(p, 't-lesson');
   row(a.tab === 't-lesson' && a.title === 'Walk test lesson one' && !a.gate && a.hash === '', 'Lesson link: signed in, a club lesson the player may watch opens', say(a));
@@ -2323,24 +2455,58 @@ try {
 
   k = await linkCase({ signedIn: false }); p = await k.open(base + '#lesson-9201'); await sleep(1500); a = await at(p);
   row(a.gate && a.tab === 't-lessons' && !!a.kept, 'Lesson link: signed out, the gate shows and the lesson is kept', say(a));
-  await p.fill('#siEmail', BUYER.email); await p.tap('#siSend'); await p.waitForSelector('#siCode', { timeout: 8000 });
-  await p.fill('#siCode', '123456'); await p.tap('#siVerify');
-  await p.waitForFunction(() => document.getElementById('loginGate').dataset.screen === 'moved', null, { timeout: 10000 }); a = await settle(p, 't-lesson');
+  await codeSignIn(p); a = await settle(p, 't-lesson');
   await p.tap('#siBody .sibtn'); await sleep(300); a = await at(p);
   row(!a.gate && a.tab === 't-lesson' && a.title === 'Link test course lesson', 'Lesson link: after the 6-digit code, "Back to the app" shows the lesson', say(a));
   await k.c.close();
 
   k = await linkCase({ signedIn: false }); p = await k.open(base + '#lesson-9201'); await sleep(1500);
   // the emailed link: a new tab on the app's address without the lesson, the session in the hash
-  const mail = await k.open(base + `#access_token=${token()}&expires_in=3600&refresh_token=click-test-refresh&token_type=bearer&type=magiclink`);
+  const mail = await k.open(emailed());
   a = await settle(mail, 't-lesson');
   row(!a.gate && a.title === 'Link test course lesson' && !a.kept, 'Lesson link: after the emailed link, which drops the lesson from the address, it opens', say(a));
   await k.c.close();
 
-  k = await linkCase();
-  await k.c.addInitScript(() => { try { localStorage.setItem('lg-wanted-lesson', JSON.stringify({ id: 9101, at: Date.now() - 61 * 60000 })); } catch (_) {} });
-  p = await k.open(base); await sleep(2500); a = await at(p);
-  row(a.tab === 't-home' && !a.kept, 'Lesson link: a lesson kept over an hour ago is forgotten', say(a));
+  k = await linkCase({ signedIn: false });
+  await k.c.addInitScript(() => { try { if (!sessionStorage.getItem('click-test-old')) { sessionStorage.setItem('click-test-old', '1'); localStorage.setItem('lg-wanted-lesson:clicktestold', JSON.stringify({ id: 9101, at: Date.now() - 61 * 60000 })); } } catch (_) {} });
+  p = await k.open(emailed()); await p.waitForFunction(() => document.getElementById('loginGate').style.display !== 'flex', null, { timeout: 8000 }).catch(() => {}); await sleep(2000); a = await at(p);
+  row(!a.gate && a.tab === 't-home' && !a.title && !a.kept, 'Lesson link: a lesson kept over an hour ago is forgotten, the emailed link opens Home', say(a));
+  await k.c.close();
+
+  // ----- two tabs (outside check round 3): a tab never erases or takes a lesson another tab was asked for -----
+  // 1. the first tab is asked for a lesson signed out; the library, then another lesson, open in a second tab;
+  //    the emailed sign-in link (a third tab) must still open the first tab's lesson
+  k = await linkCase({ signedIn: false }); p = await k.open(base + '#lesson-9201'); await sleep(1500); await look(p, false);
+  const lib = await k.open(base + '#lessons'); await sleep(1500); a = await at(lib);
+  row(a.gate && a.tab === 't-lessons' && a.kept === '9201', 'Lesson link, two tabs: the library opened in a second tab leaves the first tab\'s lesson waiting', say(a) + `, waiting "${a.kept}"`);
+  await lib.evaluate(() => { location.hash = 'lesson-9101'; }); await sleep(700); const both = (await at(lib)).kept;
+  await lib.evaluate(() => { location.hash = 'lessons'; }); await sleep(700); a = await at(lib);
+  row(both === '9201,9101' && a.kept === '9201', 'Lesson link, two tabs: the second tab asking for its own lesson, then the library, forgets only its own', `waiting "${both}", then "${a.kept}"`);
+  await look(lib, false);
+  const mail2 = await k.open(emailed()); a = await settle(mail2, 't-lesson');
+  row(!a.gate && a.title === 'Link test course lesson' && !a.kept, 'Lesson link, two tabs: the emailed link still opens the first tab\'s lesson', say(a) + `, waiting "${a.kept}"`);
+  await look(lib, true); await sleep(2000); a = await at(lib);
+  row(!a.gate && a.tab === 't-lessons' && !a.title, 'Lesson link, two tabs: the library tab, signed in from the other tab, stays on the library', say(a));
+  await k.c.close();
+
+  // 2. the first tab is asked for a lesson signed out; the plain app opens in a second tab and the player signs in there
+  k = await linkCase({ signedIn: false }); p = await k.open(base + '#lesson-9201'); await sleep(1500); await look(p, false);
+  const plain = await k.open(base); await sleep(1500); a = await at(plain);
+  row(a.gate && a.tab === 't-home' && a.kept === '9201', 'Lesson link, two tabs: the plain app opened in a second tab starts on Home behind the gate', say(a) + `, waiting "${a.kept}"`);
+  await codeSignIn(plain); await plain.tap('#siBody .sibtn'); await sleep(2500); a = await at(plain);
+  row(!a.gate && a.tab === 't-home' && !a.title && a.kept === '9201', 'Lesson link, two tabs: signing in on the plain app opens no lesson and leaves the first tab\'s waiting', say(a) + `, waiting "${a.kept}"`);
+  await look(p, true); a = await settle(p, 't-lesson');
+  row(!a.gate && a.title === 'Link test course lesson' && !a.kept, 'Lesson link, two tabs: the first tab opens its lesson when the player goes back to it', say(a) + `, waiting "${a.kept}"`);
+  a = await at(plain);
+  row(a.tab === 't-home' && !a.title, 'Lesson link, two tabs: the plain app still shows Home after that', say(a));
+  await k.c.close();
+
+  // 3. the tab that was asked reloads while signed out (a phone that dropped the tab while the player read the code)
+  k = await linkCase({ signedIn: false }); p = await k.open(base + '#lesson-9201'); await sleep(1500);
+  await p.reload({ waitUntil: 'load' }); await sleep(1500); a = await at(p);
+  row(a.gate && a.tab === 't-lessons' && a.hash === '' && a.kept === '9201', 'Lesson link: the same tab reloading signed out keeps its lesson', say(a) + `, waiting "${a.kept}"`);
+  await codeSignIn(p); a = await settle(p, 't-lesson'); await p.tap('#siBody .sibtn'); await sleep(300); a = await at(p);
+  row(!a.gate && a.tab === 't-lesson' && a.title === 'Link test course lesson' && !a.kept, 'Lesson link: after that reload, the 6-digit code still opens the lesson', say(a));
   await k.c.close();
   row(!errs.length, 'Lesson link: no script error', errs.length ? errs.slice(0, 3).join(' | ') : 'none');
 } catch (e) { row(false, 'Lesson links', String(e.message || e).split('\n')[0]); }

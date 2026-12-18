@@ -15,6 +15,13 @@
    session): the card then shows the price and "Opening soon" with nothing to tap.
    Turning it on is this one line, e.g. "https://offers.leanguitarist.com/club/". */
 const CLUB_JOIN_URL="https://leanguitarist.com/club-checkout";
+/* The rejoin checkout, for a former club member (Cliff, 17 Dec 2026: anyone who cancels and comes back
+   joins on a separate checkout, no trial). Live since 17 Dec 2026, on Cliff's yes. A former member's Join
+   buttons open it, and the cancel step says that rejoining costs more (js/assess.js). null turns both off
+   again: everyone, former members included, then gets CLUB_JOIN_URL. The rejoin price is never written in
+   the app: the checkout shows it. A former member is LGClub.isFormer(): signed in, not in the club now,
+   club_status "cancelled". */
+const CLUB_REJOIN_URL="https://leanguitarist.com/club-rejoin-3741";
 const CLUB_PRICE="$1 for 7 days, then $19 a month. Cancel any time. Included while your membership is active. Charged in US dollars.";
 const CLUB_CHECKOUT_KEY="lg_club_checkout"; /* when the player last left for the club page */
 
@@ -38,6 +45,9 @@ const LGClub=(()=>{
   function isFounder(){ return mine() && founder; }
   function isGranted(){ return mine() && granted; }
   function hasLibrary(){ return isMember() || isGranted(); }
+  /* A former club member: not in the club now, and the access feed says their membership was
+     cancelled. A member (trial, active, or cancelled but still inside the time paid for) is never one. */
+  function isFormer(){ return mine() && !isMember() && status==="cancelled"; }
   function emit(){
     shown={member:isMember(), until, status, user:uidNow(), founder:isFounder(), granted:isGranted()};
     subs.forEach(fn=>{ try{ fn(); }catch(e){ opsErr("club: redraw",e); } });
@@ -156,9 +166,14 @@ const LGClub=(()=>{
   document.addEventListener("visibilitychange",onReturn);
   window.addEventListener("pageshow",e=>{ if(e.persisted) onReturn(); });
 
-  return {
+  const api={
     JOIN_URL:CLUB_JOIN_URL,
-    isMember, isFounder, isGranted, hasLibrary, refresh, onReturn, wentToCheckout, stopWaiting, expire, cfg,
+    REJOIN_URL:CLUB_REJOIN_URL,
+    /* the rejoin checkout is used: it is set and this player is a former member */
+    rejoining:()=>!!api.REJOIN_URL && isFormer(),
+    /* where every Join button goes: the rejoin checkout for a former member once it is set, else JOIN_URL */
+    joinUrl:()=>api.rejoining()?api.REJOIN_URL:api.JOIN_URL,
+    isMember, isFounder, isGranted, hasLibrary, isFormer, refresh, onReturn, wentToCheckout, stopWaiting, expire, cfg,
     until:()=>isMember()&&until!=null?new Date(until):null,
     /* the end date even after it passed, for the account screen */
     endDate:()=>mine()&&until!=null?new Date(until):null,
@@ -166,6 +181,7 @@ const LGClub=(()=>{
     waiting:()=>waiting&&waiting.user===uidNow()?{slow:waiting.slow}:null,
     onChange:fn=>{ subs.push(fn); }
   };
+  return api;
 })();
 
 /* ---------- wording ---------- */
@@ -189,6 +205,10 @@ function clubLine(){
   return "Your membership is open until "+d+".";
 }
 
+/* The price line on the club card and sheet. Left out for a former member going to the rejoin checkout:
+   the $1 week is not theirs, and the rejoin checkout shows its own price before they pay. */
+function clubPriceLine(){ return LGClub.rejoining()?'':'<p class="fc-price">'+esc(CLUB_PRICE)+'</p>'; }
+
 /* ---------- the club card (one card on every lock) ----------
    opts.title: what the lock is on (default "Lean Guitarist Club"). */
 function clubCard(opts){
@@ -204,8 +224,8 @@ function clubCard(opts){
   return '<div class="card fc-card"><div class="k">Lean Guitarist Club</div>'+
     '<h3>'+title+'</h3>'+
     '<p>Joakim\'s lesson library, the weekly live class replays and new training, with every app feature.</p>'+
-    '<p class="fc-price">'+esc(CLUB_PRICE)+'</p>'+
-    (LGClub.JOIN_URL?'<button class="btn fc-btn" type="button" onclick="openClub()">Join the Lean Guitarist Club</button>':'<p class="fc-soon">Opening soon</p>')+
+    clubPriceLine()+
+    (LGClub.joinUrl()?'<button class="btn fc-btn" type="button" onclick="openClub()">Join the Lean Guitarist Club</button>':'<p class="fc-soon">Opening soon</p>')+
     (signedIn?'':'<button class="btn ghost fc-btn" type="button" onclick="showSignin(\'signin\')">Already a member? Sign in</button>')+
     '</div>';
 }
@@ -234,8 +254,8 @@ function openClub(){
     b.innerHTML='<div class="k fc-sheet">Lean Guitarist Club</div>'+
       '<h2 class="gateh" id="siTitle">Join the Lean Guitarist Club</h2>'+
       '<ul class="fc-list"><li>Joakim\'s lesson library, step by step</li><li>The weekly live class replays</li><li>New training made from the library</li><li>Every app feature</li></ul>'+
-      '<p class="fc-price">'+esc(CLUB_PRICE)+'</p>'+
-      (LGClub.JOIN_URL?'<a class="btn sibtn" id="fcJoin" href="'+esc(String(LGClub.JOIN_URL))+'" target="_blank" rel="noopener" onclick="clubGo()">Join for $1</a>'+
+      clubPriceLine()+
+      (LGClub.joinUrl()?'<a class="btn sibtn" id="fcJoin" href="'+esc(String(LGClub.joinUrl()))+'" target="_blank" rel="noopener" onclick="clubGo()">'+(LGClub.rejoining()?'Join the club':'Join for $1')+'</a>'+
       '<p class="sismall">Join with the email you use in this app, so your membership finds you here.</p>':'<p class="fc-soon">Opening soon</p>')+
       siBtn("Not now","closeSignin()","ghost");
   }
