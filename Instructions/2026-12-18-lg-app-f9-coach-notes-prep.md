@@ -1,0 +1,104 @@
+# Instruction: Lean Guitarist app F9 coach notes, preparation and build on its own branch
+
+- **Goal:** prepare and, where it can be done without F8 merged, build F9 (coach notes after every
+  exercise) on its own branch, so it is ready when F8 (open PR #16) is merged.
+- **Asked by:** Cliff, 18 December 2026, 12:35pm Brisbane time.
+- **Status:** in progress (everything that does not need F8 is built and tested on branch `f9-coach-notes-impl`, draft pull request 27 in `lean-guitarist-app`; the rest waits for F8, pull request 16, to merge)
+- **Ledger row:** 207 (also tracked in `lean-guitarist-app` `docs/001-app-next-version-prd.md` section 6, row F9)
+
+Format: `Instructions/README.md` in adzup-framework. This file was a local draft until 18 December 2026, when the first run added it to GitHub by pull request.
+
+## 0. Inputs from Cliff, up front
+
+Ask for everything this run may need in one message, before any other work. Secrets go into a
+masked field, the vault or the service that holds them, never into chat and never into a file in git.
+
+- **Approvals already given:** see the scope below. Do not ask for them again.
+- **GitHub write access** to push this session's own branch and open a pull request. If the session
+  cannot push, it keeps its work in its branch locally, says so in the end-of-run report, and puts
+  the report in the ledger handover note.
+- **Ledger write access:** the run key the pending work job uses, read the way
+  `Tools/pending_work.py` and `Tools/adzup_keys.py` read it (`Framework/Overseer/Pending_Work.md`).
+  If it cannot be reached, ask Cliff once, up front, through the masked field or the vault.
+- **Never asked, never done:** sending any email or message, publishing or switching on an ad,
+  changing a budget, merging any pull request, publishing an n8n change, changing a price.
+
+- **Access:** `adzup-io/lean-guitarist-app`.
+
+## Scope and branch
+
+- Branch: `f9-coach-notes-impl` in `adzup-io/lean-guitarist-app`, off `main`. Do not push to PR #16's branch.
+- May add: new `js/` and `css/` files for F9, tests, and an n8n JSON draft for the coach note job.
+- Dependency: wave 3 says F9 starts after F6 and F8. F8 is built in open PR #16 but not merged.
+  Build only what does not depend on F8's code, and keep F9 code in its own files.
+
+## Parallel running (read before starting)
+
+Other Claude Code sessions may be running jobs from `Instructions/2026-12-18-*` at the same time.
+To keep them apart:
+
+- Work only on the branch named in the scope below. Never push to `main`, and never push to
+  another session's branch or to an existing pull request's branch.
+- Change only the files the scope lists. Do not edit shared tracker files (the build trackers in
+  `lean-guitarist-app` `docs/001-app-next-version-prd.md`, `docs/002-ccf-course-in-app.md` and
+  `docs/003-stuck-feedback-loop.md`), `Workflow_Inventory.md`, or another job's files. Put any
+  proposed tracker change in your report instead.
+- Write your progress and report only in this file's own report folder (section 4).
+- n8n is read-only for this run: read and export workflows, never save, publish, activate or run
+  one that changes anything. New n8n jobs are written as JSON files on your branch.
+- Plaza Works is excluded.
+
+## 1. Read first
+
+1. `adzup-rules` `OPERATING_RULES.md` and `CLIFF_PREFERENCES.md`; `lean-guitarist-app` `CLAUDE.md`.
+2. `lean-guitarist-app` `docs/001-app-next-version-prd.md`: section 1 (coach note line), section 5 row F9, waves, section 6.
+3. `skills/adzup-app-build/SKILL.md`, `Framework/App_Build/Feature_Into_Existing_App.md`.
+4. PR #16 description (read only).
+
+## 2. Autonomous steps
+
+1. Confirm F9 is not started and list what it needs from F8.
+2. Write the F9 build plan: the note after each exercise, "what your coach has seen improve", the
+   n8n and Kie route, only numbers sent.
+3. Build the parts that do not need F8: the n8n JSON draft, the note wording rules, tests with sample numbers.
+4. If the rest can be built against `main` without touching F8 files, build it; otherwise record what waits for F8.
+5. Run unit and click tests. Open a pull request, not merged. End-of-run report.
+
+## 3. End-of-run report
+
+In the chat, and saved as the report file in section 4:
+
+- **Completed:** each item done, with read-back evidence (branch, commit, pull request link, test output).
+- **Pending:** each item not done, and why.
+- **Next steps:** exactly what input Cliff must give for each pending item, where he gives it, and
+  what happens if he says nothing. If nothing is needed from him, say "Nothing needed from you."
+- **Proposed tracker changes:** the lines another session or Cliff would add to the shared trackers.
+
+## 4. Write back before stopping
+
+Before stopping for any reason (finished, stopped part way, out of credits, out of time):
+
+1. Commit your work to your own branch and open a pull request (not merged). Add the progress
+   log line for this run to this instruction file **on your own branch only**, so parallel
+   sessions do not clash on `main`.
+2. Save the full end-of-run report as
+   `Instructions/reports/<this instruction file name>/<YYYY-MM-DD-HHMM>-<runner>.md` on your branch,
+   in the same pull request. Brisbane time; runner name letters, numbers and hyphens only.
+3. Update this job's handover note on the pending work ledger (Baserow table 859, `Tools/pending_work.py`
+   or the pending work job): what was asked, what is done, the single next step, what is left,
+   what it waits on. Do not mark the ledger item done.
+4. If GitHub cannot be written, say so in the report and put the report in the ledger handover note.
+
+## Resume
+
+1. Read the newest report for this job in `Instructions/reports/<this instruction file name>/` on
+   this job's branch and on `main`.
+2. Read this file and its progress log, then continue from the first step not marked done.
+3. Write back as section 4 says before stopping.
+
+## Progress log
+
+| Date and time (Brisbane) | Runner and model | What was done | Status after |
+|---|---|---|---|
+| 18 Dec 2026, 12:45pm | Grok Bot | Draft written locally for Cliff's review. Not in GitHub yet. | not started |
+| 18 Dec 2026, 2:05pm | mac (Claude Code, Fable 5.2) | Steps 1 to 3 done, 4 in part, 5 done. F9 confirmed not started; plan written (`docs/004-f9-coach-notes-plan.md`); rules, note card, improve card, n8n job draft and table draft built as new files on `f9-coach-notes-impl`, not loaded by the app; 70 rule examples, 19 database checks, 22 browser checks and the app's full click test (1,073 checks) passed; draft pull request 27 open, not merged; ledger item 207. Waits for F8 (pull request 16): the wiring lines, the table, the n8n job. Report: `reports/2026-12-18-lg-app-f9-coach-notes-prep/2026-12-18-1405-mac.md` | in progress |
