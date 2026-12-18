@@ -183,21 +183,31 @@ function f16Pick(facts, stats, sent, stopList, opts) {
   }
   return { send, skipped, quiet };
 }
-// The words of each email. Returns { subject, pre, paras: [..], list: [..] or null, button, ask: [bold, rest] }.
-// first: the player's first name, or "there". Every number comes from the player's own record.
-function f16Email(kind, d, first) {
+// The record's reason, as a sentence part: "12 practice days in the last 28 days; campfire-ready score 82"
+// -> "12 practice days in the last 28 days and a campfire-ready score of 82".
+function f16Reason(r) {
+  const parts = String(r || '').split(';').map(x => x.trim()).filter(Boolean)
+    .map(x => x.replace(/^campfire-ready score (\d+)$/, 'a campfire-ready score of $1').replace(/^21-day plan finished$/, 'the 21-day plan finished'));
+  return parts.length > 1 ? parts.slice(0, -1).join(', ') + ' and ' + parts[parts.length - 1] : (parts[0] || '');
+}
+// The words of each email. Returns { subject, pre, paras: [..], list: [..] or null, after: [..], button, url, ask: [bold, rest] }.
+// Every number comes from the player's own record. url: where the button goes when it is not the
+// one-tap sign-in link to the app. The master copy of these words is in adzup-framework,
+// Projects/LEA112_Lean_Guitarist/Email_Sequences/Emails/LEA112_ENC_Email_01 to 06.
+const F16_TEACHER_CHECK_URL = 'https://api.leadconnectorhq.com/widget/bookings/teacher-check'; // the app's own link (js/assess.js AS_CFG.single)
+function f16Email(kind, d) {
   const days = n => n + (n === 1 ? ' day' : ' days');
   if (kind === 'milestone') return {
     subject: F16_MS[d.code].subject,
-    pre: "It's saved in your app, with the next one to aim for.",
+    pre: "It's saved in your Lean Guitarist app.",
     paras: ['You just earned a milestone in your Lean Guitarist app: ' + d.title + '.', d.say].concat(d.next ? ['Your next one is ' + d.next + '.'] : []),
-    list: null, button: 'See my milestones',
-    ask: ['Hit reply', ' and tell me what feels easier now than it did in your first week.'] };
+    list: null, button: 'Open my app',
+    ask: ['Hit reply', " and tell me what you're working on this week."] };
   if (kind === 'goal') return {
     subject: 'You met your weekly practice goal',
     pre: f16Mins(d.minutes) + ' last week, against a goal of ' + f16Mins(d.goal) + '.',
-    paras: ['Last week you practised for ' + f16Mins(d.minutes) + ' over ' + days(d.days) + '.', 'Your goal was ' + f16Mins(d.goal) + ', so you met it.', 'The same goal starts again this week. Open the app and put in your first 10 minutes.'],
-    list: null, button: "Start this week's practice",
+    paras: ['Last week you practised for ' + f16Mins(d.minutes) + ' over ' + days(d.days) + '.', 'Your goal was ' + f16Mins(d.goal) + ', so you met it.', 'The same goal starts again this week.'],
+    list: null, button: 'Open my app',
     ask: ['Hit reply', ' and tell me which day was the hardest to fit in.'] };
   if (kind === 'bestweek') return {
     subject: 'Your best practice week so far',
@@ -208,8 +218,8 @@ function f16Email(kind, d, first) {
   if (kind === 'comeback') return {
     subject: 'Welcome back to your guitar',
     pre: days(d.away) + ' away, and your progress is where you left it.',
-    paras: ['You picked up the guitar again after ' + days(d.away) + ' away.', 'Your progress is saved, and nothing needs catching up.', 'Open the app and play for 10 minutes today.'],
-    list: null, button: "Open today's practice",
+    paras: ['You picked up the guitar again after ' + days(d.away) + ' away.', 'Your progress is saved, and nothing needs catching up.', 'Another 10 minutes tomorrow keeps it going.'],
+    list: null, button: 'Open my app',
     ask: ['Hit reply', ' and tell me what got you playing again.'] };
   if (kind === 'summary') return {
     subject: 'Your practice week: ' + d.minutes + (d.minutes === 1 ? ' minute' : ' minutes'),
@@ -217,21 +227,22 @@ function f16Email(kind, d, first) {
     paras: ["Here's your week on the guitar:"],
     list: [f16Mins(d.minutes) + ' of practice', days(d.days) + ' practised'].concat(d.bestDay ? ['Best day: ' + d.bestDay + ', ' + f16Mins(d.bestMinutes)] : []),
     after: d.next ? ['Your next milestone is ' + d.next + '.'] : [],
-    button: 'Start this week',
+    button: 'Open my app',
     ask: ['Hit reply', ' and tell me the one thing you want to play better by Sunday.'] };
   if (kind === 'coaching') return {
     subject: "A teacher's ear on your playing",
     pre: "You've put in the practice. Here are 2 options, if you want them.",
-    paras: ["You've put in steady practice lately. Your record shows " + d.reason + '.',
-      'If you want a teacher to hear you play, you have 2 options. A teacher check is 45 minutes on Zoom: a teacher watches you play, answers your questions and gives you a plan for what to work on next.',
-      'The Guitar Coaching Room is 13 weeks of live coaching in a group of 3, with two 30-minute Zoom lessons a week.',
-      'Both are optional. Your app and your plan carry on the same either way.'],
-    list: null, button: 'See both options',
+    paras: ["You've put in steady practice lately. Your record shows " + f16Reason(d.reason) + '.',
+      'If you want a teacher to hear you play, you have 2 options.',
+      'A teacher check is 45 minutes on Zoom. A teacher watches you play and gives you a plan for what to work on next.',
+      'The Guitar Coaching Room is 13 weeks of live coaching in a group of 3.',
+      'Both are optional.'],
+    list: null, button: 'See the teacher check', url: F16_TEACHER_CHECK_URL,
     ask: ['Hit reply', ' with any question about either one.'] };
   return null;
 }
 // ---- shared (pasted into n8n) ----
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { F16, F16_MS, f16Add, f16Diff, f16Isodow, f16LocalDate, f16Mins, f16Next, f16ReminderDay, f16HasKey, f16Note, f16PickOne, f16Pick, f16Email };
+  module.exports = { F16, F16_MS, f16Add, f16Diff, f16Isodow, f16LocalDate, f16Mins, f16Next, f16ReminderDay, f16HasKey, f16Note, f16PickOne, f16Pick, f16Reason, f16Email, F16_TEACHER_CHECK_URL };
 }

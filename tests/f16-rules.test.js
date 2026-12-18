@@ -132,6 +132,11 @@ eq("every one of the app's 17 milestones has its email words, and the order list
 const M=(()=>{ global.window={addEventListener(){}}; global.document={addEventListener(){}}; global.localStorage={removeItem(){}}; return require("../js/milestones.js"); })();
 eq("the milestone names and lines are the app's own, word for word", Object.keys(J.F16_MS).map(c=>[J.F16_MS[c].t,J.F16_MS[c].say]), M.MS_LIST.map(m=>[m.t,m.say]));
 eq("summary subject carries the minutes as a number", J.f16Email("summary",rSum.data,"Sam").subject, "Your practice week: 45 minutes");
+eq("coaching reason reads as a sentence", [J.f16Reason("12 practice days in the last 28 days"), J.f16Reason("12 practice days in the last 28 days; 6.5 hours of practice in the last 28 days; campfire-ready score 82; 21-day plan finished")],
+  ["12 practice days in the last 28 days", "12 practice days in the last 28 days, 6.5 hours of practice in the last 28 days, a campfire-ready score of 82 and the 21-day plan finished"]);
+const AS=require("fs").readFileSync(require("path").join(__dirname,"..","js","assess.js"),"utf8");
+eq("coaching email: the teacher check length and booking link are the app's own (js/assess.js), and it names no price",
+  [/minutes:45,/.test(AS) && J.f16Email("coaching",{reason:"x"}).paras[2].includes("45 minutes on Zoom"), AS.includes('single:{price:"$47", url:"'+J.F16_TEACHER_CHECK_URL+'"}'), J.f16Email("coaching",{reason:"x"}).url===J.F16_TEACHER_CHECK_URL, /\$/.test(JSON.stringify(J.f16Email("coaching",{reason:"x"})))], [true,true,true,false]);
 eq("goal email says the minutes and the goal", J.f16Email("goal",one(goal).data,"Sam").paras.slice(0,2), ["Last week you practised for 1 hour 12 minutes over 6 days.","Your goal was 1 hour 10 minutes, so you met it."]);
 
 
@@ -180,6 +185,7 @@ eq("job: no unsubscribe token, no email", [noTok[0].skip,noTok[0].why], [true,"n
 const tests=runNode("Who gets what",base({PAUSED:true},{mode:"test",to:"cliff+f16@storydriven.video"}));
 const tb=runNode("Build the emails",{"Only people":tests.slice(1),"Who gets what":[tests[0]]},tests.slice(1).map(()=>({body:{contact:{id:"c9",firstName:"Cliff"}}})));
 eq("job: all 6 test emails build, marked [TEST], with no blank left in them", [tb.length,tb.every(t=>/^\[TEST\] /.test(t.send.subject)),tb.some(t=>/undefined|NaN|\[object/.test(t.send.html+t.send.text))], [6,true,false]);
+eq("job: the coaching test email's button goes to the teacher check, every other one to the one-tap sign-in link", tb.map(t=>/widget\/bookings\/teacher-check/.test(t.send.html)), [false,false,false,false,false,true]);
 global.Date=RealDate;
 /* the unsubscribe page */
 const pg=(input)=>runNode("Build the page",{},[input])[0];

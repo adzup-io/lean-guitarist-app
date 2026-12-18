@@ -89,8 +89,8 @@ people.forEach((it, i) => {
   if (!p.off_token && !p.test) { skipped.push({ email: p.email, kind: 'enc_' + p.kind, why: 'no unsubscribe token', test: false }); return; }
   const firstRaw = String(c.firstName || c.firstNameRaw || p.first_name || '').trim().split(/\\s+/)[0];
   const first = firstRaw && /^[A-Za-z][A-Za-z'\\-]{0,30}$/.test(firstRaw) ? firstRaw.charAt(0).toUpperCase() + firstRaw.slice(1) : 'there';
-  const m = f16Email(p.kind, p.data, first); if (!m) return;
-  const token = hex(20); const url = TAP + token;
+  const m = f16Email(p.kind, p.data); if (!m) return;
+  const token = hex(20); const url = m.url || TAP + token;
   const unsub = p.off_token ? OFF + '?t=' + encodeURIComponent(p.off_token) : OFF;
   const list = m.list ? P(m.list.map((x, n) => (n + 1) + '. ' + esc(x)).join('<br>')) : '';
   const inner = P('Hi ' + esc(first) + ',') + m.paras.map(x => P(esc(x))).join('') + list + (m.after || []).map(x => P(esc(x))).join('') + btn(m.button, url) + ask('<b>' + esc(m.ask[0]) + '</b>' + esc(m.ask[1])) + sig;

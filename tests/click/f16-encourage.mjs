@@ -134,7 +134,7 @@ live = true;
   const state = () => page.evaluate(() => ({ screen: document.getElementById('loginGate').dataset.screen, title: document.getElementById('siTitle').textContent, on: document.getElementById('enSw') && document.getElementById('enSw').getAttribute('aria-checked'), label: document.getElementById('enLbl') && document.getElementById('enLbl').textContent, text: document.getElementById('siBody').innerText }));
   let s = await state();
   row(s.screen === 'encourage' && s.title === 'Encouragement emails' && s.on === 'true', 'Encouragement emails (button)', 'opens the screen; with no saved setting the switch is on');
-  row(/At most 1 a day and 2 a week/.test(s.text) && /Practice reminders have their own switch/.test(s.text) && s.text.includes('Sent to ' + BUYER.email), 'The screen', 'says what the emails are, the limit, that reminders are separate, and the address they go to');
+  row(/At most 1 of these a day and 2 a week/.test(s.text) && /Practice reminders have their own switch/.test(s.text) && s.text.includes('Sent to ' + BUYER.email), 'The screen', 'says what the emails are, the limit, that reminders are separate, and the address they go to');
   const sw = await page.evaluate(() => { const e = document.getElementById('enSw'), r = e.getBoundingClientRect(); return { role: e.getAttribute('role'), named: !!document.getElementById(e.getAttribute('aria-labelledby')), w: r.width, h: r.height }; });
   row(sw.role === 'switch' && sw.named, 'The switch', 'a real switch with a name for screen readers (' + Math.round(sw.w) + ' by ' + Math.round(sw.h) + ' px)');
 

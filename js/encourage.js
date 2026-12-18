@@ -31,7 +31,7 @@ const EN_TEXT={
   kicker:"Emails from your teacher",
   title:"Encouragement emails",
   label:"Send me encouragement emails",
-  about:"A short email when you earn a milestone, meet your weekly goal, have your best week or come back after a break, plus a Monday summary of the week before. At most 1 a day and 2 a week.",
+  about:"A short email when you earn a milestone, meet your weekly goal, have your best week or come back after a break, plus a Monday summary of the week before. At most 1 of these a day and 2 a week.",
   off:"Switch this off and they stop. Practice reminders have their own switch, under \"Practice reminder by email\".",
   savedOn:"Saved. Encouragement emails are on",
   savedOff:"Saved. Encouragement emails are off",
