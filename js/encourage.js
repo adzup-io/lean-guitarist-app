@@ -140,15 +140,23 @@ async function enSave(){
    player's own settings row, only while EN_CFG.live is true. A failure is logged and tried
    again the next time the app opens; it never shows the player anything. */
 const EN_ZONE_KEY="lg_en_zone";
+let enZoneSeen="";   /* this page load: the player and zone the account is known to hold */
 async function enSaveZone(){
   if(!EN_CFG.live||!enSignedIn()) return;
-  let saved=""; try{ saved=localStorage.getItem(EN_ZONE_KEY)||""; }catch(_){}
-  const uid=sbUser.id, row=enZoneRow(uid,enZone(),saved); if(!row) return;
+  const uid=sbUser.id, zone=enZone(); if(!zone||enZoneSeen===uid+"|"+zone) return;
   try{
-    if(typeof opsCost==="function") opsCost("encouragement emails: time zone");
-    const {error}=await sb.from("player_settings").upsert(row,{onConflict:"user_id"});
-    if(error) throw error;
-    try{ localStorage.setItem(EN_ZONE_KEY,uid+"|"+row.time_zone); }catch(_){}
+    /* Compared with what the account holds now, never with what this device last wrote:
+       another device may have saved a different zone since (a player back from a trip). */
+    const got=await sb.from("player_settings").select("time_zone").eq("user_id",uid).maybeSingle();
+    if(got.error) throw got.error;
+    const row=enZoneRow(uid,zone,uid+"|"+((got.data&&got.data.time_zone)||""));
+    if(row){
+      if(typeof opsCost==="function") opsCost("encouragement emails: time zone");
+      const {error}=await sb.from("player_settings").upsert(row,{onConflict:"user_id"});
+      if(error) throw error;
+    }
+    enZoneSeen=uid+"|"+zone;
+    try{ localStorage.setItem(EN_ZONE_KEY,enZoneSeen); }catch(_){}
   }catch(e){ if(typeof opsErr==="function") opsErr("encouragement emails: time zone",e); }
 }
 

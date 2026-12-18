@@ -136,6 +136,12 @@ live = true;
   row(db.zoneWrites.length === 1 && JSON.stringify(db.zoneWrites[0]) === JSON.stringify({ user_id: BUYER.id, time_zone: tz }), 'The time zone', 'saved once, with only the player\'s id and the device\'s zone: ' + JSON.stringify(db.zoneWrites[0]));
   await page.evaluate(() => enSaveZone()); await page.waitForTimeout(500);
   row(db.zoneWrites.length === 1, 'The time zone', 'not saved again while it is the same');
+  // another device saved a different zone since; this device, on its next visit, puts its own zone back
+  db.row = Object.assign({}, db.row, { time_zone: 'Europe/Oslo' });
+  await page.evaluate(() => { enZoneSeen = ''; return enSaveZone(); }); await page.waitForTimeout(500);
+  row(db.zoneWrites.length === 2 && db.zoneWrites[1].time_zone === tz, 'The time zone', 'another device changed it: this device reads the account\'s value and saves its own zone again');
+  await page.evaluate(() => { enZoneSeen = ''; return enSaveZone(); }); await page.waitForTimeout(500);
+  row(db.zoneWrites.length === 2, 'The time zone', 'a new visit with the account already right: read, not written');
   db.row = null; // back to a player with no saved switch, for the rows below
 
   // a new player: no settings row, so the switch shows on

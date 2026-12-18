@@ -165,6 +165,10 @@ function runNode(nm,data,input){
 }
 const FACTS=[ms,goal,Object.assign({},back,{encouragement_emails:false}),Object.assign({},sum,{local_hour:9})];
 const base=(S,body)=>({Settings:[S],Run:[{body:body||{}}],Facts:FACTS,"Player stats":[],"Sent log":[],"Do-not-email list":[]});
+const TB=Object.assign({},ms,{user_id:"tb",email:"delivered+lg-test-link@resend.dev",off_token:"real-token"});
+const baseT=(S,body)=>{ const d=base(S,body); d.Facts=d.Facts.concat([TB]); return d; };
+/* a real run by hand is refused near the top of the hour, so these tests run it at half past */
+const halfPast=fn=>{ const RD=Date, t=RD.now()-(RD.now()%36e5)+18e5; global.Date=class extends RD{ constructor(...a){ if(a.length) super(...a); else super(t); } static now(){ return t; } }; try{ return fn(); } finally{ global.Date=RD; } };
 const RealDate=Date; global.Date=class extends RealDate{ constructor(...a){ if(a.length) super(...a); else super(NOW); } static now(){ return RealDate.parse(NOW); } };
 let out=runNode("Who gets what",(()=>{ const d=base({PAUSED:true,TEACHER_CHECK_LIVE:true}); delete d.Run; return d; })());
 eq("job: paused, an hourly run picks nobody", [out.length,out[0].note], [1,"paused: nothing picked, nothing sent"]);
@@ -173,13 +177,13 @@ eq("job: switched on, the hourly run picks the 2 players it is 6pm for", [out[0]
 eq("...and lists who it skipped and why", out[0].skipped, [{email:back.email,why:"encouragement emails switched off"}]);
 out=runNode("Who gets what",base({PAUSED:true,TEACHER_CHECK_LIVE:true},{mode:"report"}));
 eq("job: the Run webhook with no mode, or a mistyped one, is a report and never a real run", [{}, {mode:"Report"}, {mode:"runn"}].map(b=>{ const o=runNode("Who gets what",base({PAUSED:false,TEACHER_CHECK_LIVE:true},b)); return [o.length,o[0].mode]; }), [[1,"report"],[1,"report"],[1,"report"]]);
-out=runNode("Who gets what",base({PAUSED:false,TEACHER_CHECK_LIVE:true},{mode:"run"}));
+out=halfPast(()=>runNode("Who gets what",base({PAUSED:false,TEACHER_CHECK_LIVE:true},{mode:"run"})));
 eq("job: the Run webhook told to run does what the hourly run does", out.slice(1).map(o=>o.kind), ["milestone","goal"]);
 out=runNode("Who gets what",base({PAUSED:true,TEACHER_CHECK_LIVE:true},{mode:"report"}));
 eq("job: a report run works while paused, sends nothing, and looks at every hour", [out.length,out[0].would_send.map(s=>s.kind)], [1,["milestone","goal","summary"]]);
 let threw=""; try{ runNode("Who gets what",base({PAUSED:true},{mode:"test",to:"someone@example.org"})); }catch(e){ threw=e.message; }
 eq("job: a test run refuses any address that is not a staff test address", /staff test address/.test(threw), true);
-out=runNode("Who gets what",base({PAUSED:true},{mode:"test",to:"cliff+f16@storydriven.video"}));
+out=runNode("Who gets what",baseT({PAUSED:true},{mode:"test",to:"cliff+f16@storydriven.video"}));
 eq("job: a test run makes one of each of the 6 emails, to the staff address, marked as a test", [out.slice(1).map(o=>o.kind),out.slice(1).every(o=>o.test&&o.send_to==="cliff+f16@storydriven.video")], [["milestone","goal","bestweek","comeback","summary","coaching"],true]);
 /* build the emails */
 const people=runNode("Who gets what",(()=>{ const d=base({PAUSED:false,TEACHER_CHECK_LIVE:true}); delete d.Run; return d; })());
@@ -195,10 +199,14 @@ eq("job: the sent-log note starts with the key that stops a second send, and the
 eq("job: a one-tap sign-in link of 40 hex characters, good for 30 days", [/^[0-9a-f]{40}$/.test(e1.token),e1.send.html.includes("/webhook/lea112-app-in?t="+e1.token),e1.expires_at.slice(0,10)], [true,true,"2026-12-24"]);
 const noTok=runNode("Build the emails",{"Only people":[Object.assign({},people[1],{off_token:""})],"Who gets what":[people[0]]},[ghl[0]]);
 eq("job: no unsubscribe token, no email", [noTok[0].skip,noTok[0].why], [true,"no unsubscribe token"]);
-const tests=runNode("Who gets what",base({PAUSED:true},{mode:"test",to:"cliff+f16@storydriven.video"}));
+const tests=runNode("Who gets what",baseT({PAUSED:true},{mode:"test",to:"cliff+f16@storydriven.video"}));
 const tb=runNode("Build the emails",{"Only people":tests.slice(1),"Who gets what":[tests[0]]},tests.slice(1).map(()=>({body:{contact:{id:"c9",firstName:"Cliff"}}})));
 eq("job: a test run sends each of the 6 emails once at most, whatever the request lists, and carries the test buyer's real unsubscribe token",
   (()=>{ const d=base({PAUSED:true},{mode:"test",to:"cliff+f16@storydriven.video",kinds:["goal","goal","goal","nonsense","milestone","goal"]}); d.Facts=d.Facts.concat([Object.assign({},ms,{user_id:"tb",email:"delivered+lg-test-link@resend.dev",off_token:"real-token"})]); const o=runNode("Who gets what",d).slice(1); return [o.map(x=>x.kind),o.every(x=>x.off_token==="real-token"&&x.user_id==="tb")]; })(), [["milestone","goal"],true]);
+eq("job: a test run with no test buyer row builds no email and says why", (()=>{ const o=runNode("Who gets what",base({PAUSED:true},{mode:"test",to:"cliff+f16@storydriven.video"})); return [o.length,/no row or no unsubscribe token/.test(o[0].refused||"")]; })(), [1,true]);
+eq("job: test emails have a budget across runs (30 in 24 hours, from the sent log)", (()=>{ const mk=n=>{ const d=base({PAUSED:true},{mode:"test",to:"cliff+f16@storydriven.video"}); d.Facts=d.Facts.concat([Object.assign({},ms,{user_id:"tb",email:"delivered+lg-test-link@resend.dev",off_token:"real-token"})]); d["Sent log"]=Array.from({length:n},()=>({email:"delivered+lg-test-link@resend.dev",kind:"enc_goal",test:true,sent_at:new Date(Date.now()-36e5).toISOString()})).concat([{email:"x@example.com",kind:"enc_goal",test:true,sent_at:new Date(Date.now()-3*864e5).toISOString()}]); return runNode("Who gets what",d); }; const a=mk(24), b=mk(25); return [a.length,a[0].test_emails_last_24h,b.length,/test budget/.test(b[0].refused||"")]; })(), [7,24,1,true]);
+eq("job: a staff test email still goes when the test buyer has switched the emails off", runNode("Still wanted",{"Ready to send":[{user_id:"tb",email:"delivered+lg-test-link@resend.dev",test:true},{user_id:"b",email:"b@example.com"}]},[{user_id:"tb"},{user_id:"b"}]).map(x=>x.email), ["delivered+lg-test-link@resend.dev"]);
+eq("job: a real run by hand is refused near the top of the hour (the engagement job's time), allowed from 10 to 50 past", (()=>{ const RD=Date; const at=m=>{ global.Date=class extends RD{ constructor(...a){ if(a.length) super(...a); else super(RD.UTC(2026,10,24,8,m,0)); } static now(){ return RD.UTC(2026,10,24,8,m,0); } }; try{ const o=runNode("Who gets what",base({PAUSED:true},{mode:"run"})); return o[0].refused?"refused":"ok"; } finally{ global.Date=RD; } }; return [at(3),at(30),at(55)]; })(), ["refused","ok","refused"]);
 eq("job: a read that comes back full (1,000 rows) stops the run with an alert and sends nothing", (()=>{ const d=base({PAUSED:false,TEACHER_CHECK_LIVE:true}); delete d.Run; d.Facts=Array.from({length:1000},(_,i)=>Object.assign({},ms,{user_id:"x"+i,email:"x"+i+"@example.com"})); try{ runNode("Who gets what",d); return "ran"; }catch(e){ return /1,000 rows/.test(e.message); } })(), true);
 eq("job: just before sending, anyone who switched the emails off since the run began is dropped",
   runNode("Still wanted",{"Ready to send":[{user_id:"a",email:"a@example.com"},{user_id:"b",email:"b@example.com"},{user_id:"",email:"t@example.com",test:true}]},[{user_id:"b"}]).map(x=>x.email), ["a@example.com","t@example.com"]);

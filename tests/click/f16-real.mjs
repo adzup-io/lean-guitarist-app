@@ -36,13 +36,22 @@ if (me.live === false) {
   await acct(); let l = await labels();
   row(!l.includes('Encouragement emails') && l.includes('Sign out') && l.includes('Practice reminder by email'), 'Account screen: no "Encouragement emails" button', JSON.stringify(l));
   if (shots) await p.screenshot({ path: shots + '/f16-account-hidden.png' });
-  await p.locator('#siBody button', { hasText: 'Back to the app' }).click(); await sleep(300);
+  await p.locator('#siBody button', { hasText: 'Back to the app' }).click(); await sleep(400);
+  const shut = await p.evaluate(() => { const g = document.getElementById('loginGate'); return { gate: g.getBoundingClientRect().height > 0 && getComputedStyle(g).display !== 'none', tools: document.querySelectorAll('button:not(#loginGate button)').length }; });
+  row(!shut.gate && shut.tools > 0, '"Back to the app" closes the account screen and the app is in use behind it', JSON.stringify(shut));
   await acct(); l = await labels();
   row(!l.includes('Encouragement emails'), 'Account screen opened again: still no button');
   await p.locator('#siBody button', { hasText: 'Practice reminder by email' }).click();
   await p.waitForFunction(() => document.getElementById('loginGate').dataset.screen !== 'account', null, { timeout: 15000 });
   row(true, '"Practice reminder by email" still opens its own screen');
   await p.evaluate(() => closeSignin()); await sleep(500);
+  await acct();
+  if ((await labels()).includes('Manage my membership')) {
+    await p.locator('#siBody button', { hasText: 'Manage my membership' }).click(); await sleep(800);
+    const man = await p.evaluate(() => ({ screen: document.getElementById('loginGate').dataset.screen, text: document.getElementById('siBody').innerText.replace(/\s+/g, ' ').slice(0, 90) }));
+    row(man.screen !== 'account' && man.text.length > 20, '"Manage my membership" still opens its own steps', JSON.stringify(man));
+    await p.evaluate(() => closeSignin()); await sleep(400);
+  } else row(true, '"Manage my membership" is not offered to this account', 'not a club member');
   row(f16().length === 0, 'No request read or wrote encouragement_emails, and none wrote time_zone', reqs.length + ' other request(s) to the settings table (F14\'s own): ' + JSON.stringify([...new Set(reqs.map(r => r.m + ' ' + r.select))]));
 } else {
   const zone = f16().filter(r => /time_zone/.test(r.body));
@@ -62,6 +71,15 @@ if (me.live === false) {
   let r = await save(false); row(r && r.encouragement_emails === false && r.weekly_goal_min === (saved ? saved.weekly_goal_min : 70), 'Saved off: the real row says off, and the weekly goal is untouched', JSON.stringify(r));
   r = await save(true); row(r && r.encouragement_emails === true, 'Saved on: the real row says on', JSON.stringify(r));
   if (!was) { r = await save(false); row(r && r.encouragement_emails === false, 'Put back as it was (off)'); }
+}
+if (me.live === false) { // last: Sign out, which signs out this test browser only
+  await acct();
+  await p.locator('#siBody button', { hasText: 'Sign out' }).click();
+  await p.waitForFunction(() => typeof sbUser === 'undefined' || !sbUser, null, { timeout: 20000 });
+  await sleep(1500);
+  const gate = await p.evaluate(() => { const g = document.getElementById('loginGate'); return { shown: g.getBoundingClientRect().height > 0 && getComputedStyle(g).display !== 'none', screen: g.dataset.screen || '', email: !!g.querySelector('input[type=email]'), close: [...g.querySelectorAll('button')].some(b => /Back to the app/.test(b.textContent)) }; });
+  row(gate.shown && gate.email && !gate.close, '"Sign out" signs out and the sign-in card shows, with no way past it', JSON.stringify(gate));
+  row(f16().length === 0, 'Still no request about encouragement_emails or time_zone after all of that');
 }
 row(errs.length === 0, 'Script errors', errs.length ? errs.join(' | ') : 'none');
 clearTimeout(stop); await browser.close();

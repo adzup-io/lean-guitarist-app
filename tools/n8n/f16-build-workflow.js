@@ -60,8 +60,18 @@ if (mode === 'test') {
   const kinds = Array.isArray(body.kinds) && body.kinds.length ? Object.keys(sample).filter(k => body.kinds.includes(k)) : Object.keys(sample);
   // the test buyer's own unsubscribe token, so the link in a test email is a real one
   const me = facts.find(f => String(f.email).toLowerCase() === as) || {};
+  // no test buyer row, or no signed token: no test email is built, and the answer says why
+  if (!me.user_id || !me.off_token) return [{ json: Object.assign(summary, { refused: 'the test buyer (' + as + ') has no row or no unsubscribe token in the facts; open the app test link once, then try again' }) }];
+  summary.test_buyer_emails_on = me.encouragement_emails !== false;
+  // a budget across runs: at most 30 test emails in any 24 hours, counted from the shared sent log
+  const dayAgo = Date.now() - 864e5;
+  const testsToday = rows('Sent log').filter(r => r.test === true && /^enc_/.test(String(r.kind)) && new Date(r.sent_at).getTime() > dayAgo).length;
+  summary.test_emails_last_24h = testsToday;
+  if (testsToday + kinds.length > 30) return [{ json: Object.assign(summary, { refused: 'test budget: ' + testsToday + ' test emails in the last 24 hours, and this run asks for ' + kinds.length + ' more (the limit is 30)' }) }];
   return [{ json: summary }].concat(kinds.map(k => ({ json: { kind: k, key: 'test', also: [], data: sample[k], user_id: me.user_id || '', email: as, send_to: to, test: true, today: new Date().toISOString().slice(0, 10), off_token: me.off_token || '' } })));
 }
+// A real run by hand is refused near the top of the hour, when the engagement job runs, so the two jobs never pick from the shared sent log at the same moment
+if (byHand && mode === 'run') { const m = new Date(summary.at).getUTCMinutes(); if (m < 10 || m > 50) return [{ json: Object.assign(summary, { refused: 'a real run by hand is allowed only from 10 to 50 minutes past the hour; it is ' + m + ' past' }) }]; }
 // Supabase answers with 1,000 rows at most: a full page means players may be missing, so stop and alert, never send to a part of the list
 if (facts.length >= 1000 || stats.length >= 1000) throw new Error('LEA112 encouragement emails: a read came back with 1,000 rows (the limit). Nothing was sent. The job needs paging before it runs again.');
 if (mode === 'run' && S.PAUSED) return [{ json: { ...summary, note: 'paused: nothing picked, nothing sent' } }];
@@ -186,7 +196,7 @@ const nodes = [
   filt('rd', 'Ready to send', 1600, 0, '={{ !!$json.send && !!$json.token }}'),
   // Read again, just before sending, who has switched the emails off since the run began (the app switch or the unsubscribe link)
   N('so', 'Switched off since', 'httpRequest', 4.2, 1808, 0, { url: "={{ '" + SUPA + "/rest/v1/player_settings?select=user_id&encouragement_emails=is.false&user_id=in.(' + $('Ready to send').all().map(i => i.json.user_id).filter(Boolean).join(',') + ')' }}", authentication: 'genericCredentialType', genericAuthType: 'httpHeaderAuth', options: {} }, { executeOnce: true, alwaysOutputData: true, credentials: cred.supa }),
-  N('sw', 'Still wanted', 'code', 2, 2000, 0, { jsCode: "// Drops anyone who switched the emails off after the run picked them. If the read above failed, the run stopped there and nothing is sent.\nconst off = new Set($input.all().map(i => i.json.user_id).filter(Boolean));\nreturn $('Ready to send').all().filter(i => !off.has(i.json.user_id)).map(i => ({ json: i.json }));" }),
+  N('sw', 'Still wanted', 'code', 2, 2000, 0, { jsCode: "// Drops anyone who switched the emails off after the run picked them (a staff test email always goes: it is for a staff inbox). If the read above failed, the run stopped there and nothing is sent.\nconst off = new Set($input.all().map(i => i.json.user_id).filter(Boolean));\nreturn $('Ready to send').all().filter(i => i.json.test === true || !off.has(i.json.user_id)).map(i => ({ json: i.json }));" }),
   insert('tk', 'Save the one-tap links', 2208, -208, TAP_LINKS, { token: '={{ $json.token }}', email: '={{ $json.email }}', kind: '={{ $json.kind }}', expires_at: '={{ $json.expires_at }}', used_count: '={{ 0 }}', test: '={{ $json.test }}' }),
   N('sr', 'Send with Resend', 'httpRequest', 4.2, 2208, 112, { method: 'POST', url: 'https://api.resend.com/emails', authentication: 'genericCredentialType', genericAuthType: 'httpHeaderAuth', sendHeaders: true, headerParameters: { parameters: [{ name: 'Content-Type', value: 'application/json' }, { name: 'Idempotency-Key', value: '={{ $json.idem }}' }] }, sendBody: true, specifyBody: 'json', jsonBody: '={{ JSON.stringify($json.send) }}', options: { batching: { batch: { batchSize: 1, batchInterval: 700 } }, response: { response: { fullResponse: true, neverError: true } } } }, { credentials: cred.resend }),
   insert('lr', 'Log the send', 2400, 112, SENT_LOG, { email: "={{ $('Still wanted').item.json.email }}", kind: "={{ $('Still wanted').item.json.kind }}", sent_at: '={{ new Date().toISOString() }}', resend_id: "={{ ($json.body && $json.body.id) || '' }}", status: `={{ ${OK} ? 'sent' : 'failed' }}`, note: `={{ $('Still wanted').item.json.note_key + (${OK} ? '' : ' ' + JSON.stringify($json.body || $json.error || '').slice(0,300)) }}`, test: "={{ $('Still wanted').item.json.test }}" }),
