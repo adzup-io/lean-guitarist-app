@@ -102,6 +102,14 @@ const ok20 = [['ass', false], ['Classy', true], ['Therapist Tom', true], ['Nigel
 const got = [];
 for (const [n, want] of ok20) got.push((await db.query(`select public.board_name_ok($1) as v`, [n])).rows[0].v === want);
 ok(got.every(Boolean), 'board_name_ok refuses ass, Shiiit and Joakim, and keeps Classy, Therapist Tom, Nigel and Bob');
+// the database and the app give the same answer for every real first name, and for names built around one
+{ const { createRequire } = await import('node:module');
+  globalThis.window ??= { addEventListener() {} }; globalThis.document ??= { addEventListener() {} };
+  const B = createRequire(import.meta.url)('../../js/board.js');
+  const names = [...B.BD_BLOCK.real, 'Dick', 'Ho', 'Harshit Kumar', 'Anne-Akshita', 'Nazir 7', 'Nazi Nazir', 'Harshit Shit', 'Sh Harshit it', 'My Dick', 'Nazi', 'sh1t', 'f4ck'];
+  const diff = [], refused = [];
+  for (const n of names) { const v = (await db.query(`select public.board_name_ok($1) as v`, [n])).rows[0].v; if (v !== B.bdNameOk(n)) diff.push(n); if (!v) refused.push(n); }
+  ok(diff.length === 0 && refused.join() === 'Nazi Nazir,Harshit Shit,Sh Harshit it,My Dick,Nazi,sh1t,f4ck', 'real first names that hold a listed word (Harshit, Nazir, Dick) are kept, rude names around them are not, the same in the app and the database', JSON.stringify({ diff, refused })); }
 ok((await save(P(1), { on: true, style: 'initial', initial: 's', tz: 'Not/AZone' })) === null &&
   (await db.query(`select time_zone from public.player_settings where user_id = $1`, [U(1)])).rows[0].time_zone === null, 'an unknown time zone is not kept (the board uses UTC)');
 
@@ -165,7 +173,7 @@ ok(t130 && t131 && t130.minutes === 10 && t131.minutes === 10 && t130.days === 2
   'level on minutes, more days practised ranks higher', JSON.stringify([tieTz, t130, t131]));
 
 // ---------- a first name on record that is not a name is never shown ----------
-for (const [n, rec, typed] of [[140, 'jo@x.co', 'Joanne'], [141, 'ab12@mail.com', null], [142, 'shit', null], [143, '\tmary\tjane', null]]) {
+for (const [n, rec, typed] of [[140, 'jo@x.co', 'Joanne'], [141, 'ab12@mail.com', null], [142, 'shit', null], [143, '\tmary\tjane', null], [144, 'HARSHIT patel', null]]) {
   await db.query(`insert into auth.users values ($1, $2)`, [U(n), `p${n}@x.com`]);
   await db.query(`insert into public.access values ($1, $2)`, [`p${n}@x.com`, rec]);
   await log(n, mon, 300);
@@ -173,6 +181,8 @@ for (const [n, rec, typed] of [[140, 'jo@x.co', 'Joanne'], [141, 'ab12@mail.com'
 }
 b = await board(P(140));
 const mary = (await board(P(143))).find(r => r.me);
+const harshit = (await board(P(144))).find(r => r.me);
+ok(harshit && harshit.name === 'Harshit', 'a record name that holds a listed word but is a real first name is shown', JSON.stringify(harshit));
 ok(b.some(r => r.name === 'Joanne') && mary && mary.name === 'Mary' && !b.some(r => /@|ab12|shit|jane/i.test(r.name)) && b[0].players === 29,
   'an email or a rude word in the first-name field is never shown (the typed first name is used, or the player is left off); a tab between names counts as a space, as in the app', JSON.stringify(b.map(r => r.name)));
 

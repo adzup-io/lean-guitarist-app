@@ -15,7 +15,9 @@ const BD_TOP=20, BD_DAY_CAP_MIN=120;
 /* The word list, kept in step with public.board_name_ok() in docs/sql/008-f15-weekly-board.sql
    (the test checks they match). any: refused wherever it appears, once spaces are taken out and
    look-alike digits read as letters; word: refused only as a whole word (it sits inside
-   ordinary words); name: refused as a whole name, so nobody passes as staff. */
+   ordinary words); name: refused as a whole name, so nobody passes as staff; real: first names
+   that hold an 'any' word (Harshit, Nazir), taken out before that check; alone: first names that
+   are a 'word' entry, fine only when they are the whole name (Dick). */
 const BD_BLOCK={
   any:['fuck','fuk','fck','shit','cunt','nigg','nigga','faggot','fagot','wank','twat','bitch',
     'whore','slut','bastard','bollock','arsehole','asshole','motherf','cocksuck','dickhead','pussy','penis',
@@ -25,8 +27,15 @@ const BD_BLOCK={
     'crap','damn','hell','tit','prick','slag','skank','spaz','coon','gook','chink','kike','wog','dyke','tranny',
     'homo','queer','negro','jap','paki'],
   name:['admin','administrator','moderator','mod','staff','support','official','leanguitarist',
-    'lean guitarist','joakim','joakim groesvik','groesvik','teacher','coach','owner','system','anonymous']
+    'lean guitarist','joakim','joakim groesvik','groesvik','teacher','coach','owner','system','anonymous'],
+  real:['harshit','harshita','akshit','akshita','rakshit','rakshita','arshit','nishit','nishita',
+    'ishit','ishita','dikshit','dikshita','kshitij','kshitiz','yoshito','yoshitaka',
+    'yoshiteru','toshitaka','nazir','nazira','nazirah','nazim','nazima','nazia','nazif',
+    'naziha','nazish','ignazio','ignazia','fuki','fukuko','fukumi','pornchai','pornthip',
+    'porntip','pornpan','siriporn','somporn','supaporn','suporn','wanporn'],
+  alone:['dick','ho']
 };
+const BD_REAL_RE=new RegExp("(^|[ '-])("+BD_BLOCK.real.join("|")+")(?=$|[ '-])","g");
 const BD_NICK_RE=/^[A-Za-z0-9À-ÖØ-öø-ÿĀ-ž ]{2,20}$/;
 const BD_FIRST_RE=/^[A-Za-zÀ-ÖØ-öø-ÿĀ-ž' -]{2,20}$/;
 const BD_LEET={"0":"o","1":"i","3":"e","4":"a","5":"s","7":"t","8":"b","@":"a","$":"s","!":"i"};
@@ -36,9 +45,11 @@ function bdTidy(s){ return String(s==null?"":s).trim().replace(/\s+/g," "); }
 function bdNameOk(s){
   const t=bdTidy(s).toLowerCase().replace(/[0134578@$!]/g,c=>BD_LEET[c]);
   if(!t) return true;
-  const sq=t.replace(/ /g,""), once=sq.replace(/(.)\1+/g,"$1"), words=t.split(" ");
-  const bare=sq.replace(/[aeiouy]/g,"");
-  if(BD_BLOCK.any.some(w=>sq.indexOf(w)>=0 || (!/(.)\1/.test(w) && once.indexOf(w)>=0) || (!/[aeiouy]/.test(w) && bare.indexOf(w)>=0))) return false;
+  if(BD_BLOCK.alone.indexOf(t)>=0) return true;
+  const sq=t.replace(/ /g,""), words=t.split(" ");
+  const rest=t.replace(BD_REAL_RE,"$1").replace(/ /g,""), once=rest.replace(/(.)\1+/g,"$1");
+  const bare=rest.replace(/[aeiouy]/g,"");
+  if(BD_BLOCK.any.some(w=>rest.indexOf(w)>=0 || (!/(.)\1/.test(w) && once.indexOf(w)>=0) || (!/[aeiouy]/.test(w) && bare.indexOf(w)>=0))) return false;
   if(BD_BLOCK.word.some(w=>words.indexOf(w)>=0 || w===sq)) return false;
   if(BD_BLOCK.name.some(w=>w===t || w.replace(/ /g,"")===sq)) return false;
   return true;

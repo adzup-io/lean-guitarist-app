@@ -50,7 +50,9 @@ grant update (user_id, on_board, board_name_style, nickname, board_first, board_
 -- are read as letters (sh1t), letters said more than once count once (shiiit), and a word
 -- with no vowels (fck) is also looked for with the vowels taken out (f4ck). "word": refused
 -- only as a whole word, because it sits inside ordinary words (class, bassist, Dickens,
--- therapist). "name": refused as a whole name, so nobody passes as staff.
+-- therapist). "name": refused as a whole name, so nobody passes as staff. "real": first names
+-- that hold an "any" word (Harshit, Nazir), taken out before that check. "alone": first names
+-- that are a "word" entry, fine only when they are the whole name (Dick).
 create or replace function public.board_name_ok(p_name text)
 returns boolean
 language plpgsql
@@ -67,16 +69,24 @@ declare
     'homo','queer','negro','jap','paki'];
   name_words text[] := array['admin','administrator','moderator','mod','staff','support','official','leanguitarist',
     'lean guitarist','joakim','joakim groesvik','groesvik','teacher','coach','owner','system','anonymous'];
-  t text; squashed text; w text;
+  real_words text[] := array['harshit','harshita','akshit','akshita','rakshit','rakshita','arshit','nishit','nishita',
+    'ishit','ishita','dikshit','dikshita','kshitij','kshitiz','yoshito','yoshitaka',
+    'yoshiteru','toshitaka','nazir','nazira','nazirah','nazim','nazima','nazia','nazif',
+    'naziha','nazish','ignazio','ignazia','fuki','fukuko','fukumi','pornchai','pornthip',
+    'porntip','pornpan','siriporn','somporn','supaporn','suporn','wanporn'];
+  alone_words text[] := array['dick','ho'];
+  t text; squashed text; rest text; w text;
 begin
   if p_name is null then return true; end if;
   t := lower(regexp_replace(btrim(p_name), '\s+', ' ', 'g'));
   t := translate(t, '0134578@$!', 'oieastbasi');
+  if t = any(alone_words) then return true; end if;
   squashed := replace(t, ' ', '');
+  rest := replace(regexp_replace(t, '(^|[ ''-])(' || array_to_string(real_words, '|') || ')(?=$|[ ''-])', '\1', 'g'), ' ', '');
   foreach w in array any_words loop
-    if position(w in squashed) > 0
-       or (w !~ '(.)\1' and position(w in regexp_replace(squashed, '(.)\1+', '\1', 'g')) > 0)
-       or (w !~ '[aeiouy]' and position(w in regexp_replace(squashed, '[aeiouy]', '', 'g')) > 0) then return false; end if;
+    if position(w in rest) > 0
+       or (w !~ '(.)\1' and position(w in regexp_replace(rest, '(.)\1+', '\1', 'g')) > 0)
+       or (w !~ '[aeiouy]' and position(w in regexp_replace(rest, '[aeiouy]', '', 'g')) > 0) then return false; end if;
   end loop;
   foreach w in array word_words loop
     if w = any(string_to_array(t, ' ')) or w = squashed then return false; end if;

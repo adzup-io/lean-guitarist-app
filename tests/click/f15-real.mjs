@@ -154,6 +154,8 @@ row(priv.pl === 0 && priv.pl2 === 0 && priv.ps === 0 && Array.isArray(priv.ac) &
 await leave(A);
 const end = await rpc(C);
 row(Array.isArray(end) && end.length === 0, 'the test players are off the board at the end of the checks', JSON.stringify(end));
+  const nm = await C.p.evaluate(async () => { const o = {}; for (const n of ['Harshit', 'Nazir', 'Dick', 'Shit', 'Nazi']) { const r = await sb.rpc('board_name_ok', { p_name: n }); o[n] = r.error ? r.error.message : r.data; } return o; });
+  row(nm.Harshit === true && nm.Nazir === true && nm.Dick === true && nm.Shit === false && nm.Nazi === false, 'the live database has the latest name check: real first names kept (Harshit, Nazir, Dick), rude ones refused', JSON.stringify(nm));
 } catch (e) { row(false, 'the run stopped early', String(e.message || e).split('\n')[0]); }
 finally { await restore(); }
 for (const P of [A, B, C]) row(P.errs.length === 0, P.as + ': no page errors', P.errs.join(' | '));

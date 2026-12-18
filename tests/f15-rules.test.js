@@ -17,14 +17,16 @@ const arr=name=>{ const m=sql.match(new RegExp(name+"_words text\\[\\] := array\
 eq("word list: 'any' matches the database", arr("any"), B.BD_BLOCK.any);
 eq("word list: 'word' matches the database", arr("word"), B.BD_BLOCK.word);
 eq("word list: 'name' matches the database", arr("name"), B.BD_BLOCK.name);
+eq("word list: 'real' first names match the database", arr("real"), B.BD_BLOCK.real);
+eq("word list: 'alone' first names match the database", arr("alone"), B.BD_BLOCK.alone);
 const re=s=>{ const m=sql.match(new RegExp(s)); return m&&m[1]; };
 eq("nickname pattern matches the database", re("nickname !~ '\\^\\[([^\\]]*)\\]\\{2,20\\}\\$'"), "A-Za-z0-9À-ÖØ-öø-ÿĀ-ž ");
 eq("first name pattern matches the database", re("board_first !~ '\\^\\[([^\\]]*)\\]\\{2,20\\}\\$'"), "A-Za-zÀ-ÖØ-öø-ÿĀ-ž'' -");
 
 /* rude words refused, look-alikes too; ordinary names and words containing a short one kept */
-const bad=["Fuck","f u c k","F4ck","sh1t","Big Dick","ass","Shiiit","Admin","Joakim","Lean Guitarist","Kys","Bitchy","Nazi Rock"];
+const bad=["Fuck","f u c k","F4ck","sh1t","Big Dick","ass","Shiiit","Admin","Joakim","Lean Guitarist","Kys","Bitchy","Nazi Rock","Nazi Nazir","Harshit Shit","Sh Harshit it","My Dick"];
 eq("refused: rude words, spaced or with look-alike digits, and staff names", bad.filter(B.bdNameOk), []);
-const good=["Cliff","Bob","Nigel","Dickens","Classy","Bassist","Grasshopper","Therapist Tom","Torpedo","Analog Al","Document","Hello","Sam 77","Scott","Matsu","Penny","Shelly","Hancock","Moderato"];
+const good=["Cliff","Bob","Nigel","Dickens","Classy","Bassist","Grasshopper","Therapist Tom","Torpedo","Analog Al","Document","Hello","Sam 77","Scott","Matsu","Penny","Shelly","Hancock","Moderato","Dick","Nazir 7","Harshit Kumar","Anne-Akshita"].concat(B.BD_BLOCK.real);
 eq("kept: names and ordinary words with a short rude word inside them", good.filter(n=>!B.bdNameOk(n)), []);
 
 /* a nickname is 2 to 20 letters, digits or spaces, not on the list */
@@ -45,6 +47,8 @@ eq("nickname: shown as typed, tidied", B.bdShownName({style:"nickname",record:"C
 eq("no first name on record: the typed one", B.bdShownName({style:"first",record:"",first:"Sam"}), "Sam");
 eq("a name on record wins over a typed one", B.bdShownName({style:"first",record:"JOHN",first:"Sam"}), "John");
 eq("a hyphenated name keeps both capitals", B.bdRecordFirst("mary-jane smith"), "Mary-Jane");
+eq("a real first name with a listed word inside it is used", ["harshit patel","NAZIR","Ignazio","dick dale"].map(B.bdRecordFirst), ["Harshit","Nazir","Ignazio","Dick"]);
+eq("...and can be typed", ["Harshit","Akshita","Nazim"].map(B.bdFirstProblem), ["","",""]);
 eq("an email in the first-name field is never used", B.bdRecordFirst("jo@x.co"), "");
 eq("a tab between names counts as a space, as in the database", B.bdRecordFirst("\tmary\tjane"), "Mary");
 eq("digits in the first-name field: not a name", B.bdRecordFirst("ab12 smith"), "");
