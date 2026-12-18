@@ -382,6 +382,9 @@ const signIn = async (a, id = UID, email = "buyer@example.com") => { await a.run
   v.run(`pa.song={title:"Grandma Rosie's lullaby", artist:"My song", genre:""}; pa.playing=true; pa.started=Date.now()-3000; paStop()`);
   ok(vn("song_stopped").length === 2 && vn("song_stopped")[1][2].song === "other" && !JSON.stringify(v.caps()).includes("Rosie"), "a song that is not in the app's own list is sent as \"other\", never its title", JSON.stringify(vn("song_stopped")[1][2].song));
 
+  v.run(`var SB_SONGS=[{title:"Amazing Grace", author:"Traditional (1779)"}]; pa.song={title:"Amazing Grace", artist:"Traditional (1779)"}; pa.tune={bpm:80}; pa.playing=true; pa.started=Date.now()-3000; paStop()`);
+  ok(vn("song_stopped").length === 3 && /^Amazing Grace\|/.test(vn("song_stopped")[2][2].song), "a Songbook public-domain song played along to its tune is named", JSON.stringify(vn("song_stopped")[2][2].song));
+
   const r3 = makeApp({ readError: { message: "Failed to fetch" } });
   r3.ctx.localStorage.setItem("lg_usage:" + UID, JSON.stringify({ on: true, dirty: false }));   // a Yes copied from the account on an earlier visit
   r3.fire("DOMContentLoaded"); await signIn(r3);

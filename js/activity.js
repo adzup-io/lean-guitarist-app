@@ -467,7 +467,10 @@
     if(typeof pa==="undefined" || !pa || !pa.playing || songEnding) return null;   /* a song played to its end is not a stop */
     let part=""; try{ const n=document.getElementById("smNow"); part=n?String(n.textContent||"").trim():""; }catch(_){}
     /* only a song from the app's own list is named; anything else is sent as "other", never its title */
-    let song="other"; try{ if(pa.song && typeof SONGS!=="undefined" && SONGS.indexOf(pa.song)>=0 && typeof songKey==="function") song=songKey(pa.song)||"other"; }catch(_){}
+    let song="other"; try{
+      const own=typeof SONGS!=="undefined" && SONGS.indexOf(pa.song)>=0;   /* the play-along's own song list */
+      const pd=pa.tune && typeof SB_SONGS!=="undefined" && SB_SONGS.some(x=>x && x.title===pa.song.title);   /* a Songbook public-domain song with its tune */
+      if(pa.song && (own || pd) && typeof songKey==="function") song=songKey(pa.song)||"other"; }catch(_){}
     return {song, part, tempo:Number(pa.bpm)||0,
       seconds:pa.started?Math.max(0,Math.round((Date.now()-pa.started)/1000)):0};
   });
