@@ -8,8 +8,9 @@
 -- Tested by tests/sql/f16-encouragement.test.mjs. Undo: 009-f16-encouragement-emails-undo.sql.
 --
 -- What it adds, and nothing else:
---   1. The app may write one more column of a player's own player_settings row:
---      encouragement_emails (made by 006-f14, on to start). js/encourage.js is the switch.
+--   1. The app may write two more columns of a player's own player_settings row:
+--      encouragement_emails (made by 006-f14, on to start; js/encourage.js is the switch) and
+--      time_zone (the device's time zone, so "6pm" is the player's own 6pm).
 --   2. The unsubscribe link: a signed token per player, and the function the n8n job's
 --      unsubscribe webhook calls to switch that player's encouragement emails off.
 --   3. public.encouragement_facts, one row per player on the buyer list with the numbers the
@@ -17,7 +18,8 @@
 --      back, milestones earned in the last 3 days) and the reminder facts the job needs to
 --      keep off a reminder day. Read by n8n with the service key only; a player's key is refused.
 --
--- No new table and no new column. The sends are logged where the live engagement emails are
+-- No new table. One column, public.player_settings.time_zone, is added if it is not there yet
+-- (F15's 008 adds the same column the same way, so either file may run first). The sends are logged where the live engagement emails are
 -- (n8n data table "LEA112 | App - engagement emails sent"), so both jobs count against the
 -- same caps. The rules that pick who gets which email are in tools/n8n/f16-encouragement.js.
 
@@ -25,6 +27,19 @@
 -- Column grants add up: F14 gave user_id, show_points and weekly_goal_min.
 grant insert (encouragement_emails) on public.player_settings to authenticated;
 grant update (encouragement_emails) on public.player_settings to authenticated;
+
+-- The device's time zone (for example Australia/Brisbane), saved by the app when the player
+-- opens it. The same column, check and meaning as F15's 008. A name the database does not
+-- know is never used: the facts below read it only when pg_timezone_names has it.
+alter table public.player_settings add column if not exists time_zone text;
+do $$ begin
+  if not exists (select 1 from pg_constraint where conname = 'player_settings_time_zone_ok') then
+    alter table public.player_settings add constraint player_settings_time_zone_ok
+      check (time_zone is null or char_length(time_zone) between 1 and 64);
+  end if;
+end $$;
+grant insert (time_zone) on public.player_settings to authenticated;
+grant update (time_zone) on public.player_settings to authenticated;
 
 -- ---------------------------------------------------------------- 2. the unsubscribe link
 -- The same pattern as the reminders' "Turn off these reminders" link (002): the token is
@@ -91,13 +106,19 @@ end $$;
 --   a practised day   at least 60 seconds that day (every kind but a tick), or a plan day ticked
 --   a week            Monday to Sunday, in the player's own calendar days as the device wrote them
 --   a week's minutes  the week's seconds added up, then rounded to minutes (js/milestones.js)
---   "today"           the date in the player's reminder time zone (public.reminders), UTC without one
+--   the time zone     the one the app saved (player_settings.time_zone), else the one the player
+--                     saved with a practice reminder (reminders.saved), and only a name the
+--                     database knows. A reminder row made by the practised signal alone holds
+--                     the default 'UTC' and is not a known zone.
+--   time_zone_known   false when neither is there: today and the hour are then UTC, and the
+--                     job sends that player nothing until the app has saved their zone
 create or replace function private.encouragement_facts_at(p_now timestamptz)
 returns table (
   user_id uuid,
   email text,
   first_name text,
   time_zone text,
+  time_zone_known boolean,
   today date,
   local_hour integer,
   encouragement_emails boolean,
@@ -125,12 +146,18 @@ stable
 security definer
 set search_path = public
 as $$
-  with players as (
+  with zones as (
     select u.id as user_id, lower(u.email) as email, nullif(trim(a.first_name), '') as first_name,
-      coalesce((select r.time_zone from public.reminders r
-                where r.user_id = u.id and exists (select 1 from pg_timezone_names z where z.name = r.time_zone)), 'UTC') as tz
+      coalesce(
+        (select ps.time_zone from public.player_settings ps
+          where ps.user_id = u.id and exists (select 1 from pg_timezone_names z where z.name = ps.time_zone)),
+        (select r.time_zone from public.reminders r
+          where r.user_id = u.id and r.saved and exists (select 1 from pg_timezone_names z where z.name = r.time_zone))) as known_tz
     from auth.users u
     join public.access a on a.email = lower(u.email)
+  ),
+  players as (
+    select z.user_id, z.email, z.first_name, coalesce(z.known_tz, 'UTC') as tz, (z.known_tz is not null) as tz_known from zones z
   ),
   p as (
     select pl.*,
@@ -167,7 +194,7 @@ as $$
     group by q.user_id
   )
   select
-    pw.user_id, pw.email, pw.first_name, pw.tz, pw.today, pw.local_hour,
+    pw.user_id, pw.email, pw.first_name, pw.tz, pw.tz_known, pw.today, pw.local_hour,
     coalesce(s.encouragement_emails, true),
     coalesce(s.weekly_goal_min, 70),
     l2.last_day,

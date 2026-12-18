@@ -32,7 +32,7 @@ create function extensions.hmac(data bytea, key bytea, kind text) returns bytea 
 grant usage on schema extensions to anon, authenticated, service_role;
 -- the columns of public.reminders (002) that F16 reads
 create table public.reminders(user_id uuid primary key, enabled boolean not null default false, days smallint[] not null default '{1,2,3,4,5,7}',
-  time_zone text not null default 'UTC', skip_if_practised boolean not null default true, last_handled_on date, last_outcome text);
+  time_zone text not null default 'UTC', skip_if_practised boolean not null default true, saved boolean not null default false, last_handled_on date, last_outcome text);
 `);
 await db.exec(readFileSync(join(ROOT, 'docs', 'sql', '003-f3-practice-log.sql'), 'utf8'));
 await db.exec(readFileSync(join(ROOT, 'docs', 'sql', '006-f14-milestones.sql'), 'utf8'));
@@ -95,10 +95,12 @@ await db.exec(`alter table public.practice_log disable trigger user; alter table
 const log = (u, day, secs, kind = 'timer', rd = null) => db.query(`insert into public.practice_log (id, user_id, day, kind, seconds, routine_day) values (gen_random_uuid(), $1, $2, $3, $4, $5)`, [u, day, kind, secs, rd]);
 // buyer 1 (Brisbane): two weeks ago 40 minutes; last week Mon 20 min, Wed 30 min, Fri 25 min 20 s + a plan tick on Sat; this week Mon 10 min
 for (const [d, sec, k, r] of [['2026-11-10', 2400], ['2026-11-16', 1200], ['2026-11-18', 1000], ['2026-11-18', 800], ['2026-11-20', 1520], ['2026-11-21', 0, 'tick', 3], ['2026-11-17', 30], ['2026-11-23', 600]]) await log(U(1), d, sec, k || 'timer', r || null);
-await db.query(`insert into public.reminders (user_id, enabled, days, time_zone, skip_if_practised, last_handled_on, last_outcome) values ($1, true, '{1,3,5}', 'Australia/Brisbane', true, '2026-11-23', 'sent')`, [U(1)]);
+await db.query(`insert into public.reminders (user_id, enabled, days, time_zone, skip_if_practised, saved, last_handled_on, last_outcome) values ($1, true, '{1,3,5}', 'Australia/Brisbane', true, true, '2026-11-23', 'sent')`, [U(1)]);
 await db.query(`insert into public.milestones (user_id, code, earned_on) values ($1,'first','2026-11-10'), ($1,'h1','2026-11-18'), ($1,'streak3','2026-11-23'), ($1,'goal1','2026-11-24')`, [U(1)]);
-// buyer 2: an unknown time zone in the reminder row reads as UTC; practised once
-await db.query(`insert into public.reminders (user_id, time_zone) values ($1, 'Mars/Olympus')`, [U(2)]);
+// buyer 2: a saved reminder with a time zone the database does not know; practised once
+await db.query(`insert into public.reminders (user_id, time_zone, saved) values ($1, 'Mars/Olympus', true)`, [U(2)]);
+// the quiet player: a reminder row made by the practised signal alone (never saved), so it holds the default UTC
+await db.query(`insert into public.reminders (user_id) values ($1)`, [U(4)]);
 await log(U(2), '2026-11-22', 300);
 const facts = async now => (await as(service, `select * from private.encouragement_facts_at($1::timestamptz) order by email`, [now]));
 const NOW = '2026-11-24T08:30:00Z'; // 6:30pm Tuesday in Brisbane, 8:30am UTC
@@ -106,7 +108,7 @@ let f = await facts(NOW); const by = e => f.find(r => r.email === e);
 const ymd = d => d instanceof Date ? new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10) : (d == null ? null : String(d).slice(0, 10));
 ok(f.length === 3 && !by('nobody@x.com'), 'one row per account on the buyer list, and none for an account that is not on it');
 let a = by('buyer@x.com');
-ok(a.first_name === 'Sam' && a.time_zone === 'Australia/Brisbane' && ymd(a.today) === '2026-11-24' && a.local_hour === 18, 'the first name is trimmed; today and the hour are in the player\'s own time zone (6pm Tuesday)', JSON.stringify([a.first_name, a.time_zone, ymd(a.today), a.local_hour]));
+ok(a.first_name === 'Sam' && a.time_zone === 'Australia/Brisbane' && a.time_zone_known === true && ymd(a.today) === '2026-11-24' && a.local_hour === 18, 'the first name is trimmed; today and the hour are in the player\'s own time zone (6pm Tuesday)', JSON.stringify([a.first_name, a.time_zone, ymd(a.today), a.local_hour]));
 ok(ymd(a.last_week_start) === '2026-11-16' && a.last_week_minutes === 76 && a.last_week_days === 4, 'last week: 4,550 seconds is 76 minutes, on 4 practised days (a plan tick counts as a day, a 30-second day does not)', JSON.stringify([ymd(a.last_week_start), a.last_week_minutes, a.last_week_days]));
 ok(ymd(a.last_week_best_day) === '2026-11-18' && a.last_week_best_day_minutes === 30, 'the best day adds up that day\'s sessions (Wednesday, 30 minutes)');
 ok(a.best_earlier_week_minutes === 40 && a.minutes_total === 126, 'the best earlier week is 40 minutes; 7,550 seconds in all is 126 minutes', JSON.stringify([a.best_earlier_week_minutes, a.minutes_total]));
@@ -115,13 +117,30 @@ ok(a.encouragement_emails === true && a.weekly_goal_min === 90, "the player's sw
 ok(JSON.stringify(a.milestones) === JSON.stringify(['first', 'goal1', 'h1', 'streak3']) && JSON.stringify(a.milestones_recent.map(m => m.code)) === JSON.stringify(['streak3', 'goal1']), 'every milestone, and the ones earned in the last 3 days', JSON.stringify(a.milestones_recent));
 ok(a.reminder_enabled === true && JSON.stringify(a.reminder_days) === '[1,3,5]' && ymd(a.reminder_last_handled_on) === '2026-11-23' && a.reminder_last_outcome === 'sent' && a.off_token === t1, 'the reminder facts and the unsubscribe token');
 let b = by('buyer2@x.com');
-ok(b.time_zone === 'UTC' && b.local_hour === 8 && b.first_name === null && b.encouragement_emails === false && b.weekly_goal_min === 70 && b.reminder_enabled === false, 'an unknown time zone reads as UTC; no first name; switched off by the link; default goal');
+ok(b.time_zone === 'UTC' && b.time_zone_known === false && b.local_hour === 8 && b.first_name === null && b.encouragement_emails === false && b.weekly_goal_min === 70 && b.reminder_enabled === false, 'a time zone the database does not know is not a known zone; no first name; switched off by the link; default goal');
 let c = by('quiet@x.com');
+ok(c.time_zone_known === false, 'a reminder row the player never saved (made by the practised signal, default UTC) is not a known zone');
 ok(c.last_practised === null && c.minutes_total === 0 && c.last_week_minutes === 0 && c.best_earlier_week_minutes === 0 && JSON.stringify(c.milestones_recent) === '[]' && c.encouragement_emails === true, 'a player who has never practised has a row of zeros, with emails on to start');
 f = await facts('2026-11-22T20:00:00Z'); a = by('buyer@x.com'); // 6am Monday 23 Nov in Brisbane
 ok(ymd(a.today) === '2026-11-23' && a.local_hour === 6 && ymd(a.last_week_start) === '2026-11-16' && a.last_week_minutes === 76, 'on Monday, last week is the week that ended on Sunday');
 f = await facts('2026-11-22T10:00:00Z'); a = by('buyer@x.com'); // 8pm Sunday 22 Nov in Brisbane
 ok(ymd(a.today) === '2026-11-22' && ymd(a.last_week_start) === '2026-11-09' && a.last_week_minutes === 40 && a.best_earlier_week_minutes === 0, 'on Sunday, last week is still the week before (40 minutes), with no earlier week');
+
+// the app saves the device's time zone to the player's own settings row, and that one wins
+const zone = (c, z, uid = c.sub) => tryAs(c, `insert into public.player_settings (user_id, time_zone) values ($1, $2)
+  on conflict (user_id) do update set user_id = excluded.user_id, time_zone = excluded.time_zone`, [uid, z]);
+const quiet = { role: 'authenticated', sub: U(4), email: 'quiet@x.com' };
+ok((await zone(quiet, 'Europe/Oslo')) === null && (await zone(buyer, 'America/New_York')) === null, 'the app saves a player\'s time zone to their own row');
+ok((await zone(buyer, 'Europe/Oslo', U(2))) !== null && (await zone(buyer, 'x'.repeat(65))) !== null, "it cannot write another player's, or a name over 64 characters");
+f = await facts(NOW);
+ok(by('quiet@x.com').time_zone === 'Europe/Oslo' && by('quiet@x.com').time_zone_known === true && by('quiet@x.com').local_hour === 9, 'a player with no saved reminder now has their own zone (9:30am in Oslo)');
+ok(by('buyer@x.com').time_zone === 'America/New_York' && by('buyer@x.com').local_hour === 3 && ymd(by('buyer@x.com').today) === '2026-11-24', "the app's zone wins over the reminder's (3:30am Tuesday in New York)");
+s = await as(buyer, `select encouragement_emails e, weekly_goal_min g, time_zone z from public.player_settings`);
+ok(s[0].e === true && s[0].g === 90, 'saving the zone leaves the switch and the goal alone', JSON.stringify(s));
+await db.query(`update public.player_settings set time_zone = 'Not/AZone' where user_id = $1`, [U(1)]);
+f = await facts(NOW);
+ok(by('buyer@x.com').time_zone === 'Australia/Brisbane' && by('buyer@x.com').time_zone_known === true, "an app zone the database does not know falls back to the saved reminder's zone");
+await db.query(`update public.player_settings set time_zone = null where user_id in ($1, $2)`, [U(1), U(4)]);
 
 // ---------- who may read them ----------
 ok((await as(service, `select count(*)::int n from public.encouragement_facts`))[0].n === 3, 'the service key reads the view');

@@ -15,6 +15,9 @@ eq("switch: on to start when the player has no settings row", E.enIsOn(null), tr
 eq("switch: on when the row has no such column yet", E.enIsOn({show_points:true}), true);
 eq("switch: off only when the row says false", [E.enIsOn({encouragement_emails:false}),E.enIsOn({encouragement_emails:true})], [false,true]);
 eq("switch: the app saves only its own column, so the goal, points and board stay as they are", E.enRow("u1",false), {user_id:"u1",encouragement_emails:false});
+eq("time zone: saved once per player and zone, again when either changes, never when the device gives none",
+  [E.enZoneRow("u1","Australia/Brisbane",""), E.enZoneRow("u1","Australia/Brisbane","u1|Australia/Brisbane"), E.enZoneRow("u1","Europe/Oslo","u1|Australia/Brisbane"), E.enZoneRow("u2","Australia/Brisbane","u1|Australia/Brisbane"), E.enZoneRow("u1","","")],
+  [{user_id:"u1",time_zone:"Australia/Brisbane"}, null, {user_id:"u1",time_zone:"Europe/Oslo"}, {user_id:"u2",time_zone:"Australia/Brisbane"}, null]);
 eq("switch: hidden until switch-on (EN_CFG.live is false as shipped)", E.EN_CFG.live, false);
 eq("switch: the default is on (PRD 5d)", E.EN_DEFAULT_ON, true);
 
@@ -23,7 +26,7 @@ eq("switch: the default is on (PRD 5d)", E.EN_DEFAULT_ON, true);
 const MON="2026-11-23", TUE="2026-11-24", THU="2026-11-26";
 const NOW="2026-11-24T08:00:00Z";   /* 6pm Tuesday in Brisbane */
 let n=0;
-function player(o){ n++; return Object.assign({user_id:"u"+n, email:"p"+n+"@example.com", first_name:"Sam", time_zone:"Australia/Brisbane",
+function player(o){ n++; return Object.assign({user_id:"u"+n, email:"p"+n+"@example.com", first_name:"Sam", time_zone:"Australia/Brisbane", time_zone_known:true,
   today:TUE, local_hour:18, encouragement_emails:true, weekly_goal_min:70, last_practised:"2026-11-23", prev_practised:"2026-11-22",
   minutes_total:200, last_week_start:"2026-11-16", last_week_minutes:0, last_week_days:0, last_week_best_day:null, last_week_best_day_minutes:0,
   best_earlier_week_minutes:0, milestones:["first","h1"], milestones_recent:[], reminder_enabled:false, reminder_days:[], reminder_skip_if_practised:true,
@@ -84,7 +87,9 @@ eq("order on a Monday: best week, then goal, then coaching, then summary",
 
 /* ---------- 6pm in the player's time zone ---------- */
 eq("6pm: a player whose local hour is 17 or 19 is left for their own hour", [17,19].map(h=>kind(one(Object.assign({},ms,{local_hour:h})))), ["skip: not 6pm for this player","skip: not 6pm for this player"]);
-eq("6pm: a dry run may look at every hour", J.f16PickOne(Object.assign({},ms,{local_hour:3}),null,[],new Set(),{now:NOW,anyHour:true}).kind, "milestone");
+eq("6pm: a player whose time zone is not on record yet gets nothing, at any hour, and is never guessed to be on UTC",
+  [kind(one(Object.assign({},ms,{time_zone:"UTC",time_zone_known:false}))), kind(J.f16PickOne(Object.assign({},ms,{time_zone_known:false}),null,[],new Set(),{now:NOW,anyHour:true}))], ["skip: no time zone known yet","skip: no time zone known yet"]);
+eq("6pm: a report by hand may look at every hour", J.f16PickOne(Object.assign({},ms,{local_hour:3}),null,[],new Set(),{now:NOW,anyHour:true}).kind, "milestone");
 
 /* ---------- the caps: 1 a day and 2 a week across both jobs ---------- */
 eq("cap: an engagement email from the live job earlier today blocks it", kind(one(ms,null,[sentRow(ms,"winback","2026-11-24T00:30:00Z")])), "skip: already had an email today");
@@ -150,7 +155,7 @@ eq("job file: runs every hour, 10 minutes past, so each time zone gets its own 6
 /* runs a Code node's code the way n8n does: $('Node').all()/.first(), $input */
 function runNode(nm,data,input){
   const wrap=a=>(a||[]).map(j=>({json:j}));
-  const $=n=>({all:()=>{ if(!(n in data)) throw new Error("no node "+n); return wrap(data[n]); }, first:()=>{ if(!(n in data)) throw new Error("no node "+n); return wrap(data[n])[0]; }});
+  const $=n=>({isExecuted:(n in data), all:()=>{ if(!(n in data)) throw new Error("no node "+n); return wrap(data[n]); }, first:()=>{ if(!(n in data)) throw new Error("no node "+n); return wrap(data[n])[0]; }});
   const $input={all:()=>wrap(input||[]), first:()=>wrap(input||[])[0]};
   return new Function("$","$input",node(nm).parameters.jsCode)($,$input).map(i=>i.json);
 }
@@ -162,6 +167,10 @@ eq("job: paused, an hourly run picks nobody", [out.length,out[0].note], [1,"paus
 out=runNode("Who gets what",(()=>{ const d=base({PAUSED:false,TEACHER_CHECK_LIVE:true}); delete d.Run; return d; })());
 eq("job: switched on, the hourly run picks the 2 players it is 6pm for", [out[0].this_run,out.slice(1).map(o=>[o.email,o.kind,o.mode])], [{milestone:1,goal:1},[[ms.email,"milestone","run"],[goal.email,"goal","run"]]]);
 eq("...and lists who it skipped and why", out[0].skipped, [{email:back.email,why:"encouragement emails switched off"}]);
+out=runNode("Who gets what",base({PAUSED:true,TEACHER_CHECK_LIVE:true},{mode:"report"}));
+eq("job: the Run webhook with no mode, or a mistyped one, is a report and never a real run", [{}, {mode:"Report"}, {mode:"runn"}].map(b=>{ const o=runNode("Who gets what",base({PAUSED:false,TEACHER_CHECK_LIVE:true},b)); return [o.length,o[0].mode]; }), [[1,"report"],[1,"report"],[1,"report"]]);
+out=runNode("Who gets what",base({PAUSED:false,TEACHER_CHECK_LIVE:true},{mode:"run"}));
+eq("job: the Run webhook told to run does what the hourly run does", out.slice(1).map(o=>o.kind), ["milestone","goal"]);
 out=runNode("Who gets what",base({PAUSED:true,TEACHER_CHECK_LIVE:true},{mode:"report"}));
 eq("job: a report run works while paused, sends nothing, and looks at every hour", [out.length,out[0].would_send.map(s=>s.kind)], [1,["milestone","goal","summary"]]);
 let threw=""; try{ runNode("Who gets what",base({PAUSED:true},{mode:"test",to:"someone@gmail.com"})); }catch(e){ threw=e.message; }
@@ -178,7 +187,7 @@ eq("job: from Joakim, with the subject, the first name fixed up, and the reply a
 const unsub="https://n8n.srv895579.hstgr.cloud/webhook/lea112-encouragement-off?t=tok";
 eq("job: the unsubscribe link is in the page, the plain text and the one-click header", [e1.send.html.includes('href="'+unsub+'"'),e1.send.text.includes("Unsubscribe: "+unsub),e1.send.headers["List-Unsubscribe"],e1.send.headers["List-Unsubscribe-Post"]], [true,true,"<"+unsub+">","List-Unsubscribe=One-Click"]);
 eq("job: the footer has the sender, the questions address and the postal address, and no ABN or price", [/sent by Adzup Pty Ltd\. Questions:/.test(e1.send.html),/1 Ocean Street, Burleigh Heads, Queensland 4220, Australia/.test(e1.send.html),/ABN|\$\d/.test(e1.send.html+e1.send.text)], [true,true,false]);
-eq("job: the sent-log note starts with the key that stops a second send, and the send key is one per player, email and day", [e1.note_key,e1.idem], ["ms:h10 | resend to "+ms.email,"lea112-enc-milestone-"+ms.user_id+"-"+ms.today]);
+eq("job: the sent-log note starts with the key that stops a second send, and the send key is one per player and milestone, whatever the day", [e1.note_key,e1.idem], ["ms:h10 | resend to "+ms.email,"lea112-enc-"+ms.user_id+"-ms:h10"]);
 eq("job: a one-tap sign-in link of 40 hex characters, good for 30 days", [/^[0-9a-f]{40}$/.test(e1.token),e1.send.html.includes("/webhook/lea112-app-in?t="+e1.token),e1.expires_at.slice(0,10)], [true,true,"2026-12-24"]);
 const noTok=runNode("Build the emails",{"Only people":[Object.assign({},people[1],{off_token:""})],"Who gets what":[people[0]]},[ghl[0]]);
 eq("job: no unsubscribe token, no email", [noTok[0].skip,noTok[0].why], [true,"no unsubscribe token"]);
@@ -193,6 +202,8 @@ const conf=pg({__mode:"confirm",query:{t:'abc"><script>x</script>'}});
 eq("unsubscribe page: a click shows a page that posts the token back (a mail scanner that only opens links turns nothing off)", [conf.status,/method="post"/.test(conf.html),conf.html.includes("<script>x"),/t=abc%22%3E%3Cscript%3E/.test(conf.html)], [200,true,false,true]);
 eq("unsubscribe page: done", [pg({statusCode:200,body:'"off"'}).status,/You&#39;re unsubscribed|You're unsubscribed/.test(pg({statusCode:200,body:'"off"'}).html)], [200,true]);
 eq("unsubscribe page: a bad link says how to switch them off in the app; a database failure says they are still on and raises an alert", [pg({statusCode:200,body:'"invalid"'}).status,pg({statusCode:503,body:"down"}).status,/still on/.test(pg({statusCode:503,body:"down"}).html)], [400,500,true]);
+eq("job file: the hourly run asks only for players it is 6pm for with a known time zone; a hand run is answered by its own node", [/time_zone_known=is\.true&local_hour=eq\.18/.test(node("Facts").parameters.url), node("Run").parameters.responseMode, W.connections["Who gets what"].main[0].map(t=>t.node)], [true,"responseNode",["Run summary","Only people"]]);
+eq("job file: no run mode writes to GHL without sending (the dry mode is gone)", /'dry'|=== 'dry'/.test(B.text), false);
 eq("job file: every node is wired and every wire ends at a node", (()=>{ const names=W.nodes.map(x=>x.name); const tos=[].concat(...Object.values(W.connections).map(c=>[].concat(...c.main).map(t=>t.node))); return [new Set(names).size===names.length, Object.keys(W.connections).concat(tos).every(x=>names.includes(x)), names.filter(x=>!tos.includes(x)).sort()]; })(), [true,true,["Every hour","Run","Unsubscribe link"]]);
 
 console.log(fails?fails+" FAILED":"all pass");

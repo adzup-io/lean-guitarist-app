@@ -23,8 +23,9 @@ const SENT_LOG = 'SY27pojzXfDKAiHB', STOP_LIST = 'jb6tg3ysuBkkX2z2', TAP_LINKS =
 
 const settings = `// LEA112 | App - encouragement emails. The switches (PRD section 5d, F16).
 // PAUSED stays true until Cliff has approved every wording in the chat and the legal check has run
-// (PRD row F16). While it is true an hourly run reads, picks and sends nothing; "report" and "dry"
-// runs from the Run webhook still work, and "test" sends only to a staff test address.
+// (PRD row F16). While it is true an hourly run picks and sends nothing. The Run webhook still
+// works: "report" (the default there) lists who would get what and sends nothing; "test" sends
+// one of each email to a staff test address only; "run" does what the hourly run does.
 // TEACHER_CHECK_LIVE: the coaching email offers the app's teacher check; keep it in step with AS_CFG.live.
 return [{ json: {
   PAUSED: true,
@@ -36,8 +37,11 @@ const who = `// Who gets which encouragement email on this run. The rules are to
 // adzup-io/lean-guitarist-app (tested by tests/f16-rules.test.js); the block below is pasted from it unchanged.
 ${SHARED}
 const S = $('Settings').first().json;
-let body = {}; try { body = $('Run').first().json.body || {}; } catch (e) {}
-const mode = ['report', 'dry', 'test', 'run'].includes(body.mode) ? body.mode : 'run';
+// The schedule always does a real run. The Run webhook does only what it is told, and anything
+// else (no mode, a mistyped mode) is a report, which sends nothing.
+let byHand = false; try { byHand = $('Run').isExecuted; } catch (e) {}
+let body = {}; if (byHand) { try { body = $('Run').first().json.body || {}; } catch (e) {} }
+const mode = !byHand ? 'run' : (['report', 'test', 'run'].includes(body.mode) ? body.mode : 'report');
 const rows = n => { try { return $(n).all().map(i => i.json).filter(r => r && Object.keys(r).length); } catch (e) { return []; } };
 const facts = rows('Facts').filter(r => r.user_id && r.email);
 const stats = rows('Player stats').filter(r => r.user_id);
@@ -77,7 +81,6 @@ const P = t => \`<p style="margin:0 0 18px;">\${t}</p>\`;
 const sig = '<p style="margin:0 0 18px;">Joakim Groesvik<br>Head Teacher, Lean Guitarist<br><a href="mailto:info@leanguitarist.com" style="color:#222222;">info@leanguitarist.com</a></p>';
 const page = (subject, pre, inner, unsub) => \`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="x-apple-disable-message-reformatting"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><title>\${esc(subject)}</title><style>body{margin:0;padding:0;width:100%!important;-webkit-text-size-adjust:100%}a{color:#d30e0f}@media (max-width:620px){.wrap{width:100%!important}.pad{padding-left:20px!important;padding-right:20px!important}}@media (prefers-color-scheme: dark){.canvas{background:#111111!important}.card{background:#1c1c1c!important}.body-text,.body-text p{color:#eeeeee!important}.foot,.foot p{color:#aaaaaa!important}.askbox{background:#2a2a2a!important;border-color:#3a3a3a!important;color:#ffffff!important}.foot a{color:#ff6b6b!important}}</style></head><body style="margin:0;padding:0;background:#f2f2f2;"><div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all;">\${esc(pre)}&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;</div><table role="presentation" class="canvas" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f2f2f2" style="background:#f2f2f2;"><tr><td align="center" style="padding:24px 12px;"><table role="presentation" class="wrap" width="600" cellpadding="0" cellspacing="0" border="0" style="width:600px;max-width:600px;"><tr><td align="center" bgcolor="#000000" style="background:#000000;padding:20px 24px;border-radius:8px 8px 0 0;"><a href="https://leanguitarist.com" style="text-decoration:none;"><img src="https://offers.leanguitarist.com/lean-guitarist-logo.png" width="180" height="78" alt="Lean Guitarist" style="display:block;width:180px;height:auto;border:0;outline:none;"></a></td></tr><tr><td class="card pad body-text" bgcolor="#ffffff" style="background:#ffffff;padding:32px 40px 16px;font-family:'Open Sans',Arial,Helvetica,sans-serif;font-size:17px;line-height:1.6;color:#222222;">\${inner}</td></tr><tr><td class="card pad foot" bgcolor="#ffffff" style="background:#ffffff;padding:0 40px 28px;border-radius:0 0 8px 8px;font-family:'Open Sans',Arial,Helvetica,sans-serif;font-size:13px;line-height:1.55;color:#666666;"><div style="border-top:1px solid #e3e3e3;padding-top:18px;"><p style="margin:0 0 8px;">Lean Guitarist, sent by Adzup Pty Ltd. Questions: <a href="mailto:info@leanguitarist.com" style="color:#d30e0f;">info@leanguitarist.com</a></p><p style="margin:0 0 8px;">Lean Guitarist, 1 Ocean Street, Burleigh Heads, Queensland 4220, Australia</p><p style="margin:0;"><a href="\${unsub}" style="color:#d30e0f;text-decoration:underline;">Unsubscribe</a></p></div></td></tr></table></td></tr></table></body></html>\`;
 const people = $('Only people').all(); const ups = $input.all();
-const mode = $('Who gets what').first().json.mode;
 const out = []; const skipped = [];
 people.forEach((it, i) => {
   const p = it.json; const r = (ups[i] && ups[i].json) || {}; const c = (r.body && r.body.contact) || r.contact || {};
@@ -100,9 +103,9 @@ people.forEach((it, i) => {
     headers: { 'List-Unsubscribe': '<' + unsub + '>', 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' }, tags: [{ name: 'category', value: 'app_encouragement' }, { name: 'kind', value: p.kind }] };
   out.push({ json: { kind: 'enc_' + p.kind, email: p.email, send_to: p.send_to || p.email, contact_id: cid, test: !!p.test, subject: m.subject, today: p.today, token, expires_at: new Date(Date.now() + 30 * 864e5).toISOString(),
     note_key: f16Note(p, 'resend to ' + (p.send_to || p.email)),
-    idem: (p.test ? 'lea112-enc-test-' + Date.now() + '-' : 'lea112-enc-') + p.kind + '-' + (p.user_id || p.email) + '-' + p.today, send } });
+    // one send per player and key (a milestone, a week, a break), whatever the day: a second try of the same email is refused by Resend
+    idem: p.test ? 'lea112-enc-test-' + Date.now() + '-' + p.kind : 'lea112-enc-' + p.user_id + '-' + (p.key === 'coach' ? 'coach:' + p.today : p.key), send } });
 });
-if (mode === 'dry') return [{ json: { dry: true, would_send: out.map(o => ({ kind: o.json.kind, email: o.json.email, subject: o.json.send.subject, note: o.json.note_key })), skipped, preview_html: (out[0] || { json: { send: { html: '' } } }).json.send.html } }];
 return out.concat(skipped.map(s => ({ json: { skip: true, ...s } })));
 `;
 
@@ -158,13 +161,18 @@ const OK = "($json.statusCode >= 200 && $json.statusCode < 300 && !!($json.body 
 
 const nodes = [
   N('h', 'Every hour', 'scheduleTrigger', 1.2, -400, -144, { rule: { interval: [{ field: 'cronExpression', expression: '0 10 * * * *' }] } }),
-  N('w', 'Run', 'webhook', 2, -400, 112, { httpMethod: 'POST', path: 'lea112-app-encourage-5c2e9a', authentication: 'headerAuth', responseMode: 'lastNode', options: {} }, { webhookId: 'f16e0c5a-2b7d-4c1e-9a3f-6d8b1e4c7a25', credentials: cred.run }),
+  N('w', 'Run', 'webhook', 2, -400, 112, { httpMethod: 'POST', path: 'lea112-app-encourage-5c2e9a', authentication: 'headerAuth', responseMode: 'responseNode', options: {} }, { webhookId: 'f16e0c5a-2b7d-4c1e-9a3f-6d8b1e4c7a25', credentials: cred.run }),
   N('st', 'Settings', 'code', 2, -208, 0, { jsCode: settings }, { executeOnce: true }),
-  get('fa', 'Facts', 0, SUPA + '/rest/v1/encouragement_facts?select=*&limit=5000'),
-  get('ps', 'Player stats', 208, SUPA + '/rest/v1/player_stats?select=user_id,ready_for_coaching,ready_reason&limit=5000', { parameters: { url: SUPA + '/rest/v1/player_stats?select=user_id,ready_for_coaching,ready_reason&limit=5000', authentication: 'genericCredentialType', genericAuthType: 'httpHeaderAuth', options: { response: { response: { neverError: true } } } } }),
+  // Supabase answers with 1,000 rows at most. The hourly run asks only for the players it is 6pm for
+  // (a few at a time); a report by hand reads the first 1,000 players in a fixed order and says how many it read.
+  get('fa', 'Facts', 0, "={{ '" + SUPA + "/rest/v1/encouragement_facts?select=*&order=user_id&limit=1000' + ($('Run').isExecuted ? '' : '&time_zone_known=is.true&local_hour=eq.18') }}"),
+  get('ps', 'Player stats', 208, '', { parameters: { url: SUPA + '/rest/v1/player_stats?select=user_id,ready_for_coaching,ready_reason&ready_for_coaching=is.true&order=user_id&limit=1000', authentication: 'genericCredentialType', genericAuthType: 'httpHeaderAuth', options: { response: { response: { neverError: true } } } } }),
   table('dn', 'Do-not-email list', 400, STOP_LIST),
   table('sl', 'Sent log', 608, SENT_LOG),
   N('pn', 'Who gets what', 'code', 2, 800, 0, { jsCode: who }, { executeOnce: true }),
+  N('rs', 'Run summary', 'filter', 2.2, 1008, -208, { conditions: { options: { caseSensitive: true, leftValue: '', typeValidation: 'loose', version: 2 }, conditions: [
+    { id: 'rs1', leftValue: "={{ $json.summary === true && $('Run').isExecuted }}", rightValue: true, operator: { type: 'boolean', operation: 'true', singleValue: true } }], combinator: 'and' }, options: {} }),
+  N('ra', 'Answer the Run webhook', 'respondToWebhook', 1.1, 1200, -208, { respondWith: 'json', responseBody: '={{ JSON.stringify($json) }}', options: {} }),
   N('op', 'Only people', 'code', 2, 1008, 0, { jsCode: "// Drops the run summary; one item per person to email.\nreturn $input.all().filter(i => !i.json.summary);" }),
   N('gc', 'GHL contact', 'httpRequest', 4.2, 1200, 0, { method: 'POST', url: 'https://services.leadconnectorhq.com/contacts/upsert', authentication: 'genericCredentialType', genericAuthType: 'httpHeaderAuth', sendHeaders: true, headerParameters: { parameters: ghlHeaders }, sendBody: true, specifyBody: 'json', jsonBody: "={{ JSON.stringify({ locationId: 'tMXbUsls4sxBMSU2aCYm', email: $json.email }) }}", options: { batching: { batch: { batchSize: 1, batchInterval: 250 } }, response: { response: { neverError: true } } } }, { credentials: cred.ghl }),
   N('be', 'Build the emails', 'code', 2, 1408, 0, { jsCode: build }),
@@ -190,7 +198,7 @@ const nodes = [
 const to = (...names) => ({ main: [names.map(node => ({ node, type: 'main', index: 0 }))] });
 const connections = {
   'Every hour': to('Settings'), 'Run': to('Settings'), 'Settings': to('Facts'), 'Facts': to('Player stats'), 'Player stats': to('Do-not-email list'),
-  'Do-not-email list': to('Sent log'), 'Sent log': to('Who gets what'), 'Who gets what': to('Only people'), 'Only people': to('GHL contact'),
+  'Do-not-email list': to('Sent log'), 'Sent log': to('Who gets what'), 'Who gets what': to('Run summary', 'Only people'), 'Run summary': to('Answer the Run webhook'), 'Only people': to('GHL contact'),
   'GHL contact': to('Build the emails'), 'Build the emails': to('Ready to send', 'Skipped'), 'Ready to send': to('Save the one-tap links', 'Send with Resend'),
   'Send with Resend': to('Log the send'), 'Log the send': to('Only sent ones'), 'Only sent ones': to('Log a note on the contact'), 'Skipped': to('Log skip'),
   'Unsubscribe link': { main: [[{ node: 'Mark as confirm page', type: 'main', index: 0 }], [{ node: 'Turn off in the database', type: 'main', index: 0 }]] },

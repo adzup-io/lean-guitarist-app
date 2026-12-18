@@ -14,6 +14,7 @@
 
    Who gets an email on a run (PRD 5d). A player is looked at only in the hour that is 6pm in
    their own time zone. Then, in this order, a player gets nothing when:
+     0. the app has not saved their time zone yet (it does when they next open it);
      1. they switched encouragement emails off (the app switch or the unsubscribe link);
      2. they are staff or a test address, on the do-not-email list, or the address is a typo domain;
      3. they have never practised, or have gone more than 21 days without practice;
@@ -121,6 +122,8 @@ function f16ReminderDay(f) {
 function f16PickOne(f, stat, sent, stop, opts) {
   opts = opts || {};
   const email = f16Lc(f.email), T = f.today, now = Date.parse(opts.now || new Date().toISOString());
+  // no time zone on record yet (the app saves it when the player next opens it): never guess one
+  if (f.time_zone_known === false) return { skip: 'no time zone known yet', quiet: true };
   if (!opts.anyHour && Number(f.local_hour) !== F16.SEND_HOUR) return { skip: 'not 6pm for this player', quiet: true };
   if (f.encouragement_emails === false) return { skip: 'encouragement emails switched off' };
   if (!email || F16.STAFF.test(email)) return { skip: 'staff or test address' };

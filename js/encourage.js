@@ -25,6 +25,13 @@ function enIsOn(row){ return !(row && row.encouragement_emails===false); }
 /* The row the app saves: only its own column, so the weekly goal and points (F14) and the
    board settings (F15) in the same row are never overwritten. */
 function enRow(uid,on){ return {user_id:uid, encouragement_emails:!!on}; }
+/* The device's time zone, so the emails go at 6pm where the player is. "" when the device gives none. */
+function enZone(){
+  try{ const z=Intl.DateTimeFormat().resolvedOptions().timeZone; if(z && String(z).length<=64) return String(z); }catch(_){}
+  return "";
+}
+/* Save the zone only when there is one and it is not the one already saved for this player. */
+function enZoneRow(uid,zone,saved){ return uid && zone && saved!==uid+"|"+zone ? {user_id:uid, time_zone:zone} : null; }
 /* The words on the screen, in one place so the test and the legal check read the same text. */
 const EN_TEXT={
   button:"Encouragement emails",
@@ -40,7 +47,7 @@ const EN_TEXT={
 };
 
 if(typeof module!=="undefined" && module.exports){
-  module.exports={EN_CFG,EN_DEFAULT_ON,EN_TEXT,enIsOn,enRow};
+  module.exports={EN_CFG,EN_DEFAULT_ON,EN_TEXT,enIsOn,enRow,enZone,enZoneRow};
 }
 
 /* ============ THE SCREEN ============ */
@@ -56,7 +63,8 @@ async function enOpen(){
     if(typeof opsCost==="function") opsCost("encouragement emails: load");
     const r=await sb.from("player_settings").select("encouragement_emails").eq("user_id",uid).maybeSingle();
     if(r.error) throw r.error;
-    if(!sbUser||sbUser.id!==uid||screen!==enScreen) return;
+    if(screen!==enScreen) return;
+    if(typeof sbUser==="undefined"||!sbUser||sbUser.id!==uid){ closeSignin(); return; }
     enLoadedFor=uid;
     const on=enIsOn(r.data);
     enState={on:on, saved:on};
@@ -72,24 +80,26 @@ function enRender(loading){
   g.dataset.screen="encourage";
   let h='<div class="k">'+enEsc(EN_TEXT.kicker)+'</div><h2 class="gateh" id="siTitle">'+enEsc(EN_TEXT.title)+'</h2>';
   if(loading){
-    h+='<p class="gatep">Loading your setting...</p>';
+    h+='<p class="gatep">Loading your setting...</p>'+siBtn("Back to the app","enBack()","ghost");
   } else if(!enState||enState.error){
     h+='<p class="gatep">'+enEsc(EN_TEXT.loadFailed)+'</p>'+
-       siBtn("Try again","enOpen()")+siBtn("Back to the app","closeSignin()","ghost");
+       siBtn("Try again","enOpen()")+siBtn("Back to the app","enBack()","ghost");
   } else {
     const dis=enSaving?" disabled":"";
     h+='<div class="rmrow"><span id="enLbl">'+enEsc(EN_TEXT.label)+'</span>'+
        '<button type="button" class="rmsw" role="switch" id="enSw" aria-checked="'+enState.on+'" aria-labelledby="enLbl" onclick="enToggle()"'+dis+'></button></div>'+
        '<p class="sismall">'+enEsc(EN_TEXT.about)+'</p>'+
        '<p class="sismall">'+enEsc(EN_TEXT.off)+'</p>'+
-       '<p class="sismall">Sent to <b>'+enEsc(String(sbUser.email||""))+'</b>.</p>'+
+       '<p class="sismall">Sent to <b>'+enEsc(String((typeof sbUser!=="undefined"&&sbUser&&sbUser.email)||""))+'</b>.</p>'+
        siBtn(enSaving?"Saving...":"Save","enSave()","","enSaveBtn")+
-       siBtn("Back to the app","closeSignin()","ghost");
+       siBtn("Back to the app","enBack()","ghost");
   }
   b.innerHTML=h;
   g.style.display="flex";
   const sv=document.getElementById("enSaveBtn"); if(sv&&enSaving) sv.disabled=true;
 }
+/* Leaving the screen: a load or save still on its way is ignored when it lands. */
+function enBack(){ enScreen++; enSaving=false; closeSignin(); }
 /* The switch is changed in place, not redrawn, so a keyboard or screen-reader user keeps their place on it. */
 function enToggle(){
   if(!enState||enState.error||enSaving) return;
@@ -120,6 +130,23 @@ async function enSave(){
   }
 }
 
+/* ============ THE PLAYER'S TIME ZONE ============ */
+/* Saved once per player and zone (and again if the device moves to another zone), in the
+   player's own settings row, only while EN_CFG.live is true. A failure is logged and tried
+   again the next time the app opens; it never shows the player anything. */
+const EN_ZONE_KEY="lg_en_zone";
+async function enSaveZone(){
+  if(!EN_CFG.live||!enSignedIn()) return;
+  let saved=""; try{ saved=localStorage.getItem(EN_ZONE_KEY)||""; }catch(_){}
+  const uid=sbUser.id, row=enZoneRow(uid,enZone(),saved); if(!row) return;
+  try{
+    if(typeof opsCost==="function") opsCost("encouragement emails: time zone");
+    const {error}=await sb.from("player_settings").upsert(row,{onConflict:"user_id"});
+    if(error) throw error;
+    try{ localStorage.setItem(EN_ZONE_KEY,uid+"|"+row.time_zone); }catch(_){}
+  }catch(e){ if(typeof opsErr==="function") opsErr("encouragement emails: time zone",e); }
+}
+
 /* ============ THE BUTTON ON THE ACCOUNT SCREEN ============ */
 /* Added after account.js has drawn its screen, just above "Sign out". Only while
    EN_CFG.live is true and the player is signed in. */
@@ -136,4 +163,6 @@ function enAddButton(){
 if(typeof window!=="undefined" && typeof showSignin==="function"){
   const enShow=showSignin;
   showSignin=function(screen,info){ const r=enShow(screen,info); try{ if(screen==="account") enAddButton(); }catch(_){} return r; };
+  /* the zone is saved once the sign-in and buyer check have settled; tried a few times, then left for the next visit */
+  let enTries=0; const enTick=setInterval(()=>{ if(!EN_CFG.live||++enTries>20){ clearInterval(enTick); return; } if(enSignedIn()){ clearInterval(enTick); enSaveZone(); } },1500);
 }

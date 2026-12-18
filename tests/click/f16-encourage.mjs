@@ -45,7 +45,7 @@ const stop = setTimeout(() => { console.log('FAIL  the run took over 4 minutes a
 process.on('unhandledRejection', async e => { console.log('FAIL  the test itself stopped: ' + String((e && e.message) || e).split('\n')[0]); for (const r of rows) console.log(r[0] + '  ' + r[1] + ': ' + r[2]); try { await browser.close(); } catch (_) {} process.exit(1); });
 const browser = await chromium.launch({ ...(process.env.PW_CHANNEL ? { channel: process.env.PW_CHANNEL } : {}), args: ['--autoplay-policy=no-user-gesture-required'] });
 // What the pretend database holds for the buyer's settings row, what the app sent, and how it answers.
-const db = { row: null, writes: [], reads: 0, failRead: false, failWrite: false };
+const db = { row: null, writes: [], zoneWrites: [], reads: 0, failRead: false, failWrite: false };
 function answer(req) {
   const u = new URL(req.url()), m = req.method(), path = u.pathname;
   const json = (status, body) => ({ status, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*', 'access-control-expose-headers': '*' }, body: body === undefined ? '' : JSON.stringify(body) });
@@ -67,6 +67,8 @@ function answer(req) {
     }
     let b = {}; try { b = JSON.parse(req.postData() || '{}'); } catch (_) {}
     if (Array.isArray(b)) b = b[0] || {};
+    // the time zone save is its own request, counted apart from the switch's saves
+    if ('time_zone' in b) { db.zoneWrites.push(b); db.row = Object.assign({ show_points: false, weekly_goal_min: 70, encouragement_emails: true }, db.row || {}, b); return json(201, []); }
     db.writes.push({ method: m, on_conflict: u.searchParams.get('on_conflict'), prefer: req.headers()['prefer'] || '', body: b });
     if (db.failWrite) return json(403, { code: '42501', message: 'f16 click test: save refused on purpose' });
     db.row = Object.assign({ show_points: false, weekly_goal_min: 70, encouragement_emails: true }, db.row || {}, b);
@@ -113,7 +115,8 @@ const tap = (page, sel) => page.locator(sel).first().click();
   const l = await labels();
   row(!l.includes('Encouragement emails') && l.includes('Sign out') && l.includes('Practice reminder by email'), 'Account screen, as shipped', 'no encouragement button while EN_CFG.live is false; its buttons are ' + JSON.stringify(l));
   row(await page.evaluate(() => typeof enOpen === 'function' && EN_CFG.live === false), 'js/encourage.js', 'loaded by index.html, switched off');
-  row(db.reads === 0 && db.writes.length === 0, 'Supabase', 'as shipped the app neither reads nor writes the setting');
+  await page.waitForTimeout(4000);
+  row(db.reads === 0 && db.writes.length === 0 && db.zoneWrites.length === 0, 'Supabase', 'as shipped the app neither reads nor writes the setting or the time zone');
   row(errs.length === 0, 'Script errors, as shipped', errs.length ? errs.join(' | ') : 'none');
   await ctx.close();
 }
@@ -127,6 +130,13 @@ live = true;
   row(l.includes('Encouragement emails') && l.indexOf('Encouragement emails') === l.indexOf('Sign out') - 1 && l.filter(x => x === 'Encouragement emails').length === 1, 'Account screen, at switch-on', 'the button shows once, just above Sign out: ' + JSON.stringify(l));
   await acct(); l = await labels();
   row(l.filter(x => x === 'Encouragement emails').length === 1, 'Account screen opened twice', 'still one button');
+
+  await page.waitForFunction(() => !!localStorage.getItem('lg_en_zone'), null, { timeout: 15000 });
+  const tz = await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
+  row(db.zoneWrites.length === 1 && JSON.stringify(db.zoneWrites[0]) === JSON.stringify({ user_id: BUYER.id, time_zone: tz }), 'The time zone', 'saved once, with only the player\'s id and the device\'s zone: ' + JSON.stringify(db.zoneWrites[0]));
+  await page.evaluate(() => enSaveZone()); await page.waitForTimeout(500);
+  row(db.zoneWrites.length === 1, 'The time zone', 'not saved again while it is the same');
+  db.row = null; // back to a player with no saved switch, for the rows below
 
   // a new player: no settings row, so the switch shows on
   await tap(page, '#enOpenBtn');
@@ -176,6 +186,17 @@ live = true;
   await tap(page, '#enSaveBtn');
   await page.waitForFunction(() => /Saved\. Encouragement emails are off/.test(document.getElementById('toast').textContent));
   row(db.row.encouragement_emails === false, 'Save, tried again', 'saves');
+
+  // the loading screen has a way out
+  await ctx.route(/rest\/v1\/player_settings\?select=encouragement_emails/, async route => { await new Promise(r => setTimeout(r, 3000)); route.fallback(); });
+  await acct(); await tap(page, '#enOpenBtn');
+  await page.waitForFunction(() => /Loading your setting/.test(document.getElementById('siBody').textContent));
+  l = await labels();
+  await page.locator('#siBody button', { hasText: 'Back to the app' }).click();
+  const closed = !(await gateUp());
+  await page.waitForTimeout(3500);
+  row(JSON.stringify(l) === JSON.stringify(['Back to the app']) && closed && !(await gateUp()), 'While the setting loads', 'Back to the app closes the screen, and the late answer does not bring it back');
+  await ctx.unroute(/rest\/v1\/player_settings\?select=encouragement_emails/);
 
   // the setting cannot be read
   db.failRead = true;
