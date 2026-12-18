@@ -75,6 +75,10 @@ row(O.all.length === 0, 'Signed out: no request of any kind goes to PostHog, not
 row(!o.loaded && (await libTag(O)) === 0, 'Signed out: PostHog is not loaded and not started (Netlify\'s snippet is held off too)');
 await O.p.screenshot({ path: shots + '/s2-signed-out.png' });
 
+// the test account starts as a player who has never been asked (its answer in the account is emptied)
+const clearAnswer = d => d.p.evaluate(async () => { const r = await sb.from('player_settings').update({ usage_data: null }).eq('user_id', sbUser.id); return r.error ? r.error.message : 'ok'; });
+{ const R = await device('reset'); const r = await clearAnswer(R); if (r !== 'ok') note('could not empty the test account\'s answer: ' + r); await R.ctx.close(); }
+
 // ---- signed in ----
 const A = await device('signed in');
 const uid = await A.p.evaluate(() => sbUser.id);
@@ -192,11 +196,23 @@ const saved2 = await A.p.evaluate(u => localStorage.getItem('lg_usage:' + u), ui
 row(!!saved2 && JSON.parse(saved2).on === true, 'The switch is left on for the test account', saved2 || '');
 
 // ---- a second device: Not now ----
+const acct = await A.p.evaluate(async () => { const r = await sb.from('player_settings').select('usage_data').eq('user_id', sbUser.id).maybeSingle(); return r.error ? 'error ' + r.error.message : JSON.stringify(r.data); });
+if (col.startsWith('present')) row(acct === '{"usage_data":true}' && saved2 === '{"on":true,"dirty":false}', 'The answer is saved in the account (player_settings.usage_data true) and the phone\'s copy is marked saved', acct + ' ' + saved2);
 const N = await device('not now');
 const nAsk = (await N.p.locator('#udAsk').count()) === 1;
 if (col.startsWith('present')) row(!nAsk && (await libTag(N)) === 1, 'A second device, the column in Supabase: the Yes is read from the account, so the player is not asked again');
 else { row(nAsk, 'A second device (no column in Supabase yet, so the Yes is known only to the first device): the question shows');
   await N.p.click('#udNo'); await sleep(2500); }
+if (col.startsWith('present')) {
+  // the account says yes; this device turns it off, and the first device (still open) must not be asked or changed until it rereads
+  await N.p.evaluate(() => openAcct()); await sleep(1200);
+  await N.p.locator('#udSw').click(); await sleep(3000);
+  const off = await N.p.evaluate(async () => { const r = await sb.from('player_settings').select('usage_data').eq('user_id', sbUser.id).maybeSingle(); return JSON.stringify(r.data); });
+  row(off === '{"usage_data":false}', 'A second device switches Usage data off: saved in the account', off);
+  const T = await device('third');
+  row((await T.p.locator('#udAsk').count()) === 0 && T.all.length === 0 && (await libTag(T)) === 0, 'A third device signs in after that: not asked, PostHog not downloaded, nothing sent (the Off is read from the account)', T.all.length + ' requests');
+  await T.ctx.close();
+}
 if (nAsk) {
   row((await N.p.locator('#udAsk').count()) === 0 && N.all.length === 0 && (await libTag(N)) === 0, 'Not now: the question goes, and no request of any kind goes to PostHog', N.all.length + ' requests');
   await N.p.evaluate(() => openAcct()); await sleep(1200);
@@ -209,6 +225,7 @@ N.errsDone = true;
 
 // sign out with the real button
 await flush(A);
+{ const r = await clearAnswer(A); if (r !== 'ok') note('could not empty the test account\'s answer at the end: ' + r); }
 await A.p.evaluate(() => openAcct()); await sleep(800);
 const m2 = A.sent.length, outAt = Date.now();
 await A.p.getByRole('button', { name: 'Sign out' }).first().click();
