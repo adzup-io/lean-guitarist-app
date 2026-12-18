@@ -19,21 +19,21 @@ const MS_STREAKS=[[3,"streak3"],[7,"streak7"],[30,"streak30"]];
 
 /* Every milestone, in the order shown. face: the text on the medal. */
 const MS_LIST=[
-  {c:"first",    g:"Showing up",     t:"First practice",                 face:"1st", say:"You picked up the guitar and logged your first practice."},
-  {c:"streak3",  g:"Showing up",     t:"3-day streak",                   face:"3",   say:"Three days running. Your hands are starting to remember."},
-  {c:"streak7",  g:"Showing up",     t:"7-day streak",                   face:"7",   say:"A whole week of showing up. That is how hands learn."},
-  {c:"streak30", g:"Showing up",     t:"30-day streak",                  face:"30",  say:"A month of practice. Playing is part of your week now."},
+  {c:"first",    g:"Showing up",     t:"First practice",                 face:"1st", say:"You logged your first practice."},
+  {c:"streak3",  g:"Showing up",     t:"3-day streak",                   face:"3",   say:"3 days of practice logged in one streak. Keep it going."},
+  {c:"streak7",  g:"Showing up",     t:"7-day streak",                   face:"7",   say:"7 days of practice logged in one streak."},
+  {c:"streak30", g:"Showing up",     t:"30-day streak",                  face:"30",  say:"30 days of practice logged in one streak."},
   {c:"weeks4",   g:"Showing up",     t:"4 weeks of 3 days or more",      face:"4w",  say:"Four weeks in a row with 3 or more practice days."},
-  {c:"h1",       g:"Practice time",  t:"1 hour played",                  face:"1h",  say:"Your first full hour on the guitar."},
-  {c:"h5",       g:"Practice time",  t:"5 hours played",                 face:"5h",  say:"Five hours of practice, one session at a time."},
-  {c:"h10",      g:"Practice time",  t:"10 hours played",                face:"10h", say:"Ten hours of practice. That is real time on the guitar."},
-  {c:"h25",      g:"Practice time",  t:"25 hours played",                face:"25h", say:"Twenty-five hours of practice."},
-  {c:"h50",      g:"Practice time",  t:"50 hours played",                face:"50h", say:"Fifty hours of practice."},
+  {c:"h1",       g:"Practice time",  t:"1 hour of practice",                  face:"1h",  say:"Your first full hour of practice logged."},
+  {c:"h5",       g:"Practice time",  t:"5 hours of practice",                 face:"5h",  say:"Five hours of practice logged."},
+  {c:"h10",      g:"Practice time",  t:"10 hours of practice",                face:"10h", say:"Ten hours of practice logged."},
+  {c:"h25",      g:"Practice time",  t:"25 hours of practice",                face:"25h", say:"Twenty-five hours of practice logged."},
+  {c:"h50",      g:"Practice time",  t:"50 hours of practice",                face:"50h", say:"Fifty hours of practice logged."},
   {c:"plan21",   g:"Getting better", t:"21-day plan finished",           face:"21",  say:"Every day of the 21-day plan is ticked."},
   {c:"campfire", g:"Getting better", t:"Campfire-ready score of 80",     face:"80",  say:"Your campfire-ready score reached 80."},
   {c:"lesson1",  g:"Getting better", t:"First lesson done",              face:"L1",  say:"Your first lesson is done."},
   {c:"lesson10", g:"Getting better", t:"10 lessons done",                face:"L10", say:"Ten lessons done."},
-  {c:"tempo",    g:"Getting better", t:"First tempo target reached",     face:"♩", say:"You played an exercise cleanly at its target tempo."},
+  {c:"tempo",    g:"Getting better", t:"First tempo target reached",     face:"♩", say:"You marked an exercise clean at its target tempo."},
   {c:"goal1",    g:"Getting better", t:"Weekly goal met",                face:"◎", say:"You met your weekly practice goal."},
   {c:"goal4",    g:"Getting better", t:"Weekly goal met 4 weeks running", face:"4×", say:"Your weekly goal, met four weeks in a row."}
 ];
@@ -317,7 +317,7 @@ function msRenderProgress(S,st){
   st=st||msState(S);
   const n=MS_CODES.filter(c=>st.o.codes[c]).length;
   let h='<div class="card ms-list"><div class="ms-head"><b>Your milestones</b><span>'+n+' of '+MS_CODES.length+' earned</span></div>'+
-    '<p class="hm-note">Earned for real things you did on the guitar. Nothing to lose, nothing that locks you out.</p>';
+    '<p class="hm-note">Earned from what the app records.</p>';
   let group="";
   MS_LIST.forEach(m=>{
     if(m.g!==group){ h+=(group?'</div>':'')+'<div class="ms-sect">'+esc(m.g)+'</div><div class="ms-grid">'; group=m.g; }

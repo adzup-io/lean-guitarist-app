@@ -5,7 +5,7 @@
      that reaches one is done, a checkpoint card with the three offers and "Not now, carry on".
      Nothing is ever locked behind it.
    - The account screen, club members: "Manage my membership" opens the cancel steps
-     (a month's pause, then the Level 1 practice pack, with "Cancel my membership" on every step).
+     (a month's pause, with "Cancel my membership" on every step).
    Every buy link is one setting in AS_CFG. While a link is null its button reads "Opening soon".
    Prices come from the Baserow Offers list (row 451 for the single check); change them there first.
    Loaded after club.js and lessons.js (uses LGClub, LGLessons, siBtn, closeSignin, clubDate, esc). */
@@ -20,9 +20,6 @@ const AS_CFG={
   single:{price:"$47", url:"https://api.leadconnectorhq.com/widget/bookings/teacher-check"},   /* Joakim's GHL calendar, $47 at booking */
   pack:{price:"$159", url:"https://link.fastpaydirect.com/payment-link/6b0e5ba921a48a3872d2add4"}, /* 4 teacher checks, within 12 months */
   gcr:{price:"$637", url:"https://link.fastpaydirect.com/payment-link/6b0e5e3821a48a3872d2addf"}, /* The Guitar Coaching Room, 13 weeks */
-  /* Level 1 practice pack: off until its sheets can be delivered after payment (the printables, FP).
-     Its checkout, in Test mode: https://link.fastpaydirect.com/payment-link/6b0e5bdf21a48a3872d2add6 */
-  practicePack:{price:"$12", url:null},
   leaveUrl:"https://n8n.srv895579.hstgr.cloud/webhook/lea112-club-leave-4b7e2d19", /* pause or cancel: n8n tags the contact and gives the team a task */
   help:"info@leanguitarist.com",
   checkpoints:[10,44,112,153,193,209,234,259]
@@ -183,7 +180,7 @@ const LGAssess=(()=>{
   function manage(step){
     const end=LGClub.endDate(), st=LGClub.status();
     if(!member()||!end){ manageStep=""; if(typeof showSignin==="function") showSignin("account"); return; }
-    if(!step) step=(st==="trial"||st==="cancelled")?(st==="cancelled"?"cancelled":"pack"):"pause";
+    if(!step) step=(st==="trial"||st==="cancelled")?(st==="cancelled"?"cancelled":"cancel"):"pause";
     manageStep=step;
     const head='<div class="k as-sheet as-manage">Your membership</div>';
     if(step==="cancelled"){
@@ -195,15 +192,7 @@ const LGAssess=(()=>{
         '<p class="gatep">Busy month? Pause instead and keep your progress.</p>'+
         '<div class="as-opt"><b>Pause for one month</b><p>No charge while you\'re paused. Your membership pauses within 1 working day and restarts one month after that, at $19 a month. Cancel any time before then.</p><p class="as-usd">'+AS_USD+'</p>'+
         leaveBtn("pause","Pause my membership")+'</div>'+
-        siBtn("No thanks","asManage('pack')","ghost")+siBtn("Cancel my club","asManage('cancel')","ghost"));
-      return;
-    }
-    if(step==="pack"){
-      sheet(head+'<h2 class="gateh" id="siTitle">Keep practising on your own</h2>'+
-        '<div class="as-opt"><div class="as-row"><b>Level 1 practice pack</b><span class="as-price">'+AS_CFG.practicePack.price+'</span></div>'+
-        '<p>The 8 stage practice sheets and the checkpoint guide, to print and keep. One payment.</p>'+
-        buy(AS_CFG.practicePack,"Get the practice pack")+'<p class="as-usd">'+AS_USD+'</p></div>'+
-        siBtn("No thanks, cancel my club","asManage('cancel')","ghost")+siBtn("Keep my membership","closeSignin()","ghost"));
+        siBtn("Cancel my club","asManage('cancel')","ghost"));
       return;
     }
     /* cancel */
