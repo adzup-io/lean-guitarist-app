@@ -252,10 +252,11 @@
       try{ if(typeof toast==="function") toast(ok?(on?"Usage data on":"Usage data off"):(on?"Usage data on. We'll save it to your account when you're back online":"Usage data off on this device. We'll save it to your account when you're back online")); }catch(_){} });
   }
   /* The switch and its line on the Account screen (js/account.js showSignin("account")). */
+  /* ph-no-capture: PostHog does not record the tap on the switch itself, so the tap that turns it off sends nothing after it */
   function switchHtml(){
     const on=usageOn!==false;
     return '<div class="rmrow" id="udRow"><span id="udLbl">Usage data</span>'+
-      '<button type="button" class="rmsw" id="udSw" role="switch" aria-checked="'+on+'" aria-labelledby="udLbl" onclick="LGActivity.toggleUsage()"></button></div>'+
+      '<button type="button" class="rmsw ph-no-capture" id="udSw" role="switch" aria-checked="'+on+'" aria-labelledby="udLbl" onclick="LGActivity.toggleUsage()"></button></div>'+
       '<p class="sismall" id="udNote">On: our analytics tool records how you use the app under your account number, never your name, your email or anything you type, so we can fix what\'s hard, and we may email you a question if you look stuck. Off: the analytics tool and those emails both stop. '+
       '<a href="'+PRIVACY_URL+'" target="_blank" rel="noopener">Privacy policy</a></p>';
   }
