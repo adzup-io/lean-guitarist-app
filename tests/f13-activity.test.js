@@ -83,6 +83,7 @@ function makeApp(opts = {}) {
     function rtFinish(){ if(rt) rt.done=true; }
     let pa={playing:false, song:null, bpm:80, started:0};
     function paStop(){ pa.playing=false; }
+    function smDraw(info){ if(info.end) paStop(); }
     const LGLessons={ progress(id){ return {position_s:184.4}; }, share(id){ return 0.4267; }, _cur(){ return window.__lessonOpen?{id:7, player:{}}:null; } };
   `, ctx);
   vm.runInContext(src, ctx);
@@ -314,6 +315,45 @@ const signIn = async (a, id = UID, email = "buyer@example.com") => { await a.run
   n4.fire("DOMContentLoaded"); await signIn(n4);
   n4.run(`clearSignedIn()`); await tick();
   ok(!n4.els.udAsk && n4.ctx.LGActivity._state().ask === false && n4.scripts.length === 0 && n4.srv.saved.length === 0, "signing out with the question unanswered: it goes, and no answer is saved");
+
+  // ---------- fresh reader findings, 18 Dec 2026 ----------
+  const UID2 = "9b2c3d4e-0000-4000-8000-00000000beef";
+  const x = makeApp();
+  x.fire("DOMContentLoaded"); await signIn(x);
+  const xr = x.count("reset");
+  x.srv.usage = false;                                   // the second player said no
+  x.run(`startSession({id:"${UID2}", email:"buyer2@example.com"})`);   // no sign-out between (a sign-in link in a second tab)
+  const xc = x.caps().length;
+  x.run(`switchTab("practice")`); await tick();
+  ok(x.count("reset") === xr + 1 && x.count("identify") === 1 && x.caps().length === xc && x.ctx.LGActivity.usageOn() === false, "a second player signs in with no sign-out between: the first player's identity is dropped at once and nothing of the second player's is sent", JSON.stringify({ reset: x.count("reset"), identify: x.count("identify"), sent: x.caps().length - xc }));
+  const x2 = makeApp();
+  x2.fire("DOMContentLoaded"); await signIn(x2);
+  x2.run(`startSession({id:"${UID2}", email:"buyer2@example.com"})`); await tick();
+  const ids2 = x2.calls.filter((c) => c[0] === "identify").map((c) => c[1]);
+  ok(ids2.length === 2 && ids2[1] === UID2, "and when the second player has said yes, they are identified by their own account number", JSON.stringify(ids2));
+
+  const st2 = (() => { const m = {}; return { getItem: (k) => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); }, removeItem: (k) => { delete m[k]; } }; })();
+  st2.setItem("lg_usage:" + UID, JSON.stringify({ on: true, dirty: true }));   // an "on" this phone never managed to save
+  const y = makeApp({ storage: st2, usage: false });                             // since then: "no" on another device
+  y.fire("DOMContentLoaded"); await signIn(y);
+  ok(y.scripts.length === 0 && y.ctx.LGActivity.usageOn() === false && y.srv.usage === false && y.srv.saved.length === 0, "an unsaved On from an earlier visit against a No in the account: No wins, nothing is loaded, the account is not overwritten");
+  const st3 = (() => { const m = {}; return { getItem: (k) => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); }, removeItem: (k) => { delete m[k]; } }; })();
+  st3.setItem("lg_usage:" + UID, JSON.stringify({ on: true, dirty: true }));
+  const y2 = makeApp({ storage: st3, usage: undefined });
+  y2.fire("DOMContentLoaded"); await signIn(y2);
+  ok(y2.scripts.length === 1 && y2.srv.usage === true && !y2.els.udAsk, "an unsaved On with no answer in the account yet: it holds, is sent to the account, and the player is not asked again");
+
+  const z = makeApp();
+  z.fire("DOMContentLoaded"); await signIn(z);
+  const zn = (e) => z.caps().filter((c) => c[1] === e).length;
+  z.run(`rt={id:"r1", day:6, step:1, stepAt:1, counted:[60,45,0,0], prior:0, done:false}`);
+  z.run(`rtPause()`); z.run(`rtFinish()`);
+  ok(zn("routine_stopped") === 1, "the routine paused and then ended with no practice between: one routine_stopped, not two", String(zn("routine_stopped")));
+  z.run(`pa.song={title:"Riptide", artist:"Vance Joy", genre:"Pop"}; pa.playing=true; pa.started=Date.now()-5000`);
+  z.run(`smDraw({sm:1, end:true})`);
+  ok(zn("song_stopped") === 0, "a song played to its end: no song_stopped");
+  z.run(`pa.playing=true; smDraw({sm:1, bar:3}); paStop()`);
+  ok(zn("song_stopped") === 1, "the same song stopped by the player part-way: song_stopped");
 
   // ---------- a second player on the same phone ----------
   const f = makeApp({ storage: store });   // the first player's choice on this phone is off

@@ -203,14 +203,20 @@
      null when it cannot be known now. Only true loads or sends anything. */
   async function useLoad(u){
     const local=useGet(u);
-    if(local && local.dirty){ useSave(u,local.on); return local.on; }
+    /* an unsaved "off" on this phone holds at once. An unsaved "on" is checked against the account
+       first: a "no" given on another device since then wins (when the two disagree, no wins). */
+    if(local && local.dirty && local.on===false){ useSave(u,false); return false; }
     const s=db(); if(!s) return local?local.on:null;
     ops("cost","usage data: read");
     try{
       const {data,error}=await s.from("player_settings").select("usage_data").eq("user_id",u).maybeSingle();
-      if(error){ if(!noColumn(error)) ops("err","usage data: read",error); return local?local.on:(noColumn(error)?"ask":null); }
-      const now=useGet(u); if(now && now.dirty) return now.on;       /* answered or switched while the read was on its way */
+      if(error){ if(!noColumn(error)) ops("err","usage data: read",error); const l=useGet(u); return l?l.on:(noColumn(error)?"ask":null); }
       const v=data?data.usage_data:null;
+      const now=useGet(u);
+      if(now && now.dirty){
+        if(now.on===true && v===false && local && local.dirty && local.on===true){ useSet(u,{on:false, dirty:false}); return false; }  /* the unsaved "on" from an earlier visit, and the account says no */
+        useSave(u,now.on); return now.on;                               /* answered or switched while the read was on its way, or an unsaved choice to send */
+      }
       if(v===true || v===false){ useSet(u,{on:v, dirty:false}); return v; }
       /* no row, or no answer in the account yet: this phone's own answer if it has one (sent again), else ask */
       if(now){ useSet(u,{on:now.on, dirty:true}); useSave(u,now.on); return now.on; }
@@ -235,7 +241,9 @@
   function identify(user){
     const id=user && user.id ? String(user.id) : "";
     if(!/^[0-9a-f-]{36}$/i.test(id) || who===id) return;
-    if(who!==null) queue=[];           /* another player's waiting events are not this player's */
+    /* another player on this phone with no sign-out between (a sign-in link opened in a second tab):
+       the first player's PostHog identity is dropped before anything of the new player's is decided */
+    if(who!==null){ queue=[]; halt(true); }
     who=id; whoSet(true); usageOn=null; hold=true; needAsk=false; askGone();
     return decide(id);
   }
@@ -314,7 +322,9 @@
   }
   /* Sign-in: the buyer check passed (account.js startSession resolves {status:"ok"}). */
   wrap("startSession",(r,args)=>{ const user=args[0];
-    if(r && typeof r.then==="function") r.then(x=>{ if(x && x.status==="ok") identify(user); }).catch(()=>{}); });
+    if(r && typeof r.then==="function") r.then(x=>{ if(x && x.status==="ok") identify(user); }).catch(()=>{}); },
+    /* before the buyer check even starts: a different account than the one being recorded ends that recording now */
+    a=>{ const u=a[0]; if(who!==null && u && u.id && String(u.id)!==who) forget(); });
   /* Sign-out: on this device (Sign out, not a buyer) or from another tab or an ended session. */
   wrap("clearSignedIn",()=>forget());
   wrap("onAuthChange",(r,args)=>{ if(args[0]==="SIGNED_OUT" && !args[1]) forget(); });
@@ -393,16 +403,25 @@
     const id=(RT_STEPS[s.step]||{}).id;
     return {step:RT_NAMES[id]||String(id||""), seconds:s.counted.reduce((a,b)=>a+b,0)+(rt.prior||0), plan_day:rt.day||0};
   }
-  const rtSent=(r,a,snap)=>{ if(snap) track("routine_stopped",snap); };
+  /* once per stop: Pause and then "End the routine" (or Close) with no practice between is one stop, not two */
+  let rtLast="";
+  const rtSent=(r,a,snap)=>{ if(!snap) return;
+    const k=(typeof rt!=="undefined" && rt && rt.id ? rt.id : "")+":"+snap.step+":"+snap.seconds;
+    if(k===rtLast) return; rtLast=k;
+    track("routine_stopped",snap); };
   wrap("rtPause",rtSent,()=>rtSnap(true));
   wrap("rtClose",rtSent,()=>rtSnap(false));
   wrap("rtFinish",rtSent,()=>rtSnap(false));
 
+  /* the song map's own stop at the end of the song (js/songmap.js smDraw, info.end) */
+  let songEnding=false;
+  wrap("smDraw",()=>{ songEnding=false; },a=>{ songEnding=!!(a[0] && a[0].end); });
   /* ---- S2: a play-along stopped (js/playalong.js paStop), with the part of the song map it had reached ---- */
   wrap("paStop",(r,a,snap)=>{ if(snap) track("song_stopped",snap); },()=>{
-    if(typeof pa==="undefined" || !pa || !pa.playing) return null;
+    if(typeof pa==="undefined" || !pa || !pa.playing || songEnding) return null;   /* a song played to its end is not a stop */
     let part=""; try{ const n=document.getElementById("smNow"); part=n?String(n.textContent||"").trim():""; }catch(_){}
-    return {song:(pa.song&&pa.song.title)||"", part, tempo:Number(pa.bpm)||0,
+    let song=""; try{ song=pa.song?(typeof songKey==="function"?songKey(pa.song):pa.song.title)||"":""; }catch(_){}
+    return {song, part, tempo:Number(pa.bpm)||0,
       seconds:pa.started?Math.max(0,Math.round((Date.now()-pa.started)/1000)):0};
   });
 
