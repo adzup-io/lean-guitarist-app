@@ -14,19 +14,21 @@ function eq(name,got,want){
 /* the word list in the app and in the database are the same list */
 const sql=fs.readFileSync(path.join(__dirname,"..","docs","sql","008-f15-weekly-board.sql"),"utf8");
 const arr=name=>{ const m=sql.match(new RegExp(name+"_words text\\[\\] := array\\[([^\\]]*)\\]")); return m?m[1].match(/'([^']*)'/g).map(s=>s.slice(1,-1)):null; };
+const re=s=>{ const m=sql.match(new RegExp(s)); return m&&m[1]; };
 eq("word list: 'any' matches the database", arr("any"), B.BD_BLOCK.any);
 eq("word list: 'word' matches the database", arr("word"), B.BD_BLOCK.word);
 eq("word list: 'name' matches the database", arr("name"), B.BD_BLOCK.name);
 eq("word list: 'real' first names match the database", arr("real"), B.BD_BLOCK.real);
+eq("accented letters: the same table as the database", [B.BD_FOLD_FROM,B.BD_FOLD_TO], [re("fold_from text := '([^']*)'"),re("fold_to text := '([^']*)'")]);
+eq("accented letters: one plain letter for each", B.BD_FOLD_FROM.length, B.BD_FOLD_TO.length);
 eq("word list: 'alone' first names match the database", arr("alone"), B.BD_BLOCK.alone);
-const re=s=>{ const m=sql.match(new RegExp(s)); return m&&m[1]; };
 eq("nickname pattern matches the database", re("nickname !~ '\\^\\[([^\\]]*)\\]\\{2,20\\}\\$'"), "A-Za-z0-9À-ÖØ-öø-ÿĀ-ž ");
 eq("first name pattern matches the database", re("board_first !~ '\\^\\[([^\\]]*)\\]\\{2,20\\}\\$'"), "A-Za-zÀ-ÖØ-öø-ÿĀ-ž'' -");
 
 /* rude words refused, look-alikes too; ordinary names and words containing a short one kept */
-const bad=["Fuck","f u c k","F4ck","sh1t","Big Dick","ass","Shiiit","Admin","Joakim","Lean Guitarist","Kys","Bitchy","Nazi Rock","Nazi Nazir","Harshit Shit","Sh Harshit it","My Dick","kkk","K K K"];
+const bad=["Fuck","f u c k","F4ck","sh1t","Big Dick","ass","Shiiit","Admin","Joakim","Lean Guitarist","Kys","Bitchy","Nazi Rock","Nazi Nazir","Harshit Shit","Sh Harshit it","My Dick","kkk","K K K","F-u-c-k","Sh'it","Dick-Head","Fück","Shít","D-ick","FÜCK"];
 eq("refused: rude words, spaced or with look-alike digits, and staff names", bad.filter(B.bdNameOk), []);
-const good=["Cliff","Bob","Nigel","Dickens","Classy","Bassist","Grasshopper","Therapist Tom","Torpedo","Analog Al","Document","Hello","Sam 77","Scott","Matsu","Penny","Shelly","Hancock","Moderato","Dick","Nazir 7","Harshit Kumar","Anne-Akshita","Kikuko","Nikki Kay","Mikko K"].concat(B.BD_BLOCK.real);
+const good=["Cliff","Bob","Nigel","Dickens","Classy","Bassist","Grasshopper","Therapist Tom","Torpedo","Analog Al","Document","Hello","Sam 77","Scott","Matsu","Penny","Shelly","Hancock","Moderato","Dick","Nazir 7","Harshit Kumar","Anne-Akshita","Kikuko","Nikki Kay","Mikko K","Ho-Jin","Zoë","Jürgen","Anna-Lise","O'Shea","Søren","Łukasz"].concat(B.BD_BLOCK.real);
 eq("kept: names and ordinary words with a short rude word inside them", good.filter(n=>!B.bdNameOk(n)), []);
 
 /* a nickname is 2 to 20 letters, digits or spaces, not on the list */

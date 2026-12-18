@@ -46,14 +46,18 @@ const BD_NICK_RE=/^[A-Za-z0-9À-ÖØ-öø-ÿĀ-ž ]{2,20}$/;
 const BD_FIRST_RE=/^[A-Za-zÀ-ÖØ-öø-ÿĀ-ž' -]{2,20}$/;
 const BD_LEET={"0":"o","1":"i","3":"e","4":"a","5":"s","7":"t","8":"b","@":"a","$":"s","!":"i"};
 
+/* accented letters, read as plain ones for the word list (the database has the same two lines) */
+const BD_FOLD_FROM="ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÕÖØÙÚÛÜÝÞßàáâãäåæçèéêëìíîïðñòóôõöøùúûüýþÿĀāĂăĄąĆćĈĉĊċČčĎďĐđĒēĔĕĖėĘęĚěĜĝĞğĠġĢģĤĥĦħĨĩĪīĬĭĮįİıĲĳĴĵĶķĸĹĺĻļĽľĿŀŁłŃńŅņŇňŉŊŋŌōŎŏŐőŒœŔŕŖŗŘřŚśŜŝŞşŠšŢţŤťŦŧŨũŪūŬŭŮůŰűŲųŴŵŶŷŸŹźŻżŽž";
+const BD_FOLD_TO="aaaaaaaceeeeiiiidnoooooouuuuytsaaaaaaaceeeeiiiidnoooooouuuuytyaaaaaaccccccccddddeeeeeeeeeegggggggghhhhiiiiiiiiiiiijjkkkllllllllllnnnnnnnnnoooooooorrrrrrssssssssttttttuuuuuuuuuuuuwwyyyzzzzzz";
+
 function bdTidy(s){ return String(s==null?"":s).trim().replace(/\s+/g," "); }
 /* true when the name is not on the word list (the same test as public.board_name_ok) */
 function bdNameOk(s){
-  const t=bdTidy(s).toLowerCase().replace(/[0134578@$!]/g,c=>BD_LEET[c]);
+  const t=bdTidy(s).replace(/[À-ž]/g,c=>{ const i=BD_FOLD_FROM.indexOf(c); return i<0?c:BD_FOLD_TO[i]; }).toLowerCase().replace(/[0134578@$!]/g,c=>BD_LEET[c]);
   if(!t) return true;
   if(BD_BLOCK.alone.indexOf(t)>=0) return true;
-  const sq=t.replace(/ /g,""), words=t.split(" ");
-  const rest=t.replace(BD_REAL_RE,"$1").replace(/ /g,""), once=rest.replace(/(.)\1+/g,"$1");
+  const sq=t.replace(/[ '-]/g,""), words=t.split(" ");
+  const rest=t.replace(BD_REAL_RE,"$1").replace(/[ '-]/g,""), once=rest.replace(/(.)\1+/g,"$1");
   const bare=rest.replace(/[aeiouy]/g,"");
   if(BD_BLOCK.any.some(w=>rest.indexOf(w)>=0 || (!/(.)\1/.test(w) && once.indexOf(w)>=0) || (w==="fck" && bare.indexOf(w)>=0))) return false;
   if(BD_BLOCK.word.some(w=>words.indexOf(w)>=0 || w===sq)) return false;
@@ -112,7 +116,7 @@ function bdRowsToShow(rows){
 }
 
 if(typeof module!=="undefined" && module.exports){
-  module.exports={BD_BLOCK,BD_TOP,BD_DAY_CAP_MIN,bdTidy,bdNameOk,bdNickProblem,bdFirstProblem,bdInitial,bdRecordFirst,bdShownName,bdJoinProblem,bdRowsToShow};
+  module.exports={BD_BLOCK,BD_FOLD_FROM,BD_FOLD_TO,BD_TOP,BD_DAY_CAP_MIN,bdTidy,bdNameOk,bdNickProblem,bdFirstProblem,bdInitial,bdRecordFirst,bdShownName,bdJoinProblem,bdRowsToShow};
 }
 
 /* ============ ON THIS DEVICE ============ */

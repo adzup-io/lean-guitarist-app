@@ -46,7 +46,8 @@ grant update (user_id, on_board, board_name_style, nickname, board_first, board_
 
 -- ---------- names: tidy, then check against the word list ----------
 -- The list is kept in step with BD_BLOCK in js/board.js (tests/f15-rules.test.js checks they
--- match). "any": refused wherever it appears once spaces are taken out and look-alike digits
+-- match). "any": refused wherever it appears once spaces, hyphens and
+-- apostrophes are taken out, accented letters are read as plain ones and look-alike digits
 -- are read as letters (sh1t), letters said more than once count once (shiiit), and
 -- "fck" is also looked for with the vowels taken out (f4ck). "word": refused
 -- only as a whole word, because it sits inside ordinary words (class, bassist, Dickens,
@@ -81,14 +82,16 @@ declare
     'toshito','umaporn','wannaporn','wanporn','wilaiporn','yoshitada','yoshitaka','yoshiteru',
     'yoshito','yoshitomo','yoshitsugu'];
   alone_words text[] := array['dick','ho'];
+  fold_from text := 'ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÕÖØÙÚÛÜÝÞßàáâãäåæçèéêëìíîïðñòóôõöøùúûüýþÿĀāĂăĄąĆćĈĉĊċČčĎďĐđĒēĔĕĖėĘęĚěĜĝĞğĠġĢģĤĥĦħĨĩĪīĬĭĮįİıĲĳĴĵĶķĸĹĺĻļĽľĿŀŁłŃńŅņŇňŉŊŋŌōŎŏŐőŒœŔŕŖŗŘřŚśŜŝŞşŠšŢţŤťŦŧŨũŪūŬŭŮůŰűŲųŴŵŶŷŸŹźŻżŽž';
+  fold_to text := 'aaaaaaaceeeeiiiidnoooooouuuuytsaaaaaaaceeeeiiiidnoooooouuuuytyaaaaaaccccccccddddeeeeeeeeeegggggggghhhhiiiiiiiiiiiijjkkkllllllllllnnnnnnnnnoooooooorrrrrrssssssssttttttuuuuuuuuuuuuwwyyyzzzzzz';
   t text; squashed text; rest text; w text;
 begin
   if p_name is null then return true; end if;
-  t := lower(regexp_replace(btrim(p_name), '\s+', ' ', 'g'));
+  t := lower(translate(regexp_replace(btrim(p_name), '\s+', ' ', 'g'), fold_from, fold_to));
   t := translate(t, '0134578@$!', 'oieastbasi');
   if t = any(alone_words) then return true; end if;
-  squashed := replace(t, ' ', '');
-  rest := replace(regexp_replace(t, '(^|[ ''-])(' || array_to_string(real_words, '|') || ')(?=$|[ ''-])', '\1', 'g'), ' ', '');
+  squashed := translate(t, ' ''-', '');
+  rest := translate(regexp_replace(t, '(^|[ ''-])(' || array_to_string(real_words, '|') || ')(?=$|[ ''-])', '\1', 'g'), ' ''-', '');
   foreach w in array any_words loop
     if position(w in rest) > 0
        or (w !~ '(.)\1' and position(w in regexp_replace(rest, '(.)\1+', '\1', 'g')) > 0)
