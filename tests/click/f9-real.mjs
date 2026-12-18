@@ -135,15 +135,15 @@ await drillMinute(17); await sleep(300);
 t = await noteText();
 row(t === '17 changes between G and C, up 1 on your best of 16. Your hands are learning this change.', 'The n8n job answers with a number that is not in the facts: that note is refused and the rules write it', t);
 
-// ---------- 4. no answer in time: "writing" first, then the rules after 5 seconds ----------
+// ---------- 4. no answer in time: "writing" first, then the rules after 6 seconds ----------
 answer = () => ({ never: true });
 await drillMinute(17);
 const waiting = await noteText();
-await p.clock.fastForward(4200); await sleep(300);
-const still = await noteText();                                                          // 4.2 seconds in: the app still waits
+await p.clock.fastForward(5200); await sleep(300);
+const still = await noteText();                                                          // 5.2 seconds in: the app still waits
 await p.clock.fastForward(1000); await sleep(400);
 t = await noteText();
-row(waiting === 'Your coach is writing a note...' && still === waiting && t === '17 changes between G and C, level with your best. One more clean change next time sets a new mark.', 'The n8n job does not answer: the card says the coach is writing, then still says so at 4.2 seconds, then shows the rules note after 5 seconds', waiting + ' -> ' + t);
+row(waiting === 'Your coach is writing a note...' && still === waiting && t === '17 changes between G and C, level with your best. One more clean change next time sets a new mark.', 'The n8n job does not answer: the card says the coach is writing, then still says so at 5.2 seconds, then shows the rules note after 6 seconds', waiting + ' -> ' + t);
 
 // ---------- 5. the n8n job fails ----------
 answer = () => ({ status: 500, body: { message: 'error' } });

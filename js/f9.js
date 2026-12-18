@@ -20,7 +20,7 @@
 
   const F9_CFG = window.F9_CFG = Object.assign({
     url: "",          /* the n8n webhook; empty = notes by the rules only */
-    waitMs: 5000,     /* "a note appears within a few seconds": after this the rules write it. 18 Dec 2026: 6 test notes took 3.3 to 4.5 seconds */
+    waitMs: 6000,     /* "a note appears within a few seconds": after this the rules write it. 18 Dec 2026: 6 test notes took 3.3 to 4.5 seconds; 6 covers the job's own 5 second limit for the AI service */
     keep: 60          /* notes kept on this device */
   }, window.F9_CFG || {});
 

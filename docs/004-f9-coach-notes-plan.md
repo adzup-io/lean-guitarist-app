@@ -41,7 +41,7 @@ Everything else F9 uses is already on `main`: the measurement store (`msAdd`, `m
    writing a note..." while the app asks n8n.
 4. n8n asks an AI model through Kie for one short note and checks it against the wording rules
    (section 5). The app checks it again and shows it.
-5. If no note comes back within 5 seconds, or the note breaks a rule, or the player is offline, the
+5. If no note comes back within 6 seconds, or the note breaks a rule, or the player is offline, the
    card shows a note written by the app's own rules from the same facts. The player always gets a
    note within a few seconds; they are never shown an error.
 
@@ -205,10 +205,11 @@ What the retest showed:
 
 - **Speed.** The six notes took 3.3 to 4.5 seconds. Everything but Kie now takes about 0.4 seconds in
   n8n; Kie itself took 2.2 to 3.5 seconds, and the trip from the Mac added about 0.5.
-- **The app's wait is 5 seconds** (`waitMs` in `js/f9.js`): the smallest whole second that covers the
-  six notes. The slowest came 0.5 seconds inside it, so a slower answer from Kie would still give the
-  player the rules note. `tests/click/f9-real.mjs` checks the card still waits at 4.2 seconds and
-  shows the rules note after 5.
+- **The app's wait is 6 seconds** (`waitMs` in `js/f9.js`). 5 seconds covered the six notes with only
+  0.5 seconds to spare, measured from a Mac on a fast line; 6 gives a phone 1.5 seconds of room and
+  matches the job's own limit (Kie 5 seconds, about 0.4 in n8n, about 0.5 for the trip). A slower
+  answer still gives the player the rules note. `tests/click/f9-real.mjs` checks the card still waits
+  at 5.2 seconds and shows the rules note after 6.
 - **The saved note.** The same id twice gave the same words and one paid call.
 - **The up-or-down rule** caught a real note. A refused note is still paid for, which is why the
   instructions now list the words; the next chord check passed.
@@ -272,5 +273,5 @@ F9 is wired in.
 | The improve card sits at the foot of the Campfire Ready screen | It is the app's progress screen, and F9 can add itself there without changing another feature's file |
 | At most 40 AI notes for one player in 24 hours | A cost stop; a drill is a minute long, so real practice stays far under it |
 | The model is `claude-haiku-4-5` through Kie | The requirement names Kie. `claude-haiku-5-5`, the model a live job uses on the same route, answered "Internal error, please try again later" on 4 of 4 test calls on 18 December 2026; `claude-haiku-4-5` answered |
-| The app waits 5 seconds for the AI note | The smallest whole second that covered the six notes timed on 18 December 2026 (3.3 to 4.5 seconds); 7 seconds was the most allowed |
+| The app waits 6 seconds for the AI note | The six notes timed on 18 December 2026 took 3.3 to 4.5 seconds from a Mac; 6 leaves room for a phone's slower line and matches the job's 5 second limit for Kie; 7 seconds was the most allowed |
 | F9 adds no lock of its own: whoever can finish a measured exercise gets its note | The requirements put every tool beyond the chord chart and the songs behind the club (section 1, "Free and paid plans"), so the lock belongs to the exercise, and a note follows it. n8n still checks the player is on the buyer list |
