@@ -339,13 +339,15 @@ const LGLessons=(()=>{
     }
     const sh=FL_SHELVES.find(s=>s.id===l.shelf)||FL_SHELVES[0];
     const prod=l.shelf==="product"&&typeof LGCourse!=="undefined"; /* C2: a course lesson has its own shelf, words and downloads */
+    const noVideo=prod&&(l.vault||!(Number(l.seconds)>0)); /* C2: the Bonus Vault and a words-only lesson (Welcome) have no player */
     const nextL=prod?LGCourse.next(l):list.filter(x=>x.shelf===l.shelf && x.position>l.position && !hidden(x))[0]; /* FD: never a hidden lesson */
     box.innerHTML=
       '<button class="silink fl-back" type="button" onclick="switchTab(\'lessons\')">&larr; All lessons</button>'+
       '<div class="tabhead"><div class="k">'+(l.shelf==="product"&&typeof LGCourse!=="undefined"?LGCourse.kicker(l):l.shelf==="course"?"Level "+Number(l.level)+" &middot; lesson "+Number(l.position):esc(sh.label))+'</div><h2>'+esc(String(l.title))+'</h2>'+
       '<p>'+meta(l)+'</p></div>'+
-      '<div id="flPlayer">'+(canPlay(l)?'<div class="fl-wait">Loading the lesson...</div>':lockHtml(l,!signedIn()?"signin":(prod?"product":"club")))+'</div>'+
-      (canPlay(l)&&(!prod||!l.vault)?'<div class="fl-meter" id="flMeter"></div><div id="flAsk"></div><button class="btn ghost fl-done" id="flDone" type="button" onclick="flToggleDone('+Number(l.id)+')"></button>':"")+
+      '<div id="flPlayer">'+(canPlay(l)?(noVideo?"":'<div class="fl-wait">Loading the lesson...</div>'):lockHtml(l,!signedIn()?"signin":(prod?"product":"club")))+'</div>'+
+      (canPlay(l)&&noVideo&&!l.vault?'<button class="btn ghost fl-done" id="flDone" type="button" onclick="flToggleDone('+Number(l.id)+')">'+(isDone(l.id)?"&#10003; Done (tap to undo)":"Mark as done")+'</button>':"")+
+      (canPlay(l)&&!noVideo?'<div class="fl-meter" id="flMeter"></div><div id="flAsk"></div><button class="btn ghost fl-done" id="flDone" type="button" onclick="flToggleDone('+Number(l.id)+')"></button>':"")+
       (prod?LGCourse.extrasHtml(l):"")+
       (!prod&&typeof LGExercises!=="undefined"?LGExercises.section(l):"")+
       (!prod&&typeof LGLadder!=="undefined"?LGLadder.section(l):"")+ /* FM: the tempo ladder */
@@ -353,7 +355,7 @@ const LGLessons=(()=>{
       (signedIn()&&l.summary?'<div class="card fl-about"><b>What it teaches</b><p>'+esc(String(l.summary))+'</p>'+(l.chords?'<p class="fl-chords"><b>Chords:</b> '+esc(String(l.chords))+'</p>':"")+'</div>':"")+
       (!prod&&typeof asLessonExtras==="function"?asLessonExtras(l):"")+
       (nextL?'<button class="btn fl-nextbtn" type="button" onclick="flOpen('+Number(nextL.id)+')">Next lesson: '+esc(String(nextL.title))+'</button>':"");
-    if(canPlay(l)&&!(prod&&(l.vault||!(Number(l.seconds)>0)))){ cur=null; drawMeterFor(l.id); startPlayer(l.id); }
+    if(canPlay(l)&&!noVideo){ cur=null; drawMeterFor(l.id); startPlayer(l.id); }
   }
   /* OB: the video reached its end and the lesson is not ticked: ask for Mark complete. */
   function askComplete(id){
@@ -411,13 +413,7 @@ const LGLessons=(()=>{
   };
 })();
 
-/* The #lessons address opens the Lessons tab: the "Open the lesson library" button in the
-   members' portal (m.leanguitarist.com) links to app.leanguitarist.com/#lessons. Signed out,
-   it only picks the tab behind the sign-in gate, so the list shows once the person signs in. */
-function flFromAddress(){ if(location.hash==="#lessons" && document.getElementById("t-lessons")) switchTab("lessons"); }
-window.addEventListener("hashchange",flFromAddress);
-setTimeout(flFromAddress,0);
-
+/* The #lessons and #lesson-<id> addresses are followed by js/deeplink.js. */
 function flOpen(id){ LGLessons.open(id); }
 function flShelf(v){ LGLessons.shelf(v); }
 function flLevel(v){ LGLessons.level(v); }
