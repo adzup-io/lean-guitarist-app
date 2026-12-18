@@ -111,6 +111,9 @@ function buyerAnswer(req) {
   if (m === 'GET' && table === 'offers') return json(200, OFFERS_FIX); // C5
   if (table === 'lesson_play') return json(200, { ok: false, reason: 'club' });
   if (table === 'lesson_progress_save') { let b = {}; try { b = JSON.parse(req.postData() || '{}'); } catch (_) {} return json(200, { lesson_id: b.p_lesson, position_s: b.p_position || 0, seen: b.p_seen || '', watched_s: 0, done_at: null }); }
+  // S2: the pretend buyer answered the "Help us make the app better?" question before ("Not now"), so its card
+  // does not lie over the controls of every screen; the card has its own check (section: usage question)
+  if (m === 'GET' && table === 'player_settings' && /usage_data/.test(u.search)) return json(200, one ? { usage_data: false } : [{ usage_data: false }]);
   const rows = m === 'GET' ? (table === 'access' ? [{ email: BUYER.email, first_name: 'Test' }] : []) : (table === 'progress' ? [{ user_id: BUYER.id }] : []);
   if (one) return rows.length ? json(200, rows[0]) : json(406, { code: 'PGRST116', details: 'The result contains 0 rows', hint: null, message: 'JSON object requested, multiple (or no) rows returned' });
   return json(m === 'GET' ? 200 : 201, rows);
@@ -2219,6 +2222,7 @@ try {
     return J(r, 405, {});
   });
   await p.route(/\/rest\/v1\/player_settings/, r => {
+    if (/usage_data/.test(r.request().url())) return r.fallback(); // the usage question: answered as everywhere else
     const q = r.request();
     if (q.method() === 'GET') return one(r) ? J(r, 200, set) : J(r, 200, set ? [set] : []);
     held++; let b = {}; try { b = JSON.parse(q.postData() || '{}'); } catch (_) {} b = Array.isArray(b) ? b[0] : b; setWrites.push(b); set = { weekly_goal_min: 70, show_points: false, ...(set || {}), ...b }; return J(r, 201, []);
@@ -2423,6 +2427,31 @@ try {
 // ---------- links to one lesson: #lesson-<id> (js/deeplink.js) ----------
 // The portal's buttons open app.leanguitarist.com/#lesson-<id>. Each case is its own context that keeps its
 // storage across loads (unlike the walk's), with every Supabase request answered here.
+// ---------- S2: the usage question, asked once (only where the app has it: this file runs against main too) ----------
+if (process.env.CT_PROGRESS) console.error('[section: usage question]', Math.round((Date.now() - t0) / 1000), 's');
+{
+  const p = await makeWorker();
+  try {
+    const saved = [], hog = [];
+    p.on('request', r => { if (/posthog\.com/.test(r.url())) hog.push(r.url()); });
+    await p.route(/\/rest\/v1\/player_settings/, r => {
+      const q = r.request();
+      if (q.method() === 'GET') return /usage_data/.test(q.url()) ? r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: /vnd\.pgrst\.object/.test(q.headers()['accept'] || '') ? 'null' : '[]' }) : r.fallback();
+      if (q.method() !== 'OPTIONS') { let b = {}; try { b = [].concat(JSON.parse(q.postData() || '{}'))[0]; } catch (_) {} if ('usage_data' in b) saved.push(b.usage_data); }
+      return r.fallback();
+    });
+    await p.goto(base, { waitUntil: 'load' });
+    if (await p.evaluate(() => !!(window.LGActivity && LGActivity.answer))) {
+      const shown = await p.waitForSelector('#udAsk', { timeout: 8000 }).then(() => true, () => false);
+      row(shown, 'Usage question: a player never asked sees the card', shown ? (await p.textContent('#udAskT')).slice(0, 90) : 'no card');
+      await p.tap('#udNo', { timeout: 4000 }); await sleep(600);
+      row(!(await p.$('#udAsk')) && saved.join() === 'false', 'Usage question: "Not now" puts the card away and saves the answer', `saved ${saved.join() || 'nothing'}`);
+      row(hog.length === 0, 'Usage question: nothing is asked of PostHog before a Yes or after "Not now"', `${hog.length} requests`);
+      row(p.__errs.length === 0, 'Usage question: no script errors', p.__errs.join(' | ') || 'none');
+    }
+  } catch (e) { row(false, 'Usage question checks', String(e.message || e).split('\n')[0]); }
+  await p.__ctx.close();
+}
 if (process.env.CT_PROGRESS) console.error('[section: lesson links]', Math.round((Date.now() - t0) / 1000), 's');
 try {
   const prod = { id: 9201, shelf: 'product', product: 'core-chord-formula', module: 'Module 1', position: 2, title: 'Link test course lesson', seconds: 100, vault: false, words: '<p>Words.</p>', downloads: [], links: [], practice_tool: null, practice_setting: null, practice_bpm: null, summary: null, chords: null, free: false };
