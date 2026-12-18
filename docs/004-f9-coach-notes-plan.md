@@ -143,7 +143,7 @@ cap is set from it.
 | `tools/n8n/f9-coach-note.json`, `tools/n8n/f9-coach-note.make.js` | The n8n job draft and the file that writes it |
 | `docs/sql/008-f9-coach-notes.sql` | The `coach_notes` table draft |
 | `tests/f9-rules.test.js` | 70 examples with sample numbers, the n8n nodes' code included |
-| `tests/sql/f9-coach-notes.test.mjs` | 18 checks of who may read and write notes |
+| `tests/sql/f9-coach-notes.test.mjs` | 19 checks of who may read and write notes |
 | `tests/click/f9-real.mjs` | 22 checks in a real browser, with real taps through the chord drill |
 
 **Waits for F8 to merge**
