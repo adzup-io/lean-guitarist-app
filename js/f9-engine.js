@@ -77,8 +77,8 @@ const F9_BANNED = /\b(guarantee[ds]?|promise[ds]?|cure[ds]?|injur\w*|pain\w*|doc
 /* Words that say today went better than last time. A note may not use one when the facts show
    today's figure below the last one (drill: v under prev; chord check: rings under prev; strum:
    pct under prev). A level score is not "below", so the words are allowed there. */
-const F9_UPWORDS = /\b(progress\w*|improv\w*|better|up|gain\w*|climb\w*|higher|rose|risen|ris(?:e|es|ing)|increas\w*|jump\w*|ahead|new (?:best|high|mark)|best yet|more than (?:last time|before|your last))\b/i;
-const F9_UPSAFE = /\b(keep (?:it |that |this )?up|warm(?:ed|ing)? up|give up)\b/gi; /* "up" that says nothing about the score */
+const F9_UPWORDS = /\b(progress\w*|improv\w*|better|up|gain\w*|climb\w*|higher|rose|risen|ris(?:e|es|ing)|increas\w*|jump\w*|new (?:best|high|mark)|best yet|more than (?:last time|before|your last))\b/i;
+const F9_UPSAFE = /\b(keep (?:it |that |this )?up|warm(?:ed|ing)? up|give up|up[- ]?(?:strum|stroke)s?|down[- ](?:and[- ])?up|up[- ]and[- ]down)\b/gi; /* "up" that says nothing about the score */
 function f9Down(p) {
   const f = (p && p.f) || {}, today = p.k === 'drill' ? f.v : p.k === 'chordcheck' ? f.rings : p.k === 'strum' ? f.pct : null;
   return typeof today === 'number' && typeof f.prev === 'number' && today < f.prev;

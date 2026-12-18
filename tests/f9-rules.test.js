@@ -184,6 +184,8 @@ eq("79. strum: 'improvement', 'higher' and 'climbed' are refused at 63 percent a
 eq("80. a lower score said plainly passes; 'keep it up' is not a claim about the score; a claimed new best and 'more than last time' are refused",
   [E.f9NoteOk("20 changes on G-C today, 2 under last time. Slow down a touch and keep each change clean.", dDown), E.f9NoteOk("20 changes on G-C today, a little under last time. Keep it up and stay clean.", dDown),
     E.f9NoteOk("20 changes on G-C today, a new best. Keep each change clean.", dDown), E.f9NoteOk("20 changes on G-C today, 2 more than last time. Keep each change clean.", dDown)], ["", "", DOWN, DOWN]);
+eq("80a. strumming words are not claims about the score: 'up strums', 'down-up' and 'ahead of the beat' pass at 63 percent after 81",
+  [E.f9NoteOk("63 percent of strums on the beat today, under last time. Watch the up strums and keep the tempo steady.", sDown), E.f9NoteOk("63 percent on the beat today. Keep the down-up motion even and do not rush ahead of the beat.", sDown)], ["", ""]);
 eq("81. a first score has no last time, so nothing is refused for it", E.f9NoteOk("9 changes on G-C today, a good start and already getting better. Keep each change clean.", facts("drill", "G-C", { v: 9, n: 0, days7: 1 })), "");
 
 console.log(fails ? fails + " FAILED" : "all passed");

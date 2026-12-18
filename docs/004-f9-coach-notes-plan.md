@@ -41,7 +41,7 @@ Everything else F9 uses is already on `main`: the measurement store (`msAdd`, `m
    writing a note..." while the app asks n8n.
 4. n8n asks an AI model through Kie for one short note and checks it against the wording rules
    (section 5). The app checks it again and shows it.
-5. If no note comes back within 4 seconds, or the note breaks a rule, or the player is offline, the
+5. If no note comes back within 5 seconds, or the note breaks a rule, or the player is offline, the
    card shows a note written by the app's own rules from the same facts. The player always gets a
    note within a few seconds; they are never shown an error.
 
@@ -107,29 +107,34 @@ sentences in `js/f9-engine.js`; they have not been through `adzup-legal` yet (se
 
 ## 6. The n8n and Kie route
 
-The job is `tools/n8n/f9-coach-note.json` (17 nodes), written by `tools/n8n/f9-coach-note.make.js`.
+The job is `tools/n8n/f9-coach-note.json` (18 nodes), written by `tools/n8n/f9-coach-note.make.js`.
 Since 18 December 2026 it exists in n8n as **"LEA112 | App - coach note (on each exercise)"**, id
 `KCqh1kWcFWG4IjPd`, tag LEA112: an unpublished draft, switched off, run only from n8n's editor as
 test runs (below). Its webhook path has a
 random ending that is kept only in n8n (this repository is public, so the file keeps the placeholder
-`SET-A-RANDOM-ENDING`). Read back the same day: its 17 nodes and 16 links equal the file's, and n8n's
+`SET-A-RANDOM-ENDING`). Read back the same day: its 18 nodes and 17 links equal the file's, and n8n's
 validation found 0 errors.
 
 1. **From the app:** a POST webhook, open only to app.leanguitarist.com and leanguitar.netlify.app.
 2. **Check the numbers:** the gate in section 4. A bad body is refused with 400.
-3. **Who is signed in:** Supabase `/auth/v1/user` with the player's token.
-4. **On the buyer list:** the email is looked up in `access`.
-5. **Notes in the last 24 hours:** counted in `coach_notes`. Over 40 notes from the AI model for one
-   player in 24 hours, n8n answers "no note" and the app's rules write it.
+3. **Read from Supabase:** four reads sent together: who the player's token belongs to
+   (`/auth/v1/user`), the buyer list (`access`), the player's notes in 24 hours and a note already
+   saved for this measurement (`coach_notes`). They are made for the player the token names and
+   count only when Supabase's own answer names the same player.
+4. **May this player have a note?** Not signed in, not on the buyer list, or a read that failed:
+   "no note", and the app's rules write it. Over 40 notes from the AI model for one player in
+   24 hours: the same.
+5. **Note already saved?** A note saved for this measurement id is sent back as it is; the AI model
+   is not asked again.
 6. **Write the note (Kie):** `POST https://api.kie.ai/claude/v1/messages`, model `claude-haiku-4-5`,
-   160 tokens at most, 3.5 seconds at most, no retry. This is the same address and credential
+   160 tokens at most, 5 seconds at most, no retry. This is the same address and credential
    ("ADZ | Kie | all ai billing") as the live job "Adzup | Client media - AI sort". That job's model,
    `claude-haiku-5-5`, was the first choice here: on 18 December 2026 Kie answered it with "Internal
    error, please try again later" on 4 test calls of 4, so the job asks `claude-haiku-4-5`, which answered.
 7. **Check the note:** the wording rules in section 5.
-8. **Save the note:** one row in `coach_notes`, keyed by the measurement's id, so a note asked for
-   twice is stored once.
-9. **Send the note** back to the app.
+8. **Send the note** back to the app.
+9. **Save the note**, after the app has its answer: one row in `coach_notes`, keyed by the
+   measurement's id.
 
 The table is drafted in `docs/sql/008-f9-coach-notes.sql`: only n8n writes; a player on the buyer
 list reads their own notes and can change nothing. **It was run on 18 December 2026** in the Supabase
@@ -137,7 +142,7 @@ SQL editor and read back: 9 columns, row level security on, the one policy "coac
 (select, signed-in players), read rights for signed-in players only and full rights for the server key.
 A signed-out request to read it, and one to write to it, both answer 401 "permission denied".
 
-**Test runs, 18 December 2026** (from n8n's editor, the job unpublished; the app's test buyer's sign-in
+**First test runs, 18 December 2026** (the job as first built, 17 steps; from n8n's editor, the job unpublished; the app's test buyer's sign-in
 token; 9 paid Kie calls of the 10 approved). The test rows were deleted afterwards.
 
 | Test | Answer | Time, request to answer | Kie's count |
@@ -168,25 +173,50 @@ What the runs showed:
 - **Kie counts about 3,030 tokens in** for instructions of about 550 tokens, and more than 160 tokens
   out, so Kie adds its own text and does not hold the 160 limit. The cost is what Kie reports.
 
-**Changes made after those runs, 18 December 2026 (in the files and in the unpublished draft; not yet
-retested in n8n, so the speed they give is not measured and the app's wait is still 4 seconds):**
+**Changes made after those runs, 18 December 2026** (in the files and in the unpublished draft):
 
-- **Speed.** The job now has 18 steps. One step sends four reads to Supabase together: who the token
-  belongs to, the buyer list, the player's notes in 24 hours, and a note already saved for this
-  measurement. The reads are made for the player the token names and count only when Supabase's own
-  answer names the same player. The app is answered before the row is saved. Kie gets 5 seconds, not 3.5.
-- **A repeated measurement id** is answered with the saved note; Kie is not asked again.
+- **Speed.** The four Supabase reads leave together (step 3), the app is answered before the row is
+  saved, and Kie gets 5 seconds, not 3.5.
+- **A repeated measurement id** is answered with the saved note (step 5).
 - **Up from down.** `f9NoteOk` refuses a note that uses a word such as "progress", "improved", "better",
   "up" or "higher" when today's figure is below the last one (drill: changes; chord check: strings that
-  rang; strum: percent on the beat). A level score and a first score are not refused. The note Kie
-  wrote on 18 December is one of the examples in `tests/f9-rules.test.js` (82 checks).
-- **Still to do:** the retest from n8n's editor (the refusals, the three good bodies, the same id
-  twice), then the app's wait in `js/f9.js` set to the smallest whole second that covers the good
-  calls, 7 at most, and `tests/click/f9-real.mjs` changed to match.
+  rang; strum: percent on the beat). A level score and a first score are not refused, and nor are
+  "keep it up", "up strums" and the like. The note Kie wrote in the first runs is one of the examples
+  in `tests/f9-rules.test.js` (83 checks).
+- **The instructions to the model** list the words it must not use for a lower score.
 
-**Cost.** Kie charged 0.31 to 0.33 credits for each note. At US$0.005 a credit (adzup-framework
-`Workflow_Inventory.md`, the Kie credential's line) that is **US$0.0016 a note**; the 5 notes of the
-test cost 1.61 credits, under US$0.01. The failed calls reported no charge.
+**Retest, 18 December 2026** (the 18-step draft, from n8n's editor, the app's test buyer; 7 paid Kie
+calls of the 10 allowed for it). The 6 test rows were deleted afterwards.
+
+| Test | Answer | Time, request to answer | In n8n | Kie's count |
+|---|---|---|---|---|
+| A body with a text field (`name`) | 400, "unknown key name" | 0.8 s | 4 steps, 0.02 s | no call |
+| A bad sign-in token | no note, "not signed in" | 1.1 s | reads 0.47 s | no call |
+| Drill (G-C, 25, last 22) | "Nice work getting 25 changes on G-C today—that's a jump from your 22 last time. Keep that momentum going and aim for smooth transitions without rushing between the chords." Passed | 3.5 s | reads 0.34 s, Kie 2.38 s | 3,034 in, 195 out, 0.34 credits |
+| The same drill id again | the same words, from the saved row | 1.1 s | reads 0.37 s | no call |
+| Chord check (G, 5 of 6, last 6) | no note: Kie wrote "that's solid progress on the G chord" and the new rule refused it, so the app's rules would write the note | 4.4 s | reads 0.30 s, Kie 3.46 s | 3,035 in, 222 out, 0.35 credits |
+| The same chord check, after the instructions listed the words | "You got 5 of 6 strings ringing on the G chord today—the A string muted once. Work on letting that string ring a bit more clearly, and you'll have it locked in." Passed | 4.1 s | reads 0.41 s, Kie 2.99 s | 3,043 in, 180 out, 0.36 credits |
+| Strum (39 of 48, 81%, last 63%) | "You nailed 81 percent of the strums on the beat today, up from 63 last time. A few strums are landing early—try feeling the beat land in your body rather than rushing ahead of it." Passed | 4.2 s | reads 0.36 s, Kie 3.14 s | 3,042 in, 204 out, 0.37 credits |
+| Drill, a new id | "You hit 25 changes today on G-C, up from 22 last time. Keep that momentum going and focus on smooth transitions between the two chords." Passed | 3.3 s | reads 0.43 s, Kie 2.15 s | 3,041 in, 150 out, 0.35 credits |
+| Strum, a new id | "You nailed 81% of the strums on the beat today, up from 63% last time. A few slipped early or late, so keep your wrist steady and lock in with the beat before you start." Passed | 4.1 s | reads 0.59 s, Kie 2.77 s | 3,085 in, 189 out, 0.25 credits |
+| Chord check, a new id | "You got 5 of 6 strings ringing on the G chord today. The A string is the one to watch next time—try pressing it a bit firmer so it rings clearly like the rest." Passed | 4.5 s | reads 0.36 s, Kie 3.40 s | 3,064 in, 180 out, 0.24 credits |
+
+What the retest showed:
+
+- **Speed.** The six notes took 3.3 to 4.5 seconds. Everything but Kie now takes about 0.4 seconds in
+  n8n; Kie itself took 2.2 to 3.5 seconds, and the trip from the Mac added about 0.5.
+- **The app's wait is 5 seconds** (`waitMs` in `js/f9.js`): the smallest whole second that covers the
+  six notes. The slowest came 0.5 seconds inside it, so a slower answer from Kie would still give the
+  player the rules note. `tests/click/f9-real.mjs` checks the card still waits at 4.2 seconds and
+  shows the rules note after 5.
+- **The saved note.** The same id twice gave the same words and one paid call.
+- **The up-or-down rule** caught a real note. A refused note is still paid for, which is why the
+  instructions now list the words; the next chord check passed.
+
+**Cost.** Kie charged 0.24 to 0.37 credits for each of the 12 notes it wrote across both rounds, 0.32
+on average. At US$0.005 a credit (adzup-framework `Workflow_Inventory.md`, the Kie credential's line)
+that is **US$0.0016 a note** (US$0.0012 to US$0.0019). The first round cost 1.61 credits and the retest
+2.26, about US$0.02 in all. The calls Kie failed reported no charge.
 
 **The daily cap stays at 40** (recommended). At this cost the cap is a stop for a fault or misuse, not a
 budget: a player who reached it every day would cost US$0.064 a day, about US$1.90 a month, and a
@@ -203,7 +233,7 @@ player with 5 notes a day costs about US$0.24 a month.
 | `css/f9.css` | Its styles |
 | `tools/n8n/f9-coach-note.json`, `tools/n8n/f9-coach-note.make.js` | The n8n job draft and the file that writes it |
 | `docs/sql/008-f9-coach-notes.sql` | The `coach_notes` table draft |
-| `tests/f9-rules.test.js` | 70 examples with sample numbers, the n8n nodes' code included |
+| `tests/f9-rules.test.js` | 83 examples with sample numbers, the n8n nodes' code included |
 | `tests/sql/f9-coach-notes.test.mjs` | 19 checks of who may read and write notes |
 | `tests/click/f9-real.mjs` | 22 checks in a real browser, with real taps through the chord drill |
 
@@ -219,11 +249,9 @@ player with 5 notes a day costs about US$0.24 a month.
 
 3. Done 18 December 2026: the `coach_notes` table exists (section 6). It holds no rows.
 4. The n8n job: built on 18 December 2026 as an unpublished draft (`KCqh1kWcFWG4IjPd`), read back,
-   validated and tested (section 6). The speed changes, the saved-note answer and the up-or-down rule
-   were then made in the files and the draft. Still to do before it is published: the retest of those
-   changes from n8n's editor and the app's wait set from it (section 6), a second look at
-   `claude-haiku-5-5` on Kie, its description in n8n, and the fresh reader. Its address then goes into `F9_CFG.url` in
-   `js/f9.js`. Until then every note is a rules note and nothing is sent.
+   validated, tested, changed and retested (section 6). Still to do before it is published: a second
+   look at `claude-haiku-5-5` on Kie, its description in n8n, and the fresh reader. Its address then
+   goes into `F9_CFG.url` in `js/f9.js`. Until then every note is a rules note and nothing is sent.
 5. `adzup-legal` on the wording players see: the fixed rules notes, the card's lines and the
    instructions given to the AI model.
 6. Done 18 December 2026: the cost is US$0.0016 a note and the daily cap stays at 40 (section 6).
@@ -243,5 +271,6 @@ F9 is wired in.
 | "What your coach has seen improve" is worked out on the phone, with no AI model | The lines are figures; a model adds cost and the risk of a made-up number |
 | The improve card sits at the foot of the Campfire Ready screen | It is the app's progress screen, and F9 can add itself there without changing another feature's file |
 | At most 40 AI notes for one player in 24 hours | A cost stop; a drill is a minute long, so real practice stays far under it |
-| The model is `claude-haiku-4-5` through Kie | The requirement names Kie. `claude-haiku-5-5`, the model a live job uses on the same route, answered "Internal error" on every test call on 18 December 2026; `claude-haiku-4-5` answered |
+| The model is `claude-haiku-4-5` through Kie | The requirement names Kie. `claude-haiku-5-5`, the model a live job uses on the same route, answered "Internal error, please try again later" on 4 of 4 test calls on 18 December 2026; `claude-haiku-4-5` answered |
+| The app waits 5 seconds for the AI note | The smallest whole second that covered the six notes timed on 18 December 2026 (3.3 to 4.5 seconds); 7 seconds was the most allowed |
 | F9 adds no lock of its own: whoever can finish a measured exercise gets its note | The requirements put every tool beyond the chord chart and the songs behind the club (section 1, "Free and paid plans"), so the lock belongs to the exercise, and a note follows it. n8n still checks the player is on the buyer list |

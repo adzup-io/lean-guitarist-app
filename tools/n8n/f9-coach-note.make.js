@@ -34,6 +34,7 @@ const PROMPT = [
   '- Use at least one number from the facts, and no number that is not in the facts or the gap between two of them.',
   '- Say what went well or what moved, then one small thing to do next. Warm and plain, never gushing.',
   '- Compare today with prev and best honestly. When today is lower than prev, say so kindly and plainly; never call a lower or equal score progress or an improvement.',
+  '- When today is lower than prev (drill: v under prev; chordcheck: rings under prev; strum: pct under prev), the note must not contain any of these words: progress, improve, improved, improving, improvement, better, up, gain, higher, climb, rise, jump, "new best". A note with one of them is thrown away. Name the number and one thing to work on.',
   '- Never mention money, plans, memberships, health, pain or injury. Never promise a result. Never ask a question.',
   '- Never say you are an AI, and never say you heard or recorded anything.',
   'What the facts mean:',
