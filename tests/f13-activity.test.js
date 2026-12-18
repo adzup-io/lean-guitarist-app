@@ -381,6 +381,13 @@ const signIn = async (a, id = UID, email = "buyer@example.com") => { await a.run
   // ---------- outside check round 3 ----------
   v.run(`pa.song={title:"Grandma Rosie's lullaby", artist:"My song", genre:""}; pa.playing=true; pa.started=Date.now()-3000; paStop()`);
   ok(vn("song_stopped").length === 2 && vn("song_stopped")[1][2].song === "other" && !JSON.stringify(v.caps()).includes("Rosie"), "a song that is not in the app's own list is sent as \"other\", never its title", JSON.stringify(vn("song_stopped")[1][2].song));
+  ok(!vn("song_stopped")[1][2].part, "and the part it had reached is not sent for it");
+  {
+    const h = v.ctx.LGActivity._config().session_recording.maskAttributeFn, a = { tagName: "A" }, b = { tagName: "BUTTON" };
+    const gone = [["data-k", "Rosie%7CMe", b], ["aria-label", "Delete Rosie", b], ["title", "Rosie", b], ["alt", "Rosie", b], ["value", "Rosie", b], ["placeholder", "Rosie", b], ["onclick", "play('Rosie')", b], ["href", "https://x/?q=Rosie", a]];
+    const kept = [["class", "btn on", b], ["style", "left:4px", b], ["aria-checked", "true", b], ["data-day", "3", b], ["src", "icon.png", { tagName: "IMG" }], ["href", "css/app.css", { tagName: "LINK" }]];
+    ok(gone.every(([n, x, e]) => h(n, x, e) === "") && kept.every(([n, x, e]) => h(n, x, e) === x), "recordings: attributes that can hold words are emptied; the look and the on/off states stay");
+  }
 
   v.run(`var SB_SONGS=[{title:"Amazing Grace", author:"Traditional (1779)"}]; pa.song={title:"Amazing Grace", artist:"Traditional (1779)"}; pa.tune={bpm:80}; pa.playing=true; pa.started=Date.now()-3000; paStop()`);
   ok(vn("song_stopped").length === 3 && /^Amazing Grace\|/.test(vn("song_stopped")[2][2].song), "a Songbook public-domain song played along to its tune is named", JSON.stringify(vn("song_stopped")[2][2].song));

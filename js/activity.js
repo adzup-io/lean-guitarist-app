@@ -145,13 +145,23 @@
       w._POSTHOG_REMOTE_CONFIG[PH_KEY]={ config:{ sessionRecording:{ endpoint:"/s/", recorderVersion:"v2", scriptConfig:{script:"posthog-recorder"} }, supportedCompression:["gzip","gzip-js"] }, siteApps:[] };
     }catch(_){}
   }
+  /* Recordings copy each element's attributes too, and some hold words (a song's title in data-k, a label
+     in aria-label, a link's address): every attribute that can is emptied. States the styles need
+     ("true", "false", a short number) and the look (class, id, style, pictures) stay. */
+  function hideAttr(name,value,el){
+    const n=String(name).toLowerCase(), v=String(value);
+    if(/^(true|false|\d{1,4})$/.test(v)) return value;
+    if(/^(data-|aria-|on)/.test(n) || /^(title|alt|value|placeholder|label|name|content|download|srcdoc|action)$/.test(n)) return "";
+    if(/^(xlink:)?href$/.test(n)){ const t=String((el&&el.tagName)||"").toLowerCase(); if(t==="a"||t==="area"||t==="base") return ""; }
+    return value;
+  }
   function config(){
     return { api_host:PH_HOST, defaults:"2026-05-30", person_profiles:"identified_only",
       before_send:beforeSend, mask_all_element_attributes:true, mask_all_text:true,   /* taps are recorded without the text of what was tapped */
       advanced_disable_flags:true, advanced_disable_decide:true,
       disable_session_recording:true,   /* no visit is recorded unless sample() picks it (1 in 5) */
       enable_recording_console_log:false,   /* the project has console capture on; the app's own log lines are not for PostHog */
-      session_recording:{maskAllInputs:true, maskTextSelector:"*"} };   /* recordings show the screens and the taps with every piece of text hidden: text a player typed is shown back in many places (own songs, setlist, notes) */
+      session_recording:{maskAllInputs:true, maskTextSelector:"*", maskAttributeFn:hideAttr} };   /* recordings show the screens and the taps with every piece of text hidden: text a player typed is shown back in many places (own songs, setlist, notes) */
   }
 
   /* ---- recordings: 1 session in 5, decided from the session's own id ---- */
@@ -471,6 +481,7 @@
       const own=typeof SONGS!=="undefined" && SONGS.indexOf(pa.song)>=0;   /* the play-along's own song list */
       const pd=pa.tune && typeof SB_SONGS!=="undefined" && SB_SONGS.some(x=>x && x.title===pa.song.title);   /* a Songbook public-domain song with its tune */
       if(pa.song && (own || pd) && typeof songKey==="function") song=songKey(pa.song)||"other"; }catch(_){}
+    if(song==="other") part="";   /* the part of a song that is not named is not sent either */
     return {song, part, tempo:Number(pa.bpm)||0,
       seconds:pa.started?Math.max(0,Math.round((Date.now()-pa.started)/1000)):0};
   });
