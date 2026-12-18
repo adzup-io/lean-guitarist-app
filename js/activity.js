@@ -136,10 +136,20 @@
   /* advanced_disable_flags: the app uses no feature flags (the 1-in-5 recording choice is made
      here), and the /flags request sends person properties, $initial_current_url with the sign-in
      link's #access_token among them, without passing through before_send. */
+  /* With the /flags request off, PostHog's library never learns from its server that the project
+     records sessions, so no recording could start (found 18 Dec 2026: 25 visits, none recorded).
+     The library reads the same answer from this object when it is there, so the app hands it the
+     recording settings itself and no extra request is made. */
+  function remoteConfig(){
+    try{ const w=window; w._POSTHOG_REMOTE_CONFIG=w._POSTHOG_REMOTE_CONFIG||{};
+      w._POSTHOG_REMOTE_CONFIG[PH_KEY]={ config:{ sessionRecording:{ endpoint:"/s/", recorderVersion:"v2", scriptConfig:{script:"posthog-recorder"} }, supportedCompression:["gzip","gzip-js"] }, siteApps:[] };
+    }catch(_){}
+  }
   function config(){
     return { api_host:PH_HOST, defaults:"2026-05-30", person_profiles:"identified_only",
       before_send:beforeSend, mask_all_element_attributes:true, mask_all_text:true,   /* taps are recorded without the text of what was tapped */
       advanced_disable_flags:true, advanced_disable_decide:true,
+      disable_session_recording:true,   /* no visit is recorded unless sample() picks it (1 in 5) */
       enable_recording_console_log:false,   /* the project has console capture on; the app's own log lines are not for PostHog */
       session_recording:{maskAllInputs:true, maskTextSelector:"*"} };   /* recordings show the screens and the taps with every piece of text hidden: text a player typed is shown back in many places (own songs, setlist, notes) */
   }
@@ -162,7 +172,7 @@
       starting=null;
       if(!mine()){ if(who && who!==id && usageOn===true) begin(who); return; }   /* another player signed in while the library was loading */
       const p=window.posthog; if(!p || typeof p.init!=="function") return;
-      if(!p.__loaded) p.init(PH_KEY,config());
+      if(!p.__loaded){ remoteConfig(); p.init(PH_KEY,config()); }
       /* a player who switched it off, or a sign-out, on this phone earlier */
       try{ if(typeof p.has_opted_out_capturing==="function" && p.has_opted_out_capturing()) p.opt_in_capturing({captureEventName:false}); }catch(_){}
       try{ p.register({brand:"LEA112", site:"member-toolkit"}); }catch(_){}
