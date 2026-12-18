@@ -56,9 +56,14 @@ if (mode === 'test') {
     goal: { minutes: 72, days: 6, goal: 70 }, bestweek: { minutes: 95, days: 5, goal: 70, before: 80 }, comeback: { away: 10 },
     summary: { minutes: 45, days: 3, goal: 70, bestDay: 'Thursday', bestMinutes: 25, next: '5 hours played: 55 minutes to go' },
     coaching: { reason: '12 practice days in the last 28 days' } };
-  const kinds = Array.isArray(body.kinds) && body.kinds.length ? body.kinds.filter(k => sample[k]) : Object.keys(sample);
-  return [{ json: summary }].concat(kinds.map(k => ({ json: { kind: k, key: 'test', also: [], data: sample[k], email: as, send_to: to, test: true, today: new Date().toISOString().slice(0, 10), off_token: '' } })));
+  // at most one of each of the 6 emails a run, whatever the request says
+  const kinds = Array.isArray(body.kinds) && body.kinds.length ? Object.keys(sample).filter(k => body.kinds.includes(k)) : Object.keys(sample);
+  // the test buyer's own unsubscribe token, so the link in a test email is a real one
+  const me = facts.find(f => String(f.email).toLowerCase() === as) || {};
+  return [{ json: summary }].concat(kinds.map(k => ({ json: { kind: k, key: 'test', also: [], data: sample[k], user_id: me.user_id || '', email: as, send_to: to, test: true, today: new Date().toISOString().slice(0, 10), off_token: me.off_token || '' } })));
 }
+// Supabase answers with 1,000 rows at most: a full page means players may be missing, so stop and alert, never send to a part of the list
+if (facts.length >= 1000 || stats.length >= 1000) throw new Error('LEA112 encouragement emails: a read came back with 1,000 rows (the limit). Nothing was sent. The job needs paging before it runs again.');
 if (mode === 'run' && S.PAUSED) return [{ json: { ...summary, note: 'paused: nothing picked, nothing sent' } }];
 const pick = f16Pick(facts, stats, rows('Sent log'), rows('Do-not-email list'), { now: summary.at, anyHour: mode !== 'run', teacherCheckLive: !!S.TEACHER_CHECK_LIVE });
 summary.this_run = pick.send.reduce((a, s) => { a[s.kind] = (a[s.kind] || 0) + 1; return a; }, {});
@@ -73,7 +78,8 @@ const build = `// Builds each encouragement email. The words are in f16Email bel
 ${SHARED}
 const TAP = '${HOOK}/lea112-app-in?t=';
 const OFF = '${HOOK}/lea112-encouragement-off';
-const hex = n => { const a = new Uint8Array(n); if (globalThis.crypto && crypto.getRandomValues) crypto.getRandomValues(a); else for (let i = 0; i < n; i++) a[i] = Math.floor(Math.random() * 256); return Array.from(a, b => b.toString(16).padStart(2, '0')).join(''); };
+// a sign-in link is a key: made only from the system's secure random numbers, or not at all
+const hex = n => { const a = new Uint8Array(n); if (!(globalThis.crypto && globalThis.crypto.getRandomValues)) throw new Error('LEA112 encouragement emails: no secure random numbers here, so no sign-in link was made and nothing was sent'); globalThis.crypto.getRandomValues(a); return Array.from(a, b => b.toString(16).padStart(2, '0')).join(''); };
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const btn = (text, url) => \`<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 4px;"><tr><td align="center" bgcolor="#d30e0f" style="border-radius:6px;"><a href="\${url}" style="display:inline-block;padding:14px 28px;font-family:'Open Sans',Arial,Helvetica,sans-serif;font-size:17px;font-weight:700;line-height:1.2;color:#ffffff;text-decoration:none;border-radius:6px;">\${esc(text)}</a></td></tr></table><p style="margin:6px 0 22px;font-size:13px;line-height:1.5;color:#666666;">Or open this link: <a href="\${url}" style="color:#d30e0f;word-break:break-all;">\${url}</a></p>\`;
 const ask = t => \`<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:4px 0 22px;"><tr><td class="askbox" bgcolor="#f3f3f3" style="background:#f3f3f3;border:1px solid #e3e3e3;border-radius:8px;padding:18px 20px;font-family:'Open Sans',Arial,Helvetica,sans-serif;font-size:17px;line-height:1.6;color:#111111;">\${t}</td></tr></table>\`;
@@ -101,7 +107,7 @@ people.forEach((it, i) => {
     + '\\n\\n--\\nLean Guitarist, sent by Adzup Pty Ltd. Questions: info@leanguitarist.com\\nLean Guitarist, 1 Ocean Street, Burleigh Heads, Queensland 4220, Australia\\nUnsubscribe: ' + unsub + '\\n';
   const send = { from: 'Joakim from Lean Guitarist <info@leanguitarist.com>', to: [p.send_to || p.email], reply_to: 'info@leanguitarist.com', subject: (p.test ? '[TEST] ' : '') + m.subject, html: page(m.subject, m.pre, inner, unsub), text,
     headers: { 'List-Unsubscribe': '<' + unsub + '>', 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' }, tags: [{ name: 'category', value: 'app_encouragement' }, { name: 'kind', value: p.kind }] };
-  out.push({ json: { kind: 'enc_' + p.kind, email: p.email, send_to: p.send_to || p.email, contact_id: cid, test: !!p.test, subject: m.subject, today: p.today, token, expires_at: new Date(Date.now() + 30 * 864e5).toISOString(),
+  out.push({ json: { kind: 'enc_' + p.kind, user_id: p.user_id || '', email: p.email, send_to: p.send_to || p.email, contact_id: cid, test: !!p.test, subject: m.subject, today: p.today, token, expires_at: new Date(Date.now() + 30 * 864e5).toISOString(),
     note_key: f16Note(p, 'resend to ' + (p.send_to || p.email)),
     // one send per player and key (a milestone, a week, a break), whatever the day: a second try of the same email is refused by Resend
     idem: p.test ? 'lea112-enc-test-' + Date.now() + '-' + p.kind : 'lea112-enc-' + p.user_id + '-' + (p.key === 'coach' ? 'coach:' + p.today : p.key), send } });
@@ -109,9 +115,10 @@ people.forEach((it, i) => {
 return out.concat(skipped.map(s => ({ json: { skip: true, ...s } })));
 `;
 
-const offPage = `// The unsubscribe link. GET (a click in the email) shows a page that posts the token straight
-// back, so a mail scanner that only opens links switches nothing off. POST (that page, or the
-// mail app's one-click button) asks the database to switch the player's encouragement emails off.
+const offPage = `// The unsubscribe link. GET (a click in the email) shows a page with one button and changes
+// nothing, so a mail scanner or link preview that opens the link switches nothing off. POST (the
+// page's button, or the mail app's own one-click button) asks the database to switch the player's
+// encouragement emails off.
 const esc = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 const APP = 'https://app.leanguitarist.com';
 const HOW = 'open the app, tap the account button at the top right and choose "Encouragement emails".';
@@ -131,7 +138,7 @@ if (mode === 'confirm') {
   out = { status: 200, html: page('Unsubscribe from encouragement emails', \`<form method="post" action="${HOOK}/lea112-encouragement-off?t=\${encodeURIComponent(t)}">
 \${p('Press the button to stop the encouragement emails from Lean Guitarist.')}
 <button type="submit" style="background:#d30e0f;color:#fff;border:0;font-weight:bold;font-size:16px;padding:13px 22px;border-radius:10px;cursor:pointer">Unsubscribe</button>
-</form><script>document.forms[0].submit();</script>\`) };
+</form>\`) };
 } else {
   const r = $input.first().json;
   const ok = r.statusCode >= 200 && r.statusCode < 300;
@@ -177,14 +184,17 @@ const nodes = [
   N('gc', 'GHL contact', 'httpRequest', 4.2, 1200, 0, { method: 'POST', url: 'https://services.leadconnectorhq.com/contacts/upsert', authentication: 'genericCredentialType', genericAuthType: 'httpHeaderAuth', sendHeaders: true, headerParameters: { parameters: ghlHeaders }, sendBody: true, specifyBody: 'json', jsonBody: "={{ JSON.stringify({ locationId: 'tMXbUsls4sxBMSU2aCYm', email: $json.email }) }}", options: { batching: { batch: { batchSize: 1, batchInterval: 250 } }, response: { response: { neverError: true } } } }, { credentials: cred.ghl }),
   N('be', 'Build the emails', 'code', 2, 1408, 0, { jsCode: build }),
   filt('rd', 'Ready to send', 1600, 0, '={{ !!$json.send && !!$json.token }}'),
-  insert('tk', 'Save the one-tap links', 1808, -208, TAP_LINKS, { token: '={{ $json.token }}', email: '={{ $json.email }}', kind: '={{ $json.kind }}', expires_at: '={{ $json.expires_at }}', used_count: '={{ 0 }}', test: '={{ $json.test }}' }),
-  N('sr', 'Send with Resend', 'httpRequest', 4.2, 1808, 112, { method: 'POST', url: 'https://api.resend.com/emails', authentication: 'genericCredentialType', genericAuthType: 'httpHeaderAuth', sendHeaders: true, headerParameters: { parameters: [{ name: 'Content-Type', value: 'application/json' }, { name: 'Idempotency-Key', value: '={{ $json.idem }}' }] }, sendBody: true, specifyBody: 'json', jsonBody: '={{ JSON.stringify($json.send) }}', options: { batching: { batch: { batchSize: 1, batchInterval: 700 } }, response: { response: { fullResponse: true, neverError: true } } } }, { credentials: cred.resend }),
-  insert('lr', 'Log the send', 2000, 112, SENT_LOG, { email: "={{ $('Build the emails').item.json.email }}", kind: "={{ $('Build the emails').item.json.kind }}", sent_at: '={{ new Date().toISOString() }}', resend_id: "={{ ($json.body && $json.body.id) || '' }}", status: `={{ ${OK} ? 'sent' : 'failed' }}`, note: `={{ $('Build the emails').item.json.note_key + (${OK} ? '' : ' ' + JSON.stringify($json.body || $json.error || '').slice(0,300)) }}`, test: "={{ $('Build the emails').item.json.test }}" }),
-  N('os', 'Only sent ones', 'filter', 2.2, 2208, 112, { conditions: { options: { caseSensitive: true, leftValue: '', typeValidation: 'loose', version: 2 }, conditions: [
-    { id: 'os1', leftValue: "={{ $json.status }}", rightValue: 'sent', operator: { type: 'string', operation: 'equals' } },
-    { id: 'os2', leftValue: "={{ $json.test === true }}", rightValue: '', operator: { type: 'boolean', operation: 'false', singleValue: true } }], combinator: 'and' }, options: {} }),
-  N('gn', 'Log a note on the contact', 'httpRequest', 4.2, 2400, 112, { method: 'POST', url: "=https://services.leadconnectorhq.com/contacts/{{ $('Build the emails').item.json.contact_id }}/notes", authentication: 'genericCredentialType', genericAuthType: 'httpHeaderAuth', sendHeaders: true, headerParameters: { parameters: ghlHeaders.concat([{ name: 'Content-Type', value: 'application/json' }]) }, sendBody: true, specifyBody: 'json',
-    jsonBody: "={{ JSON.stringify({ body: 'App encouragement email sent (' + $('Build the emails').item.json.today + '): ' + $('Build the emails').item.json.kind.replace('enc_', '') + ', subject \"' + $('Build the emails').item.json.subject + '\". Resend id ' + $json.resend_id + '.' }) }}", options: { response: { response: { neverError: true, fullResponse: true } } } }, { credentials: cred.ghl }),
+  // Read again, just before sending, who has switched the emails off since the run began (the app switch or the unsubscribe link)
+  N('so', 'Switched off since', 'httpRequest', 4.2, 1808, 0, { url: "={{ '" + SUPA + "/rest/v1/player_settings?select=user_id&encouragement_emails=is.false&user_id=in.(' + $('Ready to send').all().map(i => i.json.user_id).filter(Boolean).join(',') + ')' }}", authentication: 'genericCredentialType', genericAuthType: 'httpHeaderAuth', options: {} }, { executeOnce: true, alwaysOutputData: true, credentials: cred.supa }),
+  N('sw', 'Still wanted', 'code', 2, 2000, 0, { jsCode: "// Drops anyone who switched the emails off after the run picked them. If the read above failed, the run stopped there and nothing is sent.\nconst off = new Set($input.all().map(i => i.json.user_id).filter(Boolean));\nreturn $('Ready to send').all().filter(i => !off.has(i.json.user_id)).map(i => ({ json: i.json }));" }),
+  insert('tk', 'Save the one-tap links', 2208, -208, TAP_LINKS, { token: '={{ $json.token }}', email: '={{ $json.email }}', kind: '={{ $json.kind }}', expires_at: '={{ $json.expires_at }}', used_count: '={{ 0 }}', test: '={{ $json.test }}' }),
+  N('sr', 'Send with Resend', 'httpRequest', 4.2, 2208, 112, { method: 'POST', url: 'https://api.resend.com/emails', authentication: 'genericCredentialType', genericAuthType: 'httpHeaderAuth', sendHeaders: true, headerParameters: { parameters: [{ name: 'Content-Type', value: 'application/json' }, { name: 'Idempotency-Key', value: '={{ $json.idem }}' }] }, sendBody: true, specifyBody: 'json', jsonBody: '={{ JSON.stringify($json.send) }}', options: { batching: { batch: { batchSize: 1, batchInterval: 700 } }, response: { response: { fullResponse: true, neverError: true } } } }, { credentials: cred.resend }),
+  insert('lr', 'Log the send', 2400, 112, SENT_LOG, { email: "={{ $('Still wanted').item.json.email }}", kind: "={{ $('Still wanted').item.json.kind }}", sent_at: '={{ new Date().toISOString() }}', resend_id: "={{ ($json.body && $json.body.id) || '' }}", status: `={{ ${OK} ? 'sent' : 'failed' }}`, note: `={{ $('Still wanted').item.json.note_key + (${OK} ? '' : ' ' + JSON.stringify($json.body || $json.error || '').slice(0,300)) }}`, test: "={{ $('Still wanted').item.json.test }}" }),
+  N('os', 'Only sent ones', 'filter', 2.2, 2608, 112, { conditions: { options: { caseSensitive: true, leftValue: '', typeValidation: 'loose', version: 2 }, conditions: [
+    { id: 'os1', leftValue: "={{ $json.status }}", rightValue: 'sent', operator: { type: 'string', operation: 'equals' } }], combinator: 'and' }, options: {} }),
+  N('gn', 'Log a note on the contact', 'httpRequest', 4.2, 2800, 112, { method: 'POST', url: "=https://services.leadconnectorhq.com/contacts/{{ $('Still wanted').item.json.contact_id }}/notes", authentication: 'genericCredentialType', genericAuthType: 'httpHeaderAuth', sendHeaders: true, headerParameters: { parameters: ghlHeaders.concat([{ name: 'Content-Type', value: 'application/json' }]) }, sendBody: true, specifyBody: 'json',
+    jsonBody: "={{ JSON.stringify({ body: '' + ($('Still wanted').item.json.test ? 'TEST: ' : '') + 'App encouragement email sent (' + $('Still wanted').item.json.today + '): ' + $('Still wanted').item.json.kind.replace('enc_', '') + ', subject \"' + $('Still wanted').item.json.subject + '\". Resend id ' + $json.resend_id + '.' }) }}", options: { response: { response: { neverError: true, fullResponse: true } } } }, { credentials: cred.ghl }),
+  N('na', 'Alert if a note failed', 'code', 2, 3008, 112, { jsCode: "// The email went, but its note did not reach the GHL contact: tell the error handler. The email is never sent again to repair a note.\nconst bad = $input.all().filter(i => !(i.json.statusCode >= 200 && i.json.statusCode < 300));\nif (bad.length) throw new Error('LEA112 encouragement emails: ' + bad.length + ' sent email(s) have no note on the GHL contact (status ' + bad.map(i => i.json.statusCode).join(', ') + '). The emails went; add the notes by hand from the sent log.');\nreturn [];" }),
   filt('sk', 'Skipped', 1600, 304, '={{ $json.skip === true }}'),
   insert('ls', 'Log skip', 1808, 400, SENT_LOG, { email: '={{ $json.email }}', kind: '={{ $json.kind }}', sent_at: '={{ new Date().toISOString() }}', status: 'skipped', note: '={{ $json.why }}', test: '={{ $json.test }}' }),
   // the unsubscribe link
@@ -199,7 +209,7 @@ const to = (...names) => ({ main: [names.map(node => ({ node, type: 'main', inde
 const connections = {
   'Every hour': to('Settings'), 'Run': to('Settings'), 'Settings': to('Facts'), 'Facts': to('Player stats'), 'Player stats': to('Do-not-email list'),
   'Do-not-email list': to('Sent log'), 'Sent log': to('Who gets what'), 'Who gets what': to('Run summary', 'Only people'), 'Run summary': to('Answer the Run webhook'), 'Only people': to('GHL contact'),
-  'GHL contact': to('Build the emails'), 'Build the emails': to('Ready to send', 'Skipped'), 'Ready to send': to('Save the one-tap links', 'Send with Resend'),
+  'GHL contact': to('Build the emails'), 'Build the emails': to('Ready to send', 'Skipped'), 'Ready to send': to('Switched off since'), 'Switched off since': to('Still wanted'), 'Still wanted': to('Save the one-tap links', 'Send with Resend'), 'Log a note on the contact': to('Alert if a note failed'),
   'Send with Resend': to('Log the send'), 'Log the send': to('Only sent ones'), 'Only sent ones': to('Log a note on the contact'), 'Skipped': to('Log skip'),
   'Unsubscribe link': { main: [[{ node: 'Mark as confirm page', type: 'main', index: 0 }], [{ node: 'Turn off in the database', type: 'main', index: 0 }]] },
   'Mark as confirm page': to('Build the page'), 'Turn off in the database': to('Build the page'), 'Build the page': to('Show the page'), 'Show the page': to('Alert if it failed'),

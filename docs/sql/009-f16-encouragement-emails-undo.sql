@@ -12,7 +12,5 @@ delete from private.app_secrets where name = 'encouragement_off_link';
 -- back to the grants before F16: the app may no longer write the column
 revoke insert (encouragement_emails) on public.player_settings from authenticated;
 revoke update (encouragement_emails) on public.player_settings from authenticated;
-revoke insert (time_zone) on public.player_settings from authenticated;
-revoke update (time_zone) on public.player_settings from authenticated;
--- The time_zone column itself stays: F15's weekly board uses the same column. If F15's 008 has
--- been run, run its grants again after this undo, so the board can still save the time zone.
+-- The time_zone column and the app's right to write it stay: F15's weekly board uses the same
+-- column and the same grants, and a saved time zone with no reader does no harm.

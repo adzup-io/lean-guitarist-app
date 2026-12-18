@@ -135,6 +135,9 @@ ok((await zone(buyer, 'Europe/Oslo', U(2))) !== null && (await zone(buyer, 'x'.r
 f = await facts(NOW);
 ok(by('quiet@x.com').time_zone === 'Europe/Oslo' && by('quiet@x.com').time_zone_known === true && by('quiet@x.com').local_hour === 9, 'a player with no saved reminder now has their own zone (9:30am in Oslo)');
 ok(by('buyer@x.com').time_zone === 'America/New_York' && by('buyer@x.com').local_hour === 3 && ymd(by('buyer@x.com').today) === '2026-11-24', "the app's zone wins over the reminder's (3:30am Tuesday in New York)");
+{ const late = (await facts('2026-11-24T15:00:00Z')).find(r => r.email === 'buyer@x.com'); // 10am Tuesday in New York, 1am Wednesday in Brisbane
+  ok(ymd(late.today) === '2026-11-24' && ymd(late.reminder_today) === '2026-11-25', "the reminder's own day is given in the reminder's zone (already Wednesday in Brisbane while it is Tuesday in New York)", JSON.stringify([ymd(late.today), ymd(late.reminder_today)])); }
+ok(ymd(by('quiet@x.com').reminder_today) === ymd(by('quiet@x.com').today), 'a player with no saved reminder has the same day for both');
 s = await as(buyer, `select encouragement_emails e, weekly_goal_min g, time_zone z from public.player_settings`);
 ok(s[0].e === true && s[0].g === 90, 'saving the zone leaves the switch and the goal alone', JSON.stringify(s));
 await db.query(`update public.player_settings set time_zone = 'Not/AZone' where user_id = $1`, [U(1)]);

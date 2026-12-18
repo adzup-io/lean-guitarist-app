@@ -53,6 +53,8 @@ if(typeof module!=="undefined" && module.exports){
 /* ============ THE SCREEN ============ */
 let enState=null, enSaving=false, enLoadedFor="", enScreen=0;
 function enSignedIn(){ return !!(typeof sb!=="undefined" && sb && typeof sbUser!=="undefined" && sbUser && typeof accessOk!=="undefined" && accessOk); }
+/* Still the same signed-in buyer as when a request started? (a sign-out in another tab, or access lost, while it was on its way) */
+function enSame(uid){ return enSignedIn() && sbUser.id===uid; }
 function enEsc(t){ return String(t).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;"); }
 
 async function enOpen(){
@@ -64,13 +66,14 @@ async function enOpen(){
     const r=await sb.from("player_settings").select("encouragement_emails").eq("user_id",uid).maybeSingle();
     if(r.error) throw r.error;
     if(screen!==enScreen) return;
-    if(typeof sbUser==="undefined"||!sbUser||sbUser.id!==uid){ closeSignin(); return; }
+    if(!enSame(uid)){ closeSignin(); return; }
     enLoadedFor=uid;
     const on=enIsOn(r.data);
     enState={on:on, saved:on};
   }catch(e){
     if(typeof opsErr==="function") opsErr("encouragement emails: load",e);
     if(screen!==enScreen) return;
+    if(!enSame(uid)){ closeSignin(); return; }   /* signed out or changed while loading: the sign-in gate decides what shows */
     enState={error:true};
   }
   enRender();
@@ -118,6 +121,7 @@ async function enSave(){
     if(error) throw error;
     enSaving=false;
     if(screen!==enScreen) return;
+    if(!enSame(row.user_id)){ closeSignin(); return; }
     enState.saved=row.encouragement_emails;
     closeSignin();
     toast(row.encouragement_emails?EN_TEXT.savedOn:EN_TEXT.savedOff);
@@ -125,6 +129,7 @@ async function enSave(){
     enSaving=false;
     if(typeof opsErr==="function") opsErr("encouragement emails: save",e);
     if(screen!==enScreen) return;
+    if(!enSame(row.user_id)){ closeSignin(); return; }
     enRender();
     toast(EN_TEXT.failed);
   }

@@ -112,8 +112,10 @@ const f16HasKey = (mine, key) => mine.some(r => String(r.kind || '').indexOf('en
 // The note the job writes for a send: its key, any milestone keys it also covers, then how it went.
 const f16Note = (p, rest) => [p.key].concat(p.also || []).join(' ') + ' | ' + rest;
 function f16ReminderDay(f) {
-  const T = f.today;
+  // judged on the reminder's own calendar (reminder_today), which can differ from the player's app time zone
+  const T = f.reminder_today || f.today;
   if (f.reminder_last_handled_on === T && ['sent', 'sending'].includes(f.reminder_last_outcome)) return 'a practice reminder went today';
+  if (f.reminder_last_handled_on === f.today && ['sent', 'sending'].includes(f.reminder_last_outcome)) return 'a practice reminder went today';
   if (f.reminder_enabled && (f.reminder_days || []).map(Number).includes(f16Isodow(T)) && !(f.reminder_skip_if_practised && f.last_practised === T)) return 'a practice reminder is due today';
   return '';
 }

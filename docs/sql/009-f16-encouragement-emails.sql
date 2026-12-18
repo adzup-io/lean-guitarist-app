@@ -110,6 +110,8 @@ end $$;
 --                     saved with a practice reminder (reminders.saved), and only a name the
 --                     database knows. A reminder row made by the practised signal alone holds
 --                     the default 'UTC' and is not a known zone.
+--   reminder_today    today's date in the reminder's own saved zone, so "a reminder day" is judged on
+--                     the calendar the reminders job uses
 --   time_zone_known   false when neither is there: today and the hour are then UTC, and the
 --                     job sends that player nothing until the app has saved their zone
 create or replace function private.encouragement_facts_at(p_now timestamptz)
@@ -139,6 +141,7 @@ returns table (
   reminder_skip_if_practised boolean,
   reminder_last_handled_on date,
   reminder_last_outcome text,
+  reminder_today date,
   off_token text
 )
 language sql
@@ -215,6 +218,10 @@ as $$
     coalesce(r.skip_if_practised, true),
     r.last_handled_on,
     r.last_outcome,
+    -- "today" on the reminder's own calendar: the reminders job works in the zone the reminder was
+    -- saved with, which can differ from the zone the app saved (a player who travelled)
+    case when r.saved and exists (select 1 from pg_timezone_names z where z.name = r.time_zone)
+         then (p_now at time zone r.time_zone)::date else pw.today end,
     public.encouragement_off_token(pw.user_id)
   from pw
   left join last2 l2 on l2.user_id = pw.user_id

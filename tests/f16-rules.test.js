@@ -109,6 +109,10 @@ eq("reminder day: skip-if-practised off means the reminder still goes", kind(one
 eq("reminder day: yesterday's reminder, or one skipped today, does not block",
   [one(Object.assign({},ms,{reminder_last_handled_on:"2026-11-23",reminder_last_outcome:"sent"})).kind, one(Object.assign({},ms,{reminder_last_handled_on:TUE,reminder_last_outcome:"skipped"})).kind], ["milestone","milestone"]);
 
+eq("reminder day: judged on the reminder's own calendar when its zone differs from the app's (it is already Wednesday there, a reminder day)",
+  [kind(one(Object.assign({},ms,{reminder_enabled:true,reminder_days:[3],reminder_today:"2026-11-25"}))), kind(one(Object.assign({},ms,{reminder_last_handled_on:"2026-11-25",reminder_last_outcome:"sent",reminder_today:"2026-11-25"}))), one(Object.assign({},ms,{reminder_enabled:true,reminder_days:[2],reminder_today:"2026-11-25"})).kind],
+  ["skip: a practice reminder is due today","skip: a practice reminder went today","milestone"]);
+
 /* ---------- the off switch, unsubscribe and the exclusions ---------- */
 eq("off switch or unsubscribe (both set the same column): nothing is sent", kind(one(Object.assign({},ms,{encouragement_emails:false}))), "skip: encouragement emails switched off");
 eq("left out: staff and test addresses", ["a@leanguitarist.com","cliff+x@example.com","delivered@resend.dev","b@adzup.io"].map(e=>kind(one(Object.assign({},ms,{email:e})))), Array(4).fill("skip: staff or test address"));
@@ -193,13 +197,21 @@ const noTok=runNode("Build the emails",{"Only people":[Object.assign({},people[1
 eq("job: no unsubscribe token, no email", [noTok[0].skip,noTok[0].why], [true,"no unsubscribe token"]);
 const tests=runNode("Who gets what",base({PAUSED:true},{mode:"test",to:"cliff+f16@storydriven.video"}));
 const tb=runNode("Build the emails",{"Only people":tests.slice(1),"Who gets what":[tests[0]]},tests.slice(1).map(()=>({body:{contact:{id:"c9",firstName:"Cliff"}}})));
+eq("job: a test run sends each of the 6 emails once at most, whatever the request lists, and carries the test buyer's real unsubscribe token",
+  (()=>{ const d=base({PAUSED:true},{mode:"test",to:"cliff+f16@storydriven.video",kinds:["goal","goal","goal","nonsense","milestone","goal"]}); d.Facts=d.Facts.concat([Object.assign({},ms,{user_id:"tb",email:"delivered+lg-test-link@resend.dev",off_token:"real-token"})]); const o=runNode("Who gets what",d).slice(1); return [o.map(x=>x.kind),o.every(x=>x.off_token==="real-token"&&x.user_id==="tb")]; })(), [["milestone","goal"],true]);
+eq("job: a read that comes back full (1,000 rows) stops the run with an alert and sends nothing", (()=>{ const d=base({PAUSED:false,TEACHER_CHECK_LIVE:true}); delete d.Run; d.Facts=Array.from({length:1000},(_,i)=>Object.assign({},ms,{user_id:"x"+i,email:"x"+i+"@example.com"})); try{ runNode("Who gets what",d); return "ran"; }catch(e){ return /1,000 rows/.test(e.message); } })(), true);
+eq("job: just before sending, anyone who switched the emails off since the run began is dropped",
+  runNode("Still wanted",{"Ready to send":[{user_id:"a",email:"a@example.com"},{user_id:"b",email:"b@example.com"},{user_id:"",email:"t@example.com",test:true}]},[{user_id:"b"}]).map(x=>x.email), ["a@example.com","t@example.com"]);
+eq("job: nobody switched off (the read gives one empty item): everyone stays", runNode("Still wanted",{"Ready to send":[{user_id:"a",email:"a@example.com"}]},[{}]).length, 1);
+eq("job: a note that did not reach the GHL contact raises an alert; a note that did is quiet", [(()=>{ try{ runNode("Alert if a note failed",{},[{statusCode:201},{statusCode:422}]); return "quiet"; }catch(e){ return /1 sent email\(s\) have no note/.test(e.message); } })(), runNode("Alert if a note failed",{},[{statusCode:201}]).length], [true,0]);
+eq("job file: the send, the log and the note all read from the list re-checked just before sending", [W.connections["Ready to send"].main[0].map(t=>t.node), W.connections["Still wanted"].main[0].map(t=>t.node).sort(), /Build the emails'\)\.item/.test(B.text)], [["Switched off since"],["Save the one-tap links","Send with Resend"],false]);
 eq("job: all 6 test emails build, marked [TEST], with no blank left in them", [tb.length,tb.every(t=>/^\[TEST\] /.test(t.send.subject)),tb.some(t=>/undefined|NaN|\[object/.test(t.send.html+t.send.text))], [6,true,false]);
 eq("job: the coaching test email's button goes to the teacher check, every other one to the one-tap sign-in link", tb.map(t=>/widget\/bookings\/teacher-check/.test(t.send.html)), [false,false,false,false,false,true]);
 global.Date=RealDate;
 /* the unsubscribe page */
 const pg=(input)=>runNode("Build the page",{},[input])[0];
 const conf=pg({__mode:"confirm",query:{t:'abc"><script>x</script>'}});
-eq("unsubscribe page: a click shows a page that posts the token back (a mail scanner that only opens links turns nothing off)", [conf.status,/method="post"/.test(conf.html),conf.html.includes("<script>x"),/t=abc%22%3E%3Cscript%3E/.test(conf.html)], [200,true,false,true]);
+eq("unsubscribe page: a click shows a page with one button and no script, so opening the link (a mail scanner, a preview) switches nothing off", [conf.status,/method="post"/.test(conf.html),/<script/i.test(conf.html),/t=abc%22%3E%3Cscript%3E/.test(conf.html),/<button type="submit"/.test(conf.html)], [200,true,false,true,true]);
 eq("unsubscribe page: done", [pg({statusCode:200,body:'"off"'}).status,/You&#39;re unsubscribed|You're unsubscribed/.test(pg({statusCode:200,body:'"off"'}).html)], [200,true]);
 eq("unsubscribe page: a bad link says how to switch them off in the app; a database failure says they are still on and raises an alert", [pg({statusCode:200,body:'"invalid"'}).status,pg({statusCode:503,body:"down"}).status,/still on/.test(pg({statusCode:503,body:"down"}).html)], [400,500,true]);
 eq("job file: the hourly run asks only for players it is 6pm for with a known time zone; a hand run is answered by its own node", [/time_zone_known=is\.true&local_hour=eq\.18/.test(node("Facts").parameters.url), node("Run").parameters.responseMode, W.connections["Who gets what"].main[0].map(t=>t.node)], [true,"responseNode",["Run summary","Only people"]]);
