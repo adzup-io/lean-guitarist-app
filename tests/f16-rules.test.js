@@ -134,5 +134,60 @@ eq("the milestone names and lines are the app's own, word for word", Object.keys
 eq("summary subject carries the minutes as a number", J.f16Email("summary",rSum.data,"Sam").subject, "Your practice week: 45 minutes");
 eq("goal email says the minutes and the goal", J.f16Email("goal",one(goal).data,"Sam").paras.slice(0,2), ["Last week you practised for 1 hour 12 minutes over 6 days.","Your goal was 1 hour 10 minutes, so you met it."]);
 
+
+/* ---------- the n8n job file: the draft JSON, run here with stand-ins for n8n ---------- */
+const fs=require("fs"), B=require("../tools/n8n/f16-build-workflow.js");
+eq("job file: the JSON on the branch is what the builder writes from the tested rules (run node tools/n8n/f16-build-workflow.js)", fs.readFileSync(B.outFile,"utf8")===B.text, true);
+const W=JSON.parse(B.text), node=nm=>W.nodes.find(x=>x.name===nm);
+eq("job file: off as written, and paused in its Settings", [W.active, /PAUSED: true/.test(node("Settings").parameters.jsCode)], [false,true]);
+eq("job file: holds no key (logins are named by id only)", /Bearer |apikey|eyJ[A-Za-z0-9_-]{10,}|re_[A-Za-z0-9]{8,}|pit-[a-z0-9-]{8,}|SALT/.test(B.text), false);
+eq("job file: runs every hour, 10 minutes past, so each time zone gets its own 6pm", node("Every hour").parameters.rule.interval[0].expression, "0 10 * * * *");
+/* runs a Code node's code the way n8n does: $('Node').all()/.first(), $input */
+function runNode(nm,data,input){
+  const wrap=a=>(a||[]).map(j=>({json:j}));
+  const $=n=>({all:()=>{ if(!(n in data)) throw new Error("no node "+n); return wrap(data[n]); }, first:()=>{ if(!(n in data)) throw new Error("no node "+n); return wrap(data[n])[0]; }});
+  const $input={all:()=>wrap(input||[]), first:()=>wrap(input||[])[0]};
+  return new Function("$","$input",node(nm).parameters.jsCode)($,$input).map(i=>i.json);
+}
+const FACTS=[ms,goal,Object.assign({},back,{encouragement_emails:false}),Object.assign({},sum,{local_hour:9})];
+const base=(S,body)=>({Settings:[S],Run:[{body:body||{}}],Facts:FACTS,"Player stats":[],"Sent log":[],"Do-not-email list":[]});
+const RealDate=Date; global.Date=class extends RealDate{ constructor(...a){ if(a.length) super(...a); else super(NOW); } static now(){ return RealDate.parse(NOW); } };
+let out=runNode("Who gets what",(()=>{ const d=base({PAUSED:true,TEACHER_CHECK_LIVE:true}); delete d.Run; return d; })());
+eq("job: paused, an hourly run picks nobody", [out.length,out[0].note], [1,"paused: nothing picked, nothing sent"]);
+out=runNode("Who gets what",(()=>{ const d=base({PAUSED:false,TEACHER_CHECK_LIVE:true}); delete d.Run; return d; })());
+eq("job: switched on, the hourly run picks the 2 players it is 6pm for", [out[0].this_run,out.slice(1).map(o=>[o.email,o.kind,o.mode])], [{milestone:1,goal:1},[[ms.email,"milestone","run"],[goal.email,"goal","run"]]]);
+eq("...and lists who it skipped and why", out[0].skipped, [{email:back.email,why:"encouragement emails switched off"}]);
+out=runNode("Who gets what",base({PAUSED:true,TEACHER_CHECK_LIVE:true},{mode:"report"}));
+eq("job: a report run works while paused, sends nothing, and looks at every hour", [out.length,out[0].would_send.map(s=>s.kind)], [1,["milestone","goal","summary"]]);
+let threw=""; try{ runNode("Who gets what",base({PAUSED:true},{mode:"test",to:"someone@gmail.com"})); }catch(e){ threw=e.message; }
+eq("job: a test run refuses any address that is not a staff test address", /staff test address/.test(threw), true);
+out=runNode("Who gets what",base({PAUSED:true},{mode:"test",to:"cliff+f16@storydriven.video"}));
+eq("job: a test run makes one of each of the 6 emails, to the staff address, marked as a test", [out.slice(1).map(o=>o.kind),out.slice(1).every(o=>o.test&&o.send_to==="cliff+f16@storydriven.video")], [["milestone","goal","bestweek","comeback","summary","coaching"],true]);
+/* build the emails */
+const people=runNode("Who gets what",(()=>{ const d=base({PAUSED:false,TEACHER_CHECK_LIVE:true}); delete d.Run; return d; })());
+const ghl=[{body:{contact:{id:"c1",firstName:"sam"}}},{body:{contact:{id:"c2",firstName:"x9",dnd:true}}}];
+const built=runNode("Build the emails",{"Only people":people.slice(1),"Who gets what":[people[0]]},ghl);
+const e1=built[0];
+eq("job: builds the milestone email for the first player and skips the one with email do-not-disturb in GHL", [built.length,e1.kind,e1.send.to,built[1].skip,built[1].why], [2,"enc_milestone",[ms.email],true,"email do-not-disturb in GHL"]);
+eq("job: from Joakim, with the subject, the first name fixed up, and the reply address", [e1.send.from,e1.send.subject,/Hi Sam,/.test(e1.send.html),e1.send.reply_to], ["Joakim from Lean Guitarist <info@leanguitarist.com>","You just hit 10 hours",true,"info@leanguitarist.com"]);
+const unsub="https://n8n.srv895579.hstgr.cloud/webhook/lea112-encouragement-off?t=tok";
+eq("job: the unsubscribe link is in the page, the plain text and the one-click header", [e1.send.html.includes('href="'+unsub+'"'),e1.send.text.includes("Unsubscribe: "+unsub),e1.send.headers["List-Unsubscribe"],e1.send.headers["List-Unsubscribe-Post"]], [true,true,"<"+unsub+">","List-Unsubscribe=One-Click"]);
+eq("job: the footer has the sender, the questions address and the postal address, and no ABN or price", [/sent by Adzup Pty Ltd\. Questions:/.test(e1.send.html),/1 Ocean Street, Burleigh Heads, Queensland 4220, Australia/.test(e1.send.html),/ABN|\$\d/.test(e1.send.html+e1.send.text)], [true,true,false]);
+eq("job: the sent-log note starts with the key that stops a second send, and the send key is one per player, email and day", [e1.note_key,e1.idem], ["ms:h10 | resend to "+ms.email,"lea112-enc-milestone-"+ms.user_id+"-"+ms.today]);
+eq("job: a one-tap sign-in link of 40 hex characters, good for 30 days", [/^[0-9a-f]{40}$/.test(e1.token),e1.send.html.includes("/webhook/lea112-app-in?t="+e1.token),e1.expires_at.slice(0,10)], [true,true,"2026-12-24"]);
+const noTok=runNode("Build the emails",{"Only people":[Object.assign({},people[1],{off_token:""})],"Who gets what":[people[0]]},[ghl[0]]);
+eq("job: no unsubscribe token, no email", [noTok[0].skip,noTok[0].why], [true,"no unsubscribe token"]);
+const tests=runNode("Who gets what",base({PAUSED:true},{mode:"test",to:"cliff+f16@storydriven.video"}));
+const tb=runNode("Build the emails",{"Only people":tests.slice(1),"Who gets what":[tests[0]]},tests.slice(1).map(()=>({body:{contact:{id:"c9",firstName:"Cliff"}}})));
+eq("job: all 6 test emails build, marked [TEST], with no blank left in them", [tb.length,tb.every(t=>/^\[TEST\] /.test(t.send.subject)),tb.some(t=>/undefined|NaN|\[object/.test(t.send.html+t.send.text))], [6,true,false]);
+global.Date=RealDate;
+/* the unsubscribe page */
+const pg=(input)=>runNode("Build the page",{},[input])[0];
+const conf=pg({__mode:"confirm",query:{t:'abc"><script>x</script>'}});
+eq("unsubscribe page: a click shows a page that posts the token back (a mail scanner that only opens links turns nothing off)", [conf.status,/method="post"/.test(conf.html),conf.html.includes("<script>x"),/t=abc%22%3E%3Cscript%3E/.test(conf.html)], [200,true,false,true]);
+eq("unsubscribe page: done", [pg({statusCode:200,body:'"off"'}).status,/You&#39;re unsubscribed|You're unsubscribed/.test(pg({statusCode:200,body:'"off"'}).html)], [200,true]);
+eq("unsubscribe page: a bad link says how to switch them off in the app; a database failure says they are still on and raises an alert", [pg({statusCode:200,body:'"invalid"'}).status,pg({statusCode:503,body:"down"}).status,/still on/.test(pg({statusCode:503,body:"down"}).html)], [400,500,true]);
+eq("job file: every node is wired and every wire ends at a node", (()=>{ const names=W.nodes.map(x=>x.name); const tos=[].concat(...Object.values(W.connections).map(c=>[].concat(...c.main).map(t=>t.node))); return [new Set(names).size===names.length, Object.keys(W.connections).concat(tos).every(x=>names.includes(x)), names.filter(x=>!tos.includes(x)).sort()]; })(), [true,true,["Every hour","Run","Unsubscribe link"]]);
+
 console.log(fails?fails+" FAILED":"all pass");
 process.exit(fails?1:0);

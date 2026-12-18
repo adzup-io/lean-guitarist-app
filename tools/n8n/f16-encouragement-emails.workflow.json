@@ -1,0 +1,1163 @@
+{
+  "name": "LEA112 | App - encouragement emails (hourly)",
+  "active": false,
+  "nodes": [
+    {
+      "id": "h",
+      "name": "Every hour",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -400,
+        -144
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 10 * * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "w",
+      "name": "Run",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -400,
+        112
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lea112-app-encourage-5c2e9a",
+        "authentication": "headerAuth",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "webhookId": "f16e0c5a-2b7d-4c1e-9a3f-6d8b1e4c7a25",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "sTHUGMiZSoyYaDMN",
+          "name": "ADZ | webhooks | run key"
+        }
+      }
+    },
+    {
+      "id": "st",
+      "name": "Settings",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -208,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// LEA112 | App - encouragement emails. The switches (PRD section 5d, F16).\n// PAUSED stays true until Cliff has approved every wording in the chat and the legal check has run\n// (PRD row F16). While it is true an hourly run reads, picks and sends nothing; \"report\" and \"dry\"\n// runs from the Run webhook still work, and \"test\" sends only to a staff test address.\n// TEACHER_CHECK_LIVE: the coaching email offers the app's teacher check; keep it in step with AS_CFG.live.\nreturn [{ json: {\n  PAUSED: true,\n  TEACHER_CHECK_LIVE: true\n} }];\n"
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "fa",
+      "name": "Facts",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "url": "https://xoyatbnihfnbovnstewu.supabase.co/rest/v1/encouragement_facts?select=*&limit=5000",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {}
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "j15CfxEN8NMd4qW6",
+          "name": "LEA112 | Supabase | app accounts"
+        }
+      }
+    },
+    {
+      "id": "ps",
+      "name": "Player stats",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        208,
+        0
+      ],
+      "parameters": {
+        "url": "https://xoyatbnihfnbovnstewu.supabase.co/rest/v1/player_stats?select=user_id,ready_for_coaching,ready_reason&limit=5000",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "j15CfxEN8NMd4qW6",
+          "name": "LEA112 | Supabase | app accounts"
+        }
+      }
+    },
+    {
+      "id": "dn",
+      "name": "Do-not-email list",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        400,
+        0
+      ],
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "jb6tg3ysuBkkX2z2"
+        },
+        "returnAll": true
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "sl",
+      "name": "Sent log",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        608,
+        0
+      ],
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "SY27pojzXfDKAiHB"
+        },
+        "returnAll": true
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "pn",
+      "name": "Who gets what",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        800,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Who gets which encouragement email on this run. The rules are tools/n8n/f16-encouragement.js in\n// adzup-io/lean-guitarist-app (tested by tests/f16-rules.test.js); the block below is pasted from it unchanged.\n// ---- shared (pasted into n8n) ----\nconst F16 = {\n  SEND_HOUR: 18,            // 6pm in the player's time zone\n  DAY_CAP: 1, WEEK_CAP: 2,  // across this job and the live engagement emails\n  QUIET_DAYS: 21,           // none after 21 days without practice\n  AWAY_MIN: 5, AWAY_MAX: 20, // \"coming back after 5 to 20 days away\"\n  BEST_WEEK_MIN: 60,        // a best week counts from 60 minutes\n  CARRY_DAYS: 3,            // a held-back milestone is still sent up to 3 days after it was earned\n  WEEKLY_UNTIL_ISODOW: 3,   // the Monday emails may go on Tuesday or Wednesday if Monday was held back\n  COACHING_EVERY_DAYS: 30,  // \"one email a month at most\"\n  STAFF: /@(resend\\.dev|storydriven\\.video|insightdesigner\\.com|leanguitarist\\.com|adzup\\.io)$|^cliff\\+/i,\n  TYPO: /\\.(xom|con|cmo|comm|om|cm|coom)$/i,\n  NOT_EMAILS: ['lastcall_founder'], // rows in the sent log that are a tag, not an email\n  // biggest first: when several milestones wait, the email is about the first of these\n  RANK: ['h50', 'h25', 'streak30', 'plan21', 'h10', 'goal4', 'weeks4', 'campfire', 'lesson10', 'streak7', 'h5', 'tempo', 'goal1', 'h1', 'streak3', 'lesson1', 'first'],\n  HOURS: [[1, 'h1'], [5, 'h5'], [10, 'h10'], [25, 'h25'], [50, 'h50']],\n};\n// The milestone names and lines are the app's own (js/milestones.js MS_LIST), so the email\n// says what the player saw in the app. subject: the email's subject for that milestone.\nconst F16_MS = {\n  first:    { t: 'First practice',                  say: 'You picked up the guitar and logged your first practice.', subject: 'Your first practice is logged' },\n  streak3:  { t: '3-day streak',                    say: 'Three days running. Your hands are starting to remember.', subject: 'You just hit a 3-day streak' },\n  streak7:  { t: '7-day streak',                    say: 'A whole week of showing up. That is how hands learn.', subject: 'You just hit a 7-day streak' },\n  streak30: { t: '30-day streak',                   say: 'A month of practice. Playing is part of your week now.', subject: 'You just hit a 30-day streak' },\n  weeks4:   { t: '4 weeks of 3 days or more',       say: 'Four weeks in a row with 3 or more practice days.', subject: '4 weeks of practice in a row' },\n  h1:       { t: '1 hour played',                   say: 'Your first full hour on the guitar.', subject: 'You just hit 1 hour' },\n  h5:       { t: '5 hours played',                  say: 'Five hours of practice, one session at a time.', subject: 'You just hit 5 hours' },\n  h10:      { t: '10 hours played',                 say: 'Ten hours of practice. That is real time on the guitar.', subject: 'You just hit 10 hours' },\n  h25:      { t: '25 hours played',                 say: 'Twenty-five hours of practice.', subject: 'You just hit 25 hours' },\n  h50:      { t: '50 hours played',                 say: 'Fifty hours of practice.', subject: 'You just hit 50 hours' },\n  plan21:   { t: '21-day plan finished',            say: 'Every day of the 21-day plan is ticked.', subject: 'Your 21-day plan is finished' },\n  campfire: { t: 'Campfire-ready score of 80',      say: 'Your campfire-ready score reached 80.', subject: 'Your campfire-ready score hit 80' },\n  lesson1:  { t: 'First lesson done',               say: 'Your first lesson is done.', subject: 'Your first lesson is done' },\n  lesson10: { t: '10 lessons done',                 say: 'Ten lessons done.', subject: 'You just finished 10 lessons' },\n  tempo:    { t: 'First tempo target reached',      say: 'You played an exercise cleanly at its target tempo.', subject: 'You hit your first tempo target' },\n  goal1:    { t: 'Weekly goal met',                 say: 'You met your weekly practice goal.', subject: 'Your first weekly goal is met' },\n  goal4:    { t: 'Weekly goal met 4 weeks running', say: 'Your weekly goal, met four weeks in a row.', subject: 'Your weekly goal, 4 weeks running' },\n};\nconst f16Lc = s => String(s || '').trim().toLowerCase();\nconst f16Day = s => { const p = String(s).slice(0, 10).split('-').map(Number); return Date.UTC(p[0], p[1] - 1, p[2]); };\nconst f16Add = (ymd, n) => new Date(f16Day(ymd) + n * 864e5).toISOString().slice(0, 10);\nconst f16Diff = (a, b) => Math.round((f16Day(a) - f16Day(b)) / 864e5); // whole days from b to a\nconst f16Isodow = ymd => { const w = new Date(f16Day(ymd)).getUTCDay(); return w === 0 ? 7 : w; }; // 1 Monday ... 7 Sunday\nconst F16_DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];\n// the calendar date of a moment in a time zone, as YYYY-MM-DD\nfunction f16LocalDate(iso, tz) {\n  try { return new Intl.DateTimeFormat('en-CA', { timeZone: tz || 'UTC', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso)); }\n  catch (e) { return new Date(iso).toISOString().slice(0, 10); }\n}\n// \"135\" minutes -> \"2 hours 15 minutes\"; \"60\" -> \"1 hour\"; \"45\" -> \"45 minutes\"\nfunction f16Mins(m) {\n  m = Math.max(0, Math.round(Number(m) || 0)); const h = Math.floor(m / 60), r = m % 60;\n  const hs = h ? h + (h === 1 ? ' hour' : ' hours') : '', rs = r || !h ? r + (r === 1 ? ' minute' : ' minutes') : '';\n  return [hs, rs].filter(Boolean).join(' ');\n}\n// The next practice-time milestone the player has not earned, with how far off it is.\nfunction f16Next(f) {\n  const have = new Set(f.milestones || []);\n  for (const [h, code] of F16.HOURS) {\n    if (have.has(code)) continue;\n    const left = h * 60 - (Number(f.minutes_total) || 0);\n    if (left > 0) return { code, title: F16_MS[code].t, left, text: F16_MS[code].t + ': ' + f16Mins(left) + ' to go' };\n  }\n  return null;\n}\n// The sent log rows that count as an email this player received (both jobs, never a test).\nfunction f16SentFor(email, sent) {\n  return (sent || []).filter(r => r && !r.test && r.status === 'sent' && f16Lc(r.email) === email && !F16.NOT_EMAILS.includes(r.kind) && r.sent_at);\n}\n// A send of this job is marked in the sent log's note with a key, so it is never sent twice:\n// \"ms:h10\", \"back:2026-11-20\" (the last practised day before the break), \"week:2026-11-23\"\n// (the Monday of the week the email is about), \"coach\".\nconst f16HasKey = (mine, key) => mine.some(r => String(r.kind || '').indexOf('enc_') === 0 && String(r.note || '').split(' | ')[0].split(' ').includes(key));\n// The note the job writes for a send: its key, any milestone keys it also covers, then how it went.\nconst f16Note = (p, rest) => [p.key].concat(p.also || []).join(' ') + ' | ' + rest;\nfunction f16ReminderDay(f) {\n  const T = f.today;\n  if (f.reminder_last_handled_on === T && ['sent', 'sending'].includes(f.reminder_last_outcome)) return 'a practice reminder went today';\n  if (f.reminder_enabled && (f.reminder_days || []).map(Number).includes(f16Isodow(T)) && !(f.reminder_skip_if_practised && f.last_practised === T)) return 'a practice reminder is due today';\n  return '';\n}\n// One player: { kind, key, data } for the email they get on this run, or { skip: why }.\n// opts: { now (ISO), anyHour (true in a dry run or a test, to look at every player), teacherCheckLive }\nfunction f16PickOne(f, stat, sent, stop, opts) {\n  opts = opts || {};\n  const email = f16Lc(f.email), T = f.today, now = Date.parse(opts.now || new Date().toISOString());\n  if (!opts.anyHour && Number(f.local_hour) !== F16.SEND_HOUR) return { skip: 'not 6pm for this player', quiet: true };\n  if (f.encouragement_emails === false) return { skip: 'encouragement emails switched off' };\n  if (!email || F16.STAFF.test(email)) return { skip: 'staff or test address' };\n  if (stop && stop.has(email)) return { skip: 'on the do-not-email list' };\n  if (F16.TYPO.test(email)) return { skip: 'typo domain' };\n  if (!f.last_practised) return { skip: 'has not practised yet', quiet: true };\n  const since = f16Diff(T, f.last_practised);\n  if (since > F16.QUIET_DAYS) return { skip: 'more than 21 days without practice', quiet: true };\n  const rem = f16ReminderDay(f); if (rem) return { skip: rem };\n  const mine = f16SentFor(email, sent);\n  const today = mine.filter(r => f16LocalDate(r.sent_at, f.time_zone) === T).length;\n  if (today >= F16.DAY_CAP) return { skip: 'already had an email today' };\n  const week = mine.filter(r => now - Date.parse(r.sent_at) < 7 * 864e5).length;\n  if (week >= F16.WEEK_CAP) return { skip: 'already had 2 emails in the last 7 days' };\n\n  const next = f16Next(f);\n  // comeback\n  if (since <= 1 && f.prev_practised) {\n    const away = f16Diff(f.last_practised, f.prev_practised) - 1;\n    const key = 'back:' + f.prev_practised;\n    if (away >= F16.AWAY_MIN && away <= F16.AWAY_MAX && !f16HasKey(mine, key)) return { kind: 'comeback', key, data: { away } };\n  }\n  // milestone\n  const fresh = (f.milestones_recent || []).filter(m => F16_MS[m.code] && f16Diff(T, m.earned_on) >= 1 && f16Diff(T, m.earned_on) <= F16.CARRY_DAYS && !f16HasKey(mine, 'ms:' + m.code));\n  if (fresh.length) {\n    fresh.sort((a, b) => F16.RANK.indexOf(a.code) - F16.RANK.indexOf(b.code));\n    const m = fresh[0];\n    // the others earned with it are marked as covered, so they are not emailed one by one afterwards\n    return { kind: 'milestone', key: 'ms:' + m.code, also: fresh.slice(1).map(x => 'ms:' + x.code), data: { code: m.code, title: F16_MS[m.code].t, say: F16_MS[m.code].say, next: next && next.code !== m.code ? next.text : '' } };\n  }\n  // the three Monday emails\n  const weekly = f16Isodow(T) <= F16.WEEKLY_UNTIL_ISODOW && f.last_week_start && !f16HasKey(mine, 'week:' + f.last_week_start);\n  const wk = { minutes: Number(f.last_week_minutes) || 0, days: Number(f.last_week_days) || 0, goal: Number(f.weekly_goal_min) || 70 };\n  if (weekly && wk.minutes >= F16.BEST_WEEK_MIN && Number(f.best_earlier_week_minutes) > 0 && wk.minutes > Number(f.best_earlier_week_minutes))\n    return { kind: 'bestweek', key: 'week:' + f.last_week_start, data: { ...wk, before: Number(f.best_earlier_week_minutes) } };\n  if (weekly && wk.minutes >= wk.goal) return { kind: 'goal', key: 'week:' + f.last_week_start, data: wk };\n  // ready for coaching\n  if (opts.teacherCheckLive && stat && stat.ready_for_coaching && stat.ready_reason) {\n    const last = mine.filter(r => r.kind === 'enc_coaching').map(r => Date.parse(r.sent_at)).sort((a, b) => b - a)[0] || 0;\n    if (now - last >= F16.COACHING_EVERY_DAYS * 864e5) return { kind: 'coaching', key: 'coach', data: { reason: String(stat.ready_reason) } };\n  }\n  // Monday summary\n  if (weekly && wk.days >= 1) {\n    const bd = f.last_week_best_day;\n    return { kind: 'summary', key: 'week:' + f.last_week_start, data: { ...wk, bestDay: bd ? F16_DAY_NAMES[f16Isodow(bd) - 1] : '', bestMinutes: Number(f.last_week_best_day_minutes) || 0, next: next ? next.text : '' } };\n  }\n  return { skip: 'nothing to say today', quiet: true };\n}\n// Every player: { send: [{ user_id, email, first_name, time_zone, today, off_token, kind, key, also, data }], skipped: [{ email, why }] }\n// A quiet skip (not their hour, nothing to say) is counted, not listed.\nfunction f16Pick(facts, stats, sent, stopList, opts) {\n  const byUser = {}; for (const s of stats || []) byUser[s.user_id] = s;\n  const stop = new Set((stopList || []).map(r => f16Lc(typeof r === 'string' ? r : r.email)));\n  const send = [], skipped = []; let quiet = 0;\n  for (const f of facts || []) {\n    const r = f16PickOne(f, byUser[f.user_id], sent, stop, opts);\n    if (r.kind) send.push({ user_id: f.user_id, email: f16Lc(f.email), first_name: f.first_name || '', time_zone: f.time_zone, today: f.today, off_token: f.off_token || '', kind: r.kind, key: r.key, also: r.also || [], data: r.data });\n    else if (r.quiet) quiet++;\n    else skipped.push({ email: f16Lc(f.email), why: r.skip });\n  }\n  return { send, skipped, quiet };\n}\n// The words of each email. Returns { subject, pre, paras: [..], list: [..] or null, button, ask: [bold, rest] }.\n// first: the player's first name, or \"there\". Every number comes from the player's own record.\nfunction f16Email(kind, d, first) {\n  const days = n => n + (n === 1 ? ' day' : ' days');\n  if (kind === 'milestone') return {\n    subject: F16_MS[d.code].subject,\n    pre: \"It's saved in your app, with the next one to aim for.\",\n    paras: ['You just earned a milestone in your Lean Guitarist app: ' + d.title + '.', d.say].concat(d.next ? ['Your next one is ' + d.next + '.'] : []),\n    list: null, button: 'See my milestones',\n    ask: ['Hit reply', ' and tell me what feels easier now than it did in your first week.'] };\n  if (kind === 'goal') return {\n    subject: 'You met your weekly practice goal',\n    pre: f16Mins(d.minutes) + ' last week, against a goal of ' + f16Mins(d.goal) + '.',\n    paras: ['Last week you practised for ' + f16Mins(d.minutes) + ' over ' + days(d.days) + '.', 'Your goal was ' + f16Mins(d.goal) + ', so you met it.', 'The same goal starts again this week. Open the app and put in your first 10 minutes.'],\n    list: null, button: \"Start this week's practice\",\n    ask: ['Hit reply', ' and tell me which day was the hardest to fit in.'] };\n  if (kind === 'bestweek') return {\n    subject: 'Your best practice week so far',\n    pre: f16Mins(d.minutes) + ' last week. Your best before that was ' + f16Mins(d.before) + '.',\n    paras: ['Last week was your best week of practice so far: ' + f16Mins(d.minutes) + ' over ' + days(d.days) + '.', 'Your best week before that was ' + f16Mins(d.before) + '.', 'Keep the same days this week and see how it compares.'],\n    list: null, button: 'Open my app',\n    ask: ['Hit reply', ' and tell me what made last week work.'] };\n  if (kind === 'comeback') return {\n    subject: 'Welcome back to your guitar',\n    pre: days(d.away) + ' away, and your progress is where you left it.',\n    paras: ['You picked up the guitar again after ' + days(d.away) + ' away.', 'Your progress is saved, and nothing needs catching up.', 'Open the app and play for 10 minutes today.'],\n    list: null, button: \"Open today's practice\",\n    ask: ['Hit reply', ' and tell me what got you playing again.'] };\n  if (kind === 'summary') return {\n    subject: 'Your practice week: ' + d.minutes + (d.minutes === 1 ? ' minute' : ' minutes'),\n    pre: days(d.days) + ' practised last week' + (d.bestDay ? ', and ' + d.bestDay + ' was your best day.' : '.'),\n    paras: [\"Here's your week on the guitar:\"],\n    list: [f16Mins(d.minutes) + ' of practice', days(d.days) + ' practised'].concat(d.bestDay ? ['Best day: ' + d.bestDay + ', ' + f16Mins(d.bestMinutes)] : []),\n    after: d.next ? ['Your next milestone is ' + d.next + '.'] : [],\n    button: 'Start this week',\n    ask: ['Hit reply', ' and tell me the one thing you want to play better by Sunday.'] };\n  if (kind === 'coaching') return {\n    subject: \"A teacher's ear on your playing\",\n    pre: \"You've put in the practice. Here are 2 options, if you want them.\",\n    paras: [\"You've put in steady practice lately. Your record shows \" + d.reason + '.',\n      'If you want a teacher to hear you play, you have 2 options. A teacher check is 45 minutes on Zoom: a teacher watches you play, answers your questions and gives you a plan for what to work on next.',\n      'The Guitar Coaching Room is 13 weeks of live coaching in a group of 3, with two 30-minute Zoom lessons a week.',\n      'Both are optional. Your app and your plan carry on the same either way.'],\n    list: null, button: 'See both options',\n    ask: ['Hit reply', ' with any question about either one.'] };\n  return null;\n}\n// ---- shared (pasted into n8n) ----\n\nconst S = $('Settings').first().json;\nlet body = {}; try { body = $('Run').first().json.body || {}; } catch (e) {}\nconst mode = ['report', 'dry', 'test', 'run'].includes(body.mode) ? body.mode : 'run';\nconst rows = n => { try { return $(n).all().map(i => i.json).filter(r => r && Object.keys(r).length); } catch (e) { return []; } };\nconst facts = rows('Facts').filter(r => r.user_id && r.email);\nconst stats = rows('Player stats').filter(r => r.user_id);\nconst summary = { summary: true, mode, at: new Date().toISOString(), paused: S.PAUSED, teacher_check_live: S.TEACHER_CHECK_LIVE, players: facts.length, player_stats_rows: stats.length };\nif (mode === 'test') {\n  // A test sends one of each email to a staff inbox (\"to\"); its links sign in as the app's test buyer, never a customer.\n  const to = String(body.to || '').trim().toLowerCase();\n  if (!/^cliff\\+[a-z0-9-]+@storydriven\\.video$|^delivered(\\+[a-z0-9-]+)?@resend\\.dev$/.test(to)) throw new Error('test needs a staff test address (cliff+...@storydriven.video or delivered+...@resend.dev) in \"to\"');\n  const as = 'delivered+lg-test-link@resend.dev';\n  const sample = {\n    milestone: { code: 'h10', title: F16_MS.h10.t, say: F16_MS.h10.say, next: '25 hours played: 14 hours 55 minutes to go' },\n    goal: { minutes: 72, days: 6, goal: 70 }, bestweek: { minutes: 95, days: 5, goal: 70, before: 80 }, comeback: { away: 10 },\n    summary: { minutes: 45, days: 3, goal: 70, bestDay: 'Thursday', bestMinutes: 25, next: '5 hours played: 55 minutes to go' },\n    coaching: { reason: '12 practice days in the last 28 days' } };\n  const kinds = Array.isArray(body.kinds) && body.kinds.length ? body.kinds.filter(k => sample[k]) : Object.keys(sample);\n  return [{ json: summary }].concat(kinds.map(k => ({ json: { kind: k, key: 'test', also: [], data: sample[k], email: as, send_to: to, test: true, today: new Date().toISOString().slice(0, 10), off_token: '' } })));\n}\nif (mode === 'run' && S.PAUSED) return [{ json: { ...summary, note: 'paused: nothing picked, nothing sent' } }];\nconst pick = f16Pick(facts, stats, rows('Sent log'), rows('Do-not-email list'), { now: summary.at, anyHour: mode !== 'run', teacherCheckLive: !!S.TEACHER_CHECK_LIVE });\nsummary.this_run = pick.send.reduce((a, s) => { a[s.kind] = (a[s.kind] || 0) + 1; return a; }, {});\nsummary.skipped = pick.skipped; summary.quiet = pick.quiet;\nif (mode === 'report') return [{ json: { ...summary, would_send: pick.send.map(s => ({ email: s.email, kind: s.kind, key: s.key, data: s.data })) } }];\nreturn [{ json: summary }].concat(pick.send.map(s => ({ json: { ...s, mode } })));\n"
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "op",
+      "name": "Only people",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1008,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Drops the run summary; one item per person to email.\nreturn $input.all().filter(i => !i.json.summary);"
+      }
+    },
+    {
+      "id": "gc",
+      "name": "GHL contact",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1200,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://services.leadconnectorhq.com/contacts/upsert",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            },
+            {
+              "name": "Version",
+              "value": "2021-07-28"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ locationId: 'tMXbUsls4sxBMSU2aCYm', email: $json.email }) }}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 250
+            }
+          },
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "vzOuOUWwodCfWos3",
+          "name": "LEA112 | GHL | pit"
+        }
+      }
+    },
+    {
+      "id": "be",
+      "name": "Build the emails",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1408,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Builds each encouragement email. The words are in f16Email below, pasted from\n// tools/n8n/f16-encouragement.js. Do not change a word here: change it there, with Cliff's yes, and paste again.\n// Skips anyone with email do-not-disturb in GHL.\n// ---- shared (pasted into n8n) ----\nconst F16 = {\n  SEND_HOUR: 18,            // 6pm in the player's time zone\n  DAY_CAP: 1, WEEK_CAP: 2,  // across this job and the live engagement emails\n  QUIET_DAYS: 21,           // none after 21 days without practice\n  AWAY_MIN: 5, AWAY_MAX: 20, // \"coming back after 5 to 20 days away\"\n  BEST_WEEK_MIN: 60,        // a best week counts from 60 minutes\n  CARRY_DAYS: 3,            // a held-back milestone is still sent up to 3 days after it was earned\n  WEEKLY_UNTIL_ISODOW: 3,   // the Monday emails may go on Tuesday or Wednesday if Monday was held back\n  COACHING_EVERY_DAYS: 30,  // \"one email a month at most\"\n  STAFF: /@(resend\\.dev|storydriven\\.video|insightdesigner\\.com|leanguitarist\\.com|adzup\\.io)$|^cliff\\+/i,\n  TYPO: /\\.(xom|con|cmo|comm|om|cm|coom)$/i,\n  NOT_EMAILS: ['lastcall_founder'], // rows in the sent log that are a tag, not an email\n  // biggest first: when several milestones wait, the email is about the first of these\n  RANK: ['h50', 'h25', 'streak30', 'plan21', 'h10', 'goal4', 'weeks4', 'campfire', 'lesson10', 'streak7', 'h5', 'tempo', 'goal1', 'h1', 'streak3', 'lesson1', 'first'],\n  HOURS: [[1, 'h1'], [5, 'h5'], [10, 'h10'], [25, 'h25'], [50, 'h50']],\n};\n// The milestone names and lines are the app's own (js/milestones.js MS_LIST), so the email\n// says what the player saw in the app. subject: the email's subject for that milestone.\nconst F16_MS = {\n  first:    { t: 'First practice',                  say: 'You picked up the guitar and logged your first practice.', subject: 'Your first practice is logged' },\n  streak3:  { t: '3-day streak',                    say: 'Three days running. Your hands are starting to remember.', subject: 'You just hit a 3-day streak' },\n  streak7:  { t: '7-day streak',                    say: 'A whole week of showing up. That is how hands learn.', subject: 'You just hit a 7-day streak' },\n  streak30: { t: '30-day streak',                   say: 'A month of practice. Playing is part of your week now.', subject: 'You just hit a 30-day streak' },\n  weeks4:   { t: '4 weeks of 3 days or more',       say: 'Four weeks in a row with 3 or more practice days.', subject: '4 weeks of practice in a row' },\n  h1:       { t: '1 hour played',                   say: 'Your first full hour on the guitar.', subject: 'You just hit 1 hour' },\n  h5:       { t: '5 hours played',                  say: 'Five hours of practice, one session at a time.', subject: 'You just hit 5 hours' },\n  h10:      { t: '10 hours played',                 say: 'Ten hours of practice. That is real time on the guitar.', subject: 'You just hit 10 hours' },\n  h25:      { t: '25 hours played',                 say: 'Twenty-five hours of practice.', subject: 'You just hit 25 hours' },\n  h50:      { t: '50 hours played',                 say: 'Fifty hours of practice.', subject: 'You just hit 50 hours' },\n  plan21:   { t: '21-day plan finished',            say: 'Every day of the 21-day plan is ticked.', subject: 'Your 21-day plan is finished' },\n  campfire: { t: 'Campfire-ready score of 80',      say: 'Your campfire-ready score reached 80.', subject: 'Your campfire-ready score hit 80' },\n  lesson1:  { t: 'First lesson done',               say: 'Your first lesson is done.', subject: 'Your first lesson is done' },\n  lesson10: { t: '10 lessons done',                 say: 'Ten lessons done.', subject: 'You just finished 10 lessons' },\n  tempo:    { t: 'First tempo target reached',      say: 'You played an exercise cleanly at its target tempo.', subject: 'You hit your first tempo target' },\n  goal1:    { t: 'Weekly goal met',                 say: 'You met your weekly practice goal.', subject: 'Your first weekly goal is met' },\n  goal4:    { t: 'Weekly goal met 4 weeks running', say: 'Your weekly goal, met four weeks in a row.', subject: 'Your weekly goal, 4 weeks running' },\n};\nconst f16Lc = s => String(s || '').trim().toLowerCase();\nconst f16Day = s => { const p = String(s).slice(0, 10).split('-').map(Number); return Date.UTC(p[0], p[1] - 1, p[2]); };\nconst f16Add = (ymd, n) => new Date(f16Day(ymd) + n * 864e5).toISOString().slice(0, 10);\nconst f16Diff = (a, b) => Math.round((f16Day(a) - f16Day(b)) / 864e5); // whole days from b to a\nconst f16Isodow = ymd => { const w = new Date(f16Day(ymd)).getUTCDay(); return w === 0 ? 7 : w; }; // 1 Monday ... 7 Sunday\nconst F16_DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];\n// the calendar date of a moment in a time zone, as YYYY-MM-DD\nfunction f16LocalDate(iso, tz) {\n  try { return new Intl.DateTimeFormat('en-CA', { timeZone: tz || 'UTC', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso)); }\n  catch (e) { return new Date(iso).toISOString().slice(0, 10); }\n}\n// \"135\" minutes -> \"2 hours 15 minutes\"; \"60\" -> \"1 hour\"; \"45\" -> \"45 minutes\"\nfunction f16Mins(m) {\n  m = Math.max(0, Math.round(Number(m) || 0)); const h = Math.floor(m / 60), r = m % 60;\n  const hs = h ? h + (h === 1 ? ' hour' : ' hours') : '', rs = r || !h ? r + (r === 1 ? ' minute' : ' minutes') : '';\n  return [hs, rs].filter(Boolean).join(' ');\n}\n// The next practice-time milestone the player has not earned, with how far off it is.\nfunction f16Next(f) {\n  const have = new Set(f.milestones || []);\n  for (const [h, code] of F16.HOURS) {\n    if (have.has(code)) continue;\n    const left = h * 60 - (Number(f.minutes_total) || 0);\n    if (left > 0) return { code, title: F16_MS[code].t, left, text: F16_MS[code].t + ': ' + f16Mins(left) + ' to go' };\n  }\n  return null;\n}\n// The sent log rows that count as an email this player received (both jobs, never a test).\nfunction f16SentFor(email, sent) {\n  return (sent || []).filter(r => r && !r.test && r.status === 'sent' && f16Lc(r.email) === email && !F16.NOT_EMAILS.includes(r.kind) && r.sent_at);\n}\n// A send of this job is marked in the sent log's note with a key, so it is never sent twice:\n// \"ms:h10\", \"back:2026-11-20\" (the last practised day before the break), \"week:2026-11-23\"\n// (the Monday of the week the email is about), \"coach\".\nconst f16HasKey = (mine, key) => mine.some(r => String(r.kind || '').indexOf('enc_') === 0 && String(r.note || '').split(' | ')[0].split(' ').includes(key));\n// The note the job writes for a send: its key, any milestone keys it also covers, then how it went.\nconst f16Note = (p, rest) => [p.key].concat(p.also || []).join(' ') + ' | ' + rest;\nfunction f16ReminderDay(f) {\n  const T = f.today;\n  if (f.reminder_last_handled_on === T && ['sent', 'sending'].includes(f.reminder_last_outcome)) return 'a practice reminder went today';\n  if (f.reminder_enabled && (f.reminder_days || []).map(Number).includes(f16Isodow(T)) && !(f.reminder_skip_if_practised && f.last_practised === T)) return 'a practice reminder is due today';\n  return '';\n}\n// One player: { kind, key, data } for the email they get on this run, or { skip: why }.\n// opts: { now (ISO), anyHour (true in a dry run or a test, to look at every player), teacherCheckLive }\nfunction f16PickOne(f, stat, sent, stop, opts) {\n  opts = opts || {};\n  const email = f16Lc(f.email), T = f.today, now = Date.parse(opts.now || new Date().toISOString());\n  if (!opts.anyHour && Number(f.local_hour) !== F16.SEND_HOUR) return { skip: 'not 6pm for this player', quiet: true };\n  if (f.encouragement_emails === false) return { skip: 'encouragement emails switched off' };\n  if (!email || F16.STAFF.test(email)) return { skip: 'staff or test address' };\n  if (stop && stop.has(email)) return { skip: 'on the do-not-email list' };\n  if (F16.TYPO.test(email)) return { skip: 'typo domain' };\n  if (!f.last_practised) return { skip: 'has not practised yet', quiet: true };\n  const since = f16Diff(T, f.last_practised);\n  if (since > F16.QUIET_DAYS) return { skip: 'more than 21 days without practice', quiet: true };\n  const rem = f16ReminderDay(f); if (rem) return { skip: rem };\n  const mine = f16SentFor(email, sent);\n  const today = mine.filter(r => f16LocalDate(r.sent_at, f.time_zone) === T).length;\n  if (today >= F16.DAY_CAP) return { skip: 'already had an email today' };\n  const week = mine.filter(r => now - Date.parse(r.sent_at) < 7 * 864e5).length;\n  if (week >= F16.WEEK_CAP) return { skip: 'already had 2 emails in the last 7 days' };\n\n  const next = f16Next(f);\n  // comeback\n  if (since <= 1 && f.prev_practised) {\n    const away = f16Diff(f.last_practised, f.prev_practised) - 1;\n    const key = 'back:' + f.prev_practised;\n    if (away >= F16.AWAY_MIN && away <= F16.AWAY_MAX && !f16HasKey(mine, key)) return { kind: 'comeback', key, data: { away } };\n  }\n  // milestone\n  const fresh = (f.milestones_recent || []).filter(m => F16_MS[m.code] && f16Diff(T, m.earned_on) >= 1 && f16Diff(T, m.earned_on) <= F16.CARRY_DAYS && !f16HasKey(mine, 'ms:' + m.code));\n  if (fresh.length) {\n    fresh.sort((a, b) => F16.RANK.indexOf(a.code) - F16.RANK.indexOf(b.code));\n    const m = fresh[0];\n    // the others earned with it are marked as covered, so they are not emailed one by one afterwards\n    return { kind: 'milestone', key: 'ms:' + m.code, also: fresh.slice(1).map(x => 'ms:' + x.code), data: { code: m.code, title: F16_MS[m.code].t, say: F16_MS[m.code].say, next: next && next.code !== m.code ? next.text : '' } };\n  }\n  // the three Monday emails\n  const weekly = f16Isodow(T) <= F16.WEEKLY_UNTIL_ISODOW && f.last_week_start && !f16HasKey(mine, 'week:' + f.last_week_start);\n  const wk = { minutes: Number(f.last_week_minutes) || 0, days: Number(f.last_week_days) || 0, goal: Number(f.weekly_goal_min) || 70 };\n  if (weekly && wk.minutes >= F16.BEST_WEEK_MIN && Number(f.best_earlier_week_minutes) > 0 && wk.minutes > Number(f.best_earlier_week_minutes))\n    return { kind: 'bestweek', key: 'week:' + f.last_week_start, data: { ...wk, before: Number(f.best_earlier_week_minutes) } };\n  if (weekly && wk.minutes >= wk.goal) return { kind: 'goal', key: 'week:' + f.last_week_start, data: wk };\n  // ready for coaching\n  if (opts.teacherCheckLive && stat && stat.ready_for_coaching && stat.ready_reason) {\n    const last = mine.filter(r => r.kind === 'enc_coaching').map(r => Date.parse(r.sent_at)).sort((a, b) => b - a)[0] || 0;\n    if (now - last >= F16.COACHING_EVERY_DAYS * 864e5) return { kind: 'coaching', key: 'coach', data: { reason: String(stat.ready_reason) } };\n  }\n  // Monday summary\n  if (weekly && wk.days >= 1) {\n    const bd = f.last_week_best_day;\n    return { kind: 'summary', key: 'week:' + f.last_week_start, data: { ...wk, bestDay: bd ? F16_DAY_NAMES[f16Isodow(bd) - 1] : '', bestMinutes: Number(f.last_week_best_day_minutes) || 0, next: next ? next.text : '' } };\n  }\n  return { skip: 'nothing to say today', quiet: true };\n}\n// Every player: { send: [{ user_id, email, first_name, time_zone, today, off_token, kind, key, also, data }], skipped: [{ email, why }] }\n// A quiet skip (not their hour, nothing to say) is counted, not listed.\nfunction f16Pick(facts, stats, sent, stopList, opts) {\n  const byUser = {}; for (const s of stats || []) byUser[s.user_id] = s;\n  const stop = new Set((stopList || []).map(r => f16Lc(typeof r === 'string' ? r : r.email)));\n  const send = [], skipped = []; let quiet = 0;\n  for (const f of facts || []) {\n    const r = f16PickOne(f, byUser[f.user_id], sent, stop, opts);\n    if (r.kind) send.push({ user_id: f.user_id, email: f16Lc(f.email), first_name: f.first_name || '', time_zone: f.time_zone, today: f.today, off_token: f.off_token || '', kind: r.kind, key: r.key, also: r.also || [], data: r.data });\n    else if (r.quiet) quiet++;\n    else skipped.push({ email: f16Lc(f.email), why: r.skip });\n  }\n  return { send, skipped, quiet };\n}\n// The words of each email. Returns { subject, pre, paras: [..], list: [..] or null, button, ask: [bold, rest] }.\n// first: the player's first name, or \"there\". Every number comes from the player's own record.\nfunction f16Email(kind, d, first) {\n  const days = n => n + (n === 1 ? ' day' : ' days');\n  if (kind === 'milestone') return {\n    subject: F16_MS[d.code].subject,\n    pre: \"It's saved in your app, with the next one to aim for.\",\n    paras: ['You just earned a milestone in your Lean Guitarist app: ' + d.title + '.', d.say].concat(d.next ? ['Your next one is ' + d.next + '.'] : []),\n    list: null, button: 'See my milestones',\n    ask: ['Hit reply', ' and tell me what feels easier now than it did in your first week.'] };\n  if (kind === 'goal') return {\n    subject: 'You met your weekly practice goal',\n    pre: f16Mins(d.minutes) + ' last week, against a goal of ' + f16Mins(d.goal) + '.',\n    paras: ['Last week you practised for ' + f16Mins(d.minutes) + ' over ' + days(d.days) + '.', 'Your goal was ' + f16Mins(d.goal) + ', so you met it.', 'The same goal starts again this week. Open the app and put in your first 10 minutes.'],\n    list: null, button: \"Start this week's practice\",\n    ask: ['Hit reply', ' and tell me which day was the hardest to fit in.'] };\n  if (kind === 'bestweek') return {\n    subject: 'Your best practice week so far',\n    pre: f16Mins(d.minutes) + ' last week. Your best before that was ' + f16Mins(d.before) + '.',\n    paras: ['Last week was your best week of practice so far: ' + f16Mins(d.minutes) + ' over ' + days(d.days) + '.', 'Your best week before that was ' + f16Mins(d.before) + '.', 'Keep the same days this week and see how it compares.'],\n    list: null, button: 'Open my app',\n    ask: ['Hit reply', ' and tell me what made last week work.'] };\n  if (kind === 'comeback') return {\n    subject: 'Welcome back to your guitar',\n    pre: days(d.away) + ' away, and your progress is where you left it.',\n    paras: ['You picked up the guitar again after ' + days(d.away) + ' away.', 'Your progress is saved, and nothing needs catching up.', 'Open the app and play for 10 minutes today.'],\n    list: null, button: \"Open today's practice\",\n    ask: ['Hit reply', ' and tell me what got you playing again.'] };\n  if (kind === 'summary') return {\n    subject: 'Your practice week: ' + d.minutes + (d.minutes === 1 ? ' minute' : ' minutes'),\n    pre: days(d.days) + ' practised last week' + (d.bestDay ? ', and ' + d.bestDay + ' was your best day.' : '.'),\n    paras: [\"Here's your week on the guitar:\"],\n    list: [f16Mins(d.minutes) + ' of practice', days(d.days) + ' practised'].concat(d.bestDay ? ['Best day: ' + d.bestDay + ', ' + f16Mins(d.bestMinutes)] : []),\n    after: d.next ? ['Your next milestone is ' + d.next + '.'] : [],\n    button: 'Start this week',\n    ask: ['Hit reply', ' and tell me the one thing you want to play better by Sunday.'] };\n  if (kind === 'coaching') return {\n    subject: \"A teacher's ear on your playing\",\n    pre: \"You've put in the practice. Here are 2 options, if you want them.\",\n    paras: [\"You've put in steady practice lately. Your record shows \" + d.reason + '.',\n      'If you want a teacher to hear you play, you have 2 options. A teacher check is 45 minutes on Zoom: a teacher watches you play, answers your questions and gives you a plan for what to work on next.',\n      'The Guitar Coaching Room is 13 weeks of live coaching in a group of 3, with two 30-minute Zoom lessons a week.',\n      'Both are optional. Your app and your plan carry on the same either way.'],\n    list: null, button: 'See both options',\n    ask: ['Hit reply', ' with any question about either one.'] };\n  return null;\n}\n// ---- shared (pasted into n8n) ----\n\nconst TAP = 'https://n8n.srv895579.hstgr.cloud/webhook/lea112-app-in?t=';\nconst OFF = 'https://n8n.srv895579.hstgr.cloud/webhook/lea112-encouragement-off';\nconst hex = n => { const a = new Uint8Array(n); if (globalThis.crypto && crypto.getRandomValues) crypto.getRandomValues(a); else for (let i = 0; i < n; i++) a[i] = Math.floor(Math.random() * 256); return Array.from(a, b => b.toString(16).padStart(2, '0')).join(''); };\nconst esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;');\nconst btn = (text, url) => `<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"margin:8px 0 4px;\"><tr><td align=\"center\" bgcolor=\"#d30e0f\" style=\"border-radius:6px;\"><a href=\"${url}\" style=\"display:inline-block;padding:14px 28px;font-family:'Open Sans',Arial,Helvetica,sans-serif;font-size:17px;font-weight:700;line-height:1.2;color:#ffffff;text-decoration:none;border-radius:6px;\">${esc(text)}</a></td></tr></table><p style=\"margin:6px 0 22px;font-size:13px;line-height:1.5;color:#666666;\">Or open this link: <a href=\"${url}\" style=\"color:#d30e0f;word-break:break-all;\">${url}</a></p>`;\nconst ask = t => `<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"margin:4px 0 22px;\"><tr><td class=\"askbox\" bgcolor=\"#f3f3f3\" style=\"background:#f3f3f3;border:1px solid #e3e3e3;border-radius:8px;padding:18px 20px;font-family:'Open Sans',Arial,Helvetica,sans-serif;font-size:17px;line-height:1.6;color:#111111;\">${t}</td></tr></table>`;\nconst P = t => `<p style=\"margin:0 0 18px;\">${t}</p>`;\nconst sig = '<p style=\"margin:0 0 18px;\">Joakim Groesvik<br>Head Teacher, Lean Guitarist<br><a href=\"mailto:info@leanguitarist.com\" style=\"color:#222222;\">info@leanguitarist.com</a></p>';\nconst page = (subject, pre, inner, unsub) => `<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><meta name=\"x-apple-disable-message-reformatting\"><meta name=\"color-scheme\" content=\"light dark\"><meta name=\"supported-color-schemes\" content=\"light dark\"><title>${esc(subject)}</title><style>body{margin:0;padding:0;width:100%!important;-webkit-text-size-adjust:100%}a{color:#d30e0f}@media (max-width:620px){.wrap{width:100%!important}.pad{padding-left:20px!important;padding-right:20px!important}}@media (prefers-color-scheme: dark){.canvas{background:#111111!important}.card{background:#1c1c1c!important}.body-text,.body-text p{color:#eeeeee!important}.foot,.foot p{color:#aaaaaa!important}.askbox{background:#2a2a2a!important;border-color:#3a3a3a!important;color:#ffffff!important}.foot a{color:#ff6b6b!important}}</style></head><body style=\"margin:0;padding:0;background:#f2f2f2;\"><div style=\"display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all;\">${esc(pre)}&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;</div><table role=\"presentation\" class=\"canvas\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" bgcolor=\"#f2f2f2\" style=\"background:#f2f2f2;\"><tr><td align=\"center\" style=\"padding:24px 12px;\"><table role=\"presentation\" class=\"wrap\" width=\"600\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"width:600px;max-width:600px;\"><tr><td align=\"center\" bgcolor=\"#000000\" style=\"background:#000000;padding:20px 24px;border-radius:8px 8px 0 0;\"><a href=\"https://leanguitarist.com\" style=\"text-decoration:none;\"><img src=\"https://offers.leanguitarist.com/lean-guitarist-logo.png\" width=\"180\" height=\"78\" alt=\"Lean Guitarist\" style=\"display:block;width:180px;height:auto;border:0;outline:none;\"></a></td></tr><tr><td class=\"card pad body-text\" bgcolor=\"#ffffff\" style=\"background:#ffffff;padding:32px 40px 16px;font-family:'Open Sans',Arial,Helvetica,sans-serif;font-size:17px;line-height:1.6;color:#222222;\">${inner}</td></tr><tr><td class=\"card pad foot\" bgcolor=\"#ffffff\" style=\"background:#ffffff;padding:0 40px 28px;border-radius:0 0 8px 8px;font-family:'Open Sans',Arial,Helvetica,sans-serif;font-size:13px;line-height:1.55;color:#666666;\"><div style=\"border-top:1px solid #e3e3e3;padding-top:18px;\"><p style=\"margin:0 0 8px;\">Lean Guitarist, sent by Adzup Pty Ltd. Questions: <a href=\"mailto:info@leanguitarist.com\" style=\"color:#d30e0f;\">info@leanguitarist.com</a></p><p style=\"margin:0 0 8px;\">Lean Guitarist, 1 Ocean Street, Burleigh Heads, Queensland 4220, Australia</p><p style=\"margin:0;\"><a href=\"${unsub}\" style=\"color:#d30e0f;text-decoration:underline;\">Unsubscribe</a></p></div></td></tr></table></td></tr></table></body></html>`;\nconst people = $('Only people').all(); const ups = $input.all();\nconst mode = $('Who gets what').first().json.mode;\nconst out = []; const skipped = [];\npeople.forEach((it, i) => {\n  const p = it.json; const r = (ups[i] && ups[i].json) || {}; const c = (r.body && r.body.contact) || r.contact || {};\n  const cid = c.id || '';\n  if (!cid) { skipped.push({ email: p.email, kind: 'enc_' + p.kind, why: 'no GHL contact', test: !!p.test }); return; }\n  const dnd = !!c.dnd || !!(c.dndSettings && c.dndSettings.Email && c.dndSettings.Email.status === 'active');\n  if (dnd) { skipped.push({ email: p.email, kind: 'enc_' + p.kind, why: 'email do-not-disturb in GHL', test: !!p.test }); return; }\n  // no unsubscribe link, no email: the token comes from the database with the player's facts\n  if (!p.off_token && !p.test) { skipped.push({ email: p.email, kind: 'enc_' + p.kind, why: 'no unsubscribe token', test: false }); return; }\n  const firstRaw = String(c.firstName || c.firstNameRaw || p.first_name || '').trim().split(/\\s+/)[0];\n  const first = firstRaw && /^[A-Za-z][A-Za-z'\\-]{0,30}$/.test(firstRaw) ? firstRaw.charAt(0).toUpperCase() + firstRaw.slice(1) : 'there';\n  const m = f16Email(p.kind, p.data, first); if (!m) return;\n  const token = hex(20); const url = TAP + token;\n  const unsub = p.off_token ? OFF + '?t=' + encodeURIComponent(p.off_token) : OFF;\n  const list = m.list ? P(m.list.map((x, n) => (n + 1) + '. ' + esc(x)).join('<br>')) : '';\n  const inner = P('Hi ' + esc(first) + ',') + m.paras.map(x => P(esc(x))).join('') + list + (m.after || []).map(x => P(esc(x))).join('') + btn(m.button, url) + ask('<b>' + esc(m.ask[0]) + '</b>' + esc(m.ask[1])) + sig;\n  const text = ['Hi ' + first + ','].concat(m.paras, m.list ? [m.list.map((x, n) => (n + 1) + '. ' + x).join('\\n')] : [], m.after || [], [m.button + ': ' + url, m.ask.join(''), 'Joakim Groesvik\\nHead Teacher, Lean Guitarist\\ninfo@leanguitarist.com']).join('\\n\\n')\n    + '\\n\\n--\\nLean Guitarist, sent by Adzup Pty Ltd. Questions: info@leanguitarist.com\\nLean Guitarist, 1 Ocean Street, Burleigh Heads, Queensland 4220, Australia\\nUnsubscribe: ' + unsub + '\\n';\n  const send = { from: 'Joakim from Lean Guitarist <info@leanguitarist.com>', to: [p.send_to || p.email], reply_to: 'info@leanguitarist.com', subject: (p.test ? '[TEST] ' : '') + m.subject, html: page(m.subject, m.pre, inner, unsub), text,\n    headers: { 'List-Unsubscribe': '<' + unsub + '>', 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' }, tags: [{ name: 'category', value: 'app_encouragement' }, { name: 'kind', value: p.kind }] };\n  out.push({ json: { kind: 'enc_' + p.kind, email: p.email, send_to: p.send_to || p.email, contact_id: cid, test: !!p.test, subject: m.subject, today: p.today, token, expires_at: new Date(Date.now() + 30 * 864e5).toISOString(),\n    note_key: f16Note(p, 'resend to ' + (p.send_to || p.email)),\n    idem: (p.test ? 'lea112-enc-test-' + Date.now() + '-' : 'lea112-enc-') + p.kind + '-' + (p.user_id || p.email) + '-' + p.today, send } });\n});\nif (mode === 'dry') return [{ json: { dry: true, would_send: out.map(o => ({ kind: o.json.kind, email: o.json.email, subject: o.json.send.subject, note: o.json.note_key })), skipped, preview_html: (out[0] || { json: { send: { html: '' } } }).json.send.html } }];\nreturn out.concat(skipped.map(s => ({ json: { skip: true, ...s } })));\n"
+      }
+    },
+    {
+      "id": "rd",
+      "name": "Ready to send",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        1600,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "rd1",
+              "leftValue": "={{ !!$json.send && !!$json.token }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "tk",
+      "name": "Save the one-tap links",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1808,
+        -208
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "6YHrcwxgoRzurS6r"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "token": "={{ $json.token }}",
+            "email": "={{ $json.email }}",
+            "kind": "={{ $json.kind }}",
+            "expires_at": "={{ $json.expires_at }}",
+            "used_count": "={{ 0 }}",
+            "test": "={{ $json.test }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "token",
+              "displayName": "token",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "email",
+              "displayName": "email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "kind",
+              "displayName": "kind",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "expires_at",
+              "displayName": "expires_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "used_count",
+              "displayName": "used_count",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "test",
+              "displayName": "test",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "readOnly": false,
+              "removed": false
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "sr",
+      "name": "Send with Resend",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1808,
+        112
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.resend.com/emails",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Idempotency-Key",
+              "value": "={{ $json.idem }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.send) }}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 700
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "SjSEsZBDHqsxsjRu",
+          "name": "LEA112 | Resend | practice reminders"
+        }
+      }
+    },
+    {
+      "id": "lr",
+      "name": "Log the send",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2000,
+        112
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "SY27pojzXfDKAiHB"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "email": "={{ $('Build the emails').item.json.email }}",
+            "kind": "={{ $('Build the emails').item.json.kind }}",
+            "sent_at": "={{ new Date().toISOString() }}",
+            "resend_id": "={{ ($json.body && $json.body.id) || '' }}",
+            "status": "={{ ($json.statusCode >= 200 && $json.statusCode < 300 && !!($json.body && $json.body.id)) ? 'sent' : 'failed' }}",
+            "note": "={{ $('Build the emails').item.json.note_key + (($json.statusCode >= 200 && $json.statusCode < 300 && !!($json.body && $json.body.id)) ? '' : ' ' + JSON.stringify($json.body || $json.error || '').slice(0,300)) }}",
+            "test": "={{ $('Build the emails').item.json.test }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "email",
+              "displayName": "email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "kind",
+              "displayName": "kind",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "sent_at",
+              "displayName": "sent_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "resend_id",
+              "displayName": "resend_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "note",
+              "displayName": "note",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "test",
+              "displayName": "test",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "readOnly": false,
+              "removed": false
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "os",
+      "name": "Only sent ones",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        2208,
+        112
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "os1",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "sent",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "os2",
+              "leftValue": "={{ $json.test === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "false",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "gn",
+      "name": "Log a note on the contact",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2400,
+        112
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://services.leadconnectorhq.com/contacts/{{ $('Build the emails').item.json.contact_id }}/notes",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            },
+            {
+              "name": "Version",
+              "value": "2021-07-28"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ body: 'App encouragement email sent (' + $('Build the emails').item.json.today + '): ' + $('Build the emails').item.json.kind.replace('enc_', '') + ', subject \"' + $('Build the emails').item.json.subject + '\". Resend id ' + $json.resend_id + '.' }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "vzOuOUWwodCfWos3",
+          "name": "LEA112 | GHL | pit"
+        }
+      }
+    },
+    {
+      "id": "sk",
+      "name": "Skipped",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        1600,
+        304
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "sk1",
+              "leftValue": "={{ $json.skip === true }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "ls",
+      "name": "Log skip",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1808,
+        400
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "SY27pojzXfDKAiHB"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "email": "={{ $json.email }}",
+            "kind": "={{ $json.kind }}",
+            "sent_at": "={{ new Date().toISOString() }}",
+            "status": "skipped",
+            "note": "={{ $json.why }}",
+            "test": "={{ $json.test }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "email",
+              "displayName": "email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "kind",
+              "displayName": "kind",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "sent_at",
+              "displayName": "sent_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "note",
+              "displayName": "note",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "test",
+              "displayName": "test",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "readOnly": false,
+              "removed": false
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "offwh",
+      "name": "Unsubscribe link",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -400,
+        620
+      ],
+      "parameters": {
+        "multipleMethods": true,
+        "httpMethod": [
+          "GET",
+          "POST"
+        ],
+        "path": "lea112-encouragement-off",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "webhookId": "f16e0c5a-7a41-4d2b-8c96-0b5e3f1d9a72"
+    },
+    {
+      "id": "offc",
+      "name": "Mark as confirm page",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -160,
+        520
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": true,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "m1",
+              "name": "__mode",
+              "value": "confirm",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "offdb",
+      "name": "Turn off in the database",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -160,
+        720
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://xoyatbnihfnbovnstewu.supabase.co/rest/v1/rpc/turn_off_encouragement",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "text"
+            }
+          }
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ p_token: String(($json.query && $json.query.t) || '').slice(0, 200) }) }}"
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "j15CfxEN8NMd4qW6",
+          "name": "LEA112 | Supabase | app accounts"
+        }
+      }
+    },
+    {
+      "id": "offpg",
+      "name": "Build the page",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        80,
+        620
+      ],
+      "parameters": {
+        "jsCode": "// The unsubscribe link. GET (a click in the email) shows a page that posts the token straight\n// back, so a mail scanner that only opens links switches nothing off. POST (that page, or the\n// mail app's one-click button) asks the database to switch the player's encouragement emails off.\nconst esc = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\"/g,'&quot;');\nconst APP = 'https://app.leanguitarist.com';\nconst HOW = 'open the app, tap the account button at the top right and choose \"Encouragement emails\".';\nconst page = (title, inner) => `<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta name=\"robots\" content=\"noindex\"><title>${esc(title)} | Lean Guitarist</title></head>\n<body style=\"margin:0;background:#f4f2ef;font-family:Helvetica,Arial,sans-serif;color:#141414\">\n<div style=\"max-width:480px;margin:0 auto;padding:48px 20px\">\n<p style=\"font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:#d30e0f;font-weight:bold;margin:0 0 10px\">Lean Guitarist</p>\n<h1 style=\"font-size:26px;line-height:1.25;margin:0 0 14px\">${esc(title)}</h1>\n${inner}\n</div></body></html>`;\nconst p = s => `<p style=\"font-size:16px;line-height:1.5;margin:0 0 18px\">${s}</p>`;\nconst btn = `<a href=\"${APP}\" style=\"display:inline-block;background:#d30e0f;color:#fff;text-decoration:none;font-weight:bold;font-size:16px;padding:13px 22px;border-radius:10px\">Open the app</a>`;\nconst mode = $input.first().json.__mode;\nlet out;\nif (mode === 'confirm') {\n  const t = String(($input.first().json.query || {}).t || '').slice(0, 200);\n  out = { status: 200, html: page('Unsubscribe from encouragement emails', `<form method=\"post\" action=\"https://n8n.srv895579.hstgr.cloud/webhook/lea112-encouragement-off?t=${encodeURIComponent(t)}\">\n${p('Press the button to stop the encouragement emails from Lean Guitarist.')}\n<button type=\"submit\" style=\"background:#d30e0f;color:#fff;border:0;font-weight:bold;font-size:16px;padding:13px 22px;border-radius:10px;cursor:pointer\">Unsubscribe</button>\n</form><script>document.forms[0].submit();</script>`) };\n} else {\n  const r = $input.first().json;\n  const ok = r.statusCode >= 200 && r.statusCode < 300;\n  // the database answers with a JSON string (\"off\" or \"invalid\"), read as text\n  const said = String(r.body !== undefined ? r.body : (r.data || '')).replace(/\"/g, '').trim();\n  if (ok && said === 'off') {\n    out = { status: 200, html: page(\"You're unsubscribed\", p(\"You won't get encouragement emails from Lean Guitarist any more.\") + p('To turn them back on, ' + esc(HOW)) + btn) };\n  } else if (ok && said === 'invalid') {\n    out = { status: 400, html: page(\"This link didn't work\", p('To stop the emails, ' + esc(HOW).replace(/\\.$/, '') + ' and switch it off. Or reply to any of our emails and we will do it for you.') + btn) };\n  } else {\n    out = { status: 500, failed: JSON.stringify(r.body || r.error || r.statusCode).slice(0, 300),\n            html: page('Something went wrong', p('Your encouragement emails are still on. Please try the link again in a minute, or ' + esc(HOW).replace(/\\.$/, '') + ' and switch it off.') + btn) };\n  }\n}\nreturn [{ json: out }];\n"
+      }
+    },
+    {
+      "id": "offrs",
+      "name": "Show the page",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        320,
+        620
+      ],
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $json.html }}",
+        "options": {
+          "responseCode": "={{ $json.status }}",
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "text/html; charset=utf-8"
+              },
+              {
+                "name": "Cache-Control",
+                "value": "no-store"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "offer",
+      "name": "Alert if it failed",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        560,
+        620
+      ],
+      "parameters": {
+        "jsCode": "// A database failure on the unsubscribe link goes to the global error handler.\nconst j = $input.first().json;\nif (j.status === 500) throw new Error('LEA112 encouragement unsubscribe link: turn_off_encouragement failed: ' + j.failed);\nreturn [];\n"
+      }
+    }
+  ],
+  "connections": {
+    "Every hour": {
+      "main": [
+        [
+          {
+            "node": "Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run": {
+      "main": [
+        [
+          {
+            "node": "Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Settings": {
+      "main": [
+        [
+          {
+            "node": "Facts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Facts": {
+      "main": [
+        [
+          {
+            "node": "Player stats",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Player stats": {
+      "main": [
+        [
+          {
+            "node": "Do-not-email list",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Do-not-email list": {
+      "main": [
+        [
+          {
+            "node": "Sent log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sent log": {
+      "main": [
+        [
+          {
+            "node": "Who gets what",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Who gets what": {
+      "main": [
+        [
+          {
+            "node": "Only people",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Only people": {
+      "main": [
+        [
+          {
+            "node": "GHL contact",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GHL contact": {
+      "main": [
+        [
+          {
+            "node": "Build the emails",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build the emails": {
+      "main": [
+        [
+          {
+            "node": "Ready to send",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Skipped",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ready to send": {
+      "main": [
+        [
+          {
+            "node": "Save the one-tap links",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Send with Resend",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send with Resend": {
+      "main": [
+        [
+          {
+            "node": "Log the send",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log the send": {
+      "main": [
+        [
+          {
+            "node": "Only sent ones",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Only sent ones": {
+      "main": [
+        [
+          {
+            "node": "Log a note on the contact",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Skipped": {
+      "main": [
+        [
+          {
+            "node": "Log skip",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Unsubscribe link": {
+      "main": [
+        [
+          {
+            "node": "Mark as confirm page",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Turn off in the database",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark as confirm page": {
+      "main": [
+        [
+          {
+            "node": "Build the page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Turn off in the database": {
+      "main": [
+        [
+          {
+            "node": "Build the page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build the page": {
+      "main": [
+        [
+          {
+            "node": "Show the page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Show the page": {
+      "main": [
+        [
+          {
+            "node": "Alert if it failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "errorWorkflow": "fj3dnh1Et1QkJus1",
+    "timezone": "Australia/Brisbane",
+    "executionOrder": "v1"
+  },
+  "tags": [
+    {
+      "name": "LEA112"
+    }
+  ],
+  "meta": {
+    "draft": "F16. Not in n8n. Built by tools/n8n/f16-build-workflow.js from tools/n8n/f16-encouragement.js. PAUSED is true in Settings."
+  }
+}
