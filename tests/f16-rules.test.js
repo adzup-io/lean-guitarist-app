@@ -1,0 +1,138 @@
+/* F16 rule examples: the encouragement email switch and who gets which email.
+   Run: node tests/f16-rules.test.js   (the rules are in the PRD, section 5d, "Encouragement emails")
+   The app file needs a page, so the browser parts are left out here (no window). */
+const E=require("../js/encourage.js");
+const J=require("../tools/n8n/f16-encouragement.js");
+let fails=0;
+function eq(name,got,want){
+  const ok=JSON.stringify(got)===JSON.stringify(want);
+  if(!ok) fails++;
+  console.log((ok?"pass ":"FAIL ")+name+(ok?"":"  got "+JSON.stringify(got)+" want "+JSON.stringify(want)));
+}
+
+/* ---------- the app switch ---------- */
+eq("switch: on to start when the player has no settings row", E.enIsOn(null), true);
+eq("switch: on when the row has no such column yet", E.enIsOn({show_points:true}), true);
+eq("switch: off only when the row says false", [E.enIsOn({encouragement_emails:false}),E.enIsOn({encouragement_emails:true})], [false,true]);
+eq("switch: the app saves only its own column, so the goal, points and board stay as they are", E.enRow("u1",false), {user_id:"u1",encouragement_emails:false});
+eq("switch: hidden until switch-on (EN_CFG.live is false as shipped)", E.EN_CFG.live, false);
+eq("switch: the default is on (PRD 5d)", E.EN_DEFAULT_ON, true);
+
+/* ---------- the sample players ---------- */
+/* Monday 23 November 2026 starts a week. T is the player's own "today". */
+const MON="2026-11-23", TUE="2026-11-24", THU="2026-11-26";
+const NOW="2026-11-24T08:00:00Z";   /* 6pm Tuesday in Brisbane */
+let n=0;
+function player(o){ n++; return Object.assign({user_id:"u"+n, email:"p"+n+"@example.com", first_name:"Sam", time_zone:"Australia/Brisbane",
+  today:TUE, local_hour:18, encouragement_emails:true, weekly_goal_min:70, last_practised:"2026-11-23", prev_practised:"2026-11-22",
+  minutes_total:200, last_week_start:"2026-11-16", last_week_minutes:0, last_week_days:0, last_week_best_day:null, last_week_best_day_minutes:0,
+  best_earlier_week_minutes:0, milestones:["first","h1"], milestones_recent:[], reminder_enabled:false, reminder_days:[], reminder_skip_if_practised:true,
+  reminder_last_handled_on:null, reminder_last_outcome:null, off_token:"tok"},o||{}); }
+const O={now:NOW, teacherCheckLive:true};
+const one=(f,stat,sent,stop)=>J.f16PickOne(f,stat||null,sent||[],new Set(stop||[]),O);
+const kind=r=>r.kind||("skip: "+r.skip);
+const sentRow=(f,k,at,note,extra)=>Object.assign({email:f.email,kind:k,sent_at:at,status:"sent",note:note||"",test:false},extra||{});
+
+/* ---------- each trigger in section 5d ---------- */
+const ms=player({milestones:["first","h1","h5","h10"], minutes_total:605, milestones_recent:[{code:"h10",earned_on:"2026-11-23"}]});
+const rMs=one(ms);
+eq("milestone: one earned yesterday gets the milestone email", [rMs.kind,rMs.key,rMs.data.title], ["milestone","ms:h10","10 hours played"]);
+eq("...its subject is the PRD's example", J.f16Email("milestone",rMs.data,"Sam").subject, "You just hit 10 hours");
+eq("...and it names the next one with what is left (25 hours is 895 minutes away)", rMs.data.next, "25 hours played: 14 hours 55 minutes to go");
+eq("milestone: one earned today waits for tomorrow", kind(one(player({milestones_recent:[{code:"h1",earned_on:TUE}]}))), "skip: nothing to say today");
+eq("milestone: already emailed is not sent again", kind(one(ms,null,[sentRow(ms,"enc_milestone","2026-11-10T08:00:00Z","ms:h10 | resend")])), "skip: nothing to say today");
+const two=player({milestones_recent:[{code:"streak3",earned_on:"2026-11-23"},{code:"h5",earned_on:"2026-11-23"}]});
+const rTwo=one(two);
+eq("milestone: two earned together make one email, about the bigger, and the other is marked covered", [rTwo.data.code,rTwo.also], ["h5",["ms:streak3"]]);
+eq("...so the covered one is not emailed the next day", kind(one(Object.assign({},two,{today:"2026-11-25"}),null,[sentRow(two,"enc_milestone","2026-11-10T08:00:00Z",J.f16Note(rTwo,"resend"))])), "skip: nothing to say today");
+eq("milestone: held back 3 days it still goes, after 4 it does not",
+  [kind(one(player({today:THU,last_practised:"2026-11-25",milestones_recent:[{code:"h1",earned_on:"2026-11-23"}]}))), kind(one(player({today:"2026-11-27",last_practised:"2026-11-26",milestones_recent:[{code:"h1",earned_on:"2026-11-23"}]})))],
+  ["milestone","skip: nothing to say today"]);
+
+const goal=player({today:MON, last_week_minutes:72, last_week_days:6, last_week_best_day:"2026-11-18", last_week_best_day_minutes:20});
+eq("weekly goal: 72 minutes against a goal of 70, sent Monday for the week before", [one(goal).kind,one(goal).key], ["goal","week:2026-11-16"]);
+eq("weekly goal: 69 minutes misses it, so the player gets the Monday summary", one(player({today:MON,last_week_minutes:69,last_week_days:5,last_week_best_day:"2026-11-18",last_week_best_day_minutes:20})).kind, "summary");
+eq("weekly goal: the player's own goal counts (goal 120, 72 minutes: summary)", one(Object.assign({},goal,{weekly_goal_min:120})).kind, "summary");
+const best=player({today:MON, last_week_minutes:95, last_week_days:5, best_earlier_week_minutes:80});
+eq("best week: 95 minutes beats the best earlier week of 80", [one(best).kind,one(best).data.before], ["bestweek",80]);
+eq("best week: under 60 minutes is not a best week (55 beats 40: summary)", one(player({today:MON,last_week_minutes:55,last_week_days:4,best_earlier_week_minutes:40})).kind, "summary");
+eq("best week: equal to the best earlier week is not a best week (goal met instead)", one(player({today:MON,last_week_minutes:80,last_week_days:5,best_earlier_week_minutes:80})).kind, "goal");
+eq("best week: a first week has nothing to beat, so it is the goal email", one(player({today:MON,last_week_minutes:95,last_week_days:5,best_earlier_week_minutes:0})).kind, "goal");
+const sum=player({today:MON, last_week_minutes:45, last_week_days:3, last_week_best_day:"2026-11-19", last_week_best_day_minutes:25, minutes_total:245, milestones:["first","h1"]});
+const rSum=one(sum);
+eq("Monday summary: minutes, days, best day and next milestone", rSum.data, {minutes:45,days:3,goal:70,bestDay:"Thursday",bestMinutes:25,next:"5 hours played: 55 minutes to go"});
+eq("Monday summary: not for a player who did not practise last week", kind(one(player({today:MON}))), "skip: nothing to say today");
+eq("Monday emails: one a week (goal sent Monday, no summary on Tuesday)", kind(one(Object.assign({},goal,{today:TUE}),null,[sentRow(goal,"enc_goal","2026-11-16T08:00:00Z","week:2026-11-16 | resend")])), "skip: nothing to say today");
+eq("Monday emails: held back on Monday they may go Tuesday or Wednesday, not Thursday",
+  [one(Object.assign({},goal,{today:TUE})).kind, one(Object.assign({},goal,{today:"2026-11-25"})).kind, kind(one(Object.assign({},goal,{today:THU,last_practised:"2026-11-25"})))], ["goal","goal","skip: nothing to say today"]);
+
+const back=player({last_practised:"2026-11-23", prev_practised:"2026-11-12"});
+eq("welcome back: practised yesterday after 10 days away", [one(back).kind,one(back).data.away,one(back).key], ["comeback",10,"back:2026-11-12"]);
+eq("welcome back: 5 and 20 days away count, 4 and 21 do not",
+  ["2026-11-17","2026-11-02","2026-11-18","2026-11-01"].map(p=>kind(one(player({last_practised:"2026-11-23",prev_practised:p})))), ["comeback","comeback","skip: nothing to say today","skip: nothing to say today"]);
+eq("welcome back: once per break", kind(one(back,null,[sentRow(back,"enc_comeback","2026-11-10T08:00:00Z","back:2026-11-12 | resend")])), "skip: nothing to say today");
+eq("welcome back comes before a milestone earned the same day", one(Object.assign({},back,{milestones_recent:[{code:"h1",earned_on:"2026-11-23"}]})).kind, "comeback");
+
+const ready={user_id:"x", ready_for_coaching:true, ready_reason:"12 practice days in the last 28 days"};
+const co=player();
+eq("ready for coaching: gets the coaching email, with the reason from the record", [one(co,ready).kind,one(co,ready).data.reason], ["coaching","12 practice days in the last 28 days"]);
+eq("ready for coaching: one a month at most (sent 29 days ago: none; 30 days ago: sent)",
+  [kind(one(co,ready,[sentRow(co,"enc_coaching","2026-10-26T08:00:01Z","coach | resend")])), one(co,ready,[sentRow(co,"enc_coaching","2026-10-25T08:00:00Z","coach | resend")]).kind], ["skip: nothing to say today","coaching"]);
+eq("ready for coaching: held while the teacher check is not live", kind(J.f16PickOne(co,ready,[],new Set(),{now:NOW,teacherCheckLive:false})), "skip: nothing to say today");
+eq("order on a Monday: best week, then goal, then coaching, then summary",
+  [one(best,ready).kind, one(goal,ready).kind, one(sum,ready).kind], ["bestweek","goal","coaching"]);
+
+/* ---------- 6pm in the player's time zone ---------- */
+eq("6pm: a player whose local hour is 17 or 19 is left for their own hour", [17,19].map(h=>kind(one(Object.assign({},ms,{local_hour:h})))), ["skip: not 6pm for this player","skip: not 6pm for this player"]);
+eq("6pm: a dry run may look at every hour", J.f16PickOne(Object.assign({},ms,{local_hour:3}),null,[],new Set(),{now:NOW,anyHour:true}).kind, "milestone");
+
+/* ---------- the caps: 1 a day and 2 a week across both jobs ---------- */
+eq("cap: an engagement email from the live job earlier today blocks it", kind(one(ms,null,[sentRow(ms,"winback","2026-11-24T00:30:00Z")])), "skip: already had an email today");
+eq("cap: 'today' is the player's own day (sent 11pm Monday Brisbane, 6pm Tuesday is a new day)", one(ms,null,[sentRow(ms,"winback","2026-11-23T13:00:00Z")]).kind, "milestone");
+eq("cap: 2 in the last 7 days across both jobs blocks a third", kind(one(ms,null,[sentRow(ms,"day2","2026-11-19T08:00:00Z"),sentRow(ms,"enc_goal","2026-11-21T08:00:00Z","week:2026-11-09 | resend")])), "skip: already had 2 emails in the last 7 days");
+eq("cap: one of them 8 days ago leaves room", one(ms,null,[sentRow(ms,"day2","2026-11-16T07:00:00Z"),sentRow(ms,"enc_goal","2026-11-21T08:00:00Z","week:2026-11-09 | resend")]).kind, "milestone");
+eq("cap: test sends, failed sends, skips, the founding tag and other players' emails do not count",
+  one(ms,null,[sentRow(ms,"day2","2026-11-24T01:00:00Z","",{test:true}),sentRow(ms,"day2","2026-11-24T01:00:00Z","",{status:"failed"}),sentRow(ms,"warm","2026-11-24T01:00:00Z","",{status:"skipped"}),
+    sentRow(ms,"lastcall_founder","2026-11-24T01:00:00Z"),sentRow({email:"other@example.com"},"day2","2026-11-24T01:00:00Z")]).kind, "milestone");
+
+/* ---------- no reminder day ---------- */
+eq("reminder day: a reminder already sent today blocks it", kind(one(Object.assign({},ms,{reminder_last_handled_on:TUE,reminder_last_outcome:"sent"}))), "skip: a practice reminder went today");
+eq("reminder day: a reminder due later today blocks it (on, Tuesday is one of its days)", kind(one(Object.assign({},ms,{reminder_enabled:true,reminder_days:[1,2,3,4,5,7]}))), "skip: a practice reminder is due today");
+eq("reminder day: not one of the reminder's days", one(Object.assign({},ms,{reminder_enabled:true,reminder_days:[1,3,5]})).kind, "milestone");
+eq("reminder day: the reminder will be skipped because they practised today, so the email may go", one(Object.assign({},ms,{reminder_enabled:true,reminder_days:[2],last_practised:TUE})).kind, "milestone");
+eq("reminder day: skip-if-practised off means the reminder still goes", kind(one(Object.assign({},ms,{reminder_enabled:true,reminder_days:[2],last_practised:TUE,reminder_skip_if_practised:false}))), "skip: a practice reminder is due today");
+eq("reminder day: yesterday's reminder, or one skipped today, does not block",
+  [one(Object.assign({},ms,{reminder_last_handled_on:"2026-11-23",reminder_last_outcome:"sent"})).kind, one(Object.assign({},ms,{reminder_last_handled_on:TUE,reminder_last_outcome:"skipped"})).kind], ["milestone","milestone"]);
+
+/* ---------- the off switch, unsubscribe and the exclusions ---------- */
+eq("off switch or unsubscribe (both set the same column): nothing is sent", kind(one(Object.assign({},ms,{encouragement_emails:false}))), "skip: encouragement emails switched off");
+eq("left out: staff and test addresses", ["a@leanguitarist.com","cliff+x@gmail.com","delivered@resend.dev","b@adzup.io"].map(e=>kind(one(Object.assign({},ms,{email:e})))), Array(4).fill("skip: staff or test address"));
+eq("left out: the do-not-email list (any letter case)", kind(one(Object.assign({},ms,{email:"Stop@Example.com"}),null,[],["stop@example.com"])), "skip: on the do-not-email list");
+eq("left out: a typo domain", kind(one(Object.assign({},ms,{email:"x@gmail.con"}))), "skip: typo domain");
+eq("21 days: none after more than 21 days without practice, 21 days is still in",
+  [kind(one(player({last_practised:"2026-11-02",milestones_recent:[{code:"h1",earned_on:"2026-11-23"}]}))), one(player({last_practised:"2026-11-03",milestones_recent:[{code:"h1",earned_on:"2026-11-23"}]})).kind], ["skip: more than 21 days without practice","milestone"]);
+eq("never practised: nothing", kind(one(player({last_practised:null,prev_practised:null}))), "skip: has not practised yet");
+
+/* ---------- the whole list ---------- */
+const all=J.f16Pick([ms,goal,Object.assign({},back,{encouragement_emails:false}),Object.assign({},sum,{local_hour:9})],[],[],[],O);
+eq("the list: who is sent what, who is skipped and why, and the quiet ones counted", [all.send.map(s=>s.kind),all.skipped.map(s=>s.why),all.quiet], [["milestone","goal"],["encouragement emails switched off"],1]);
+eq("the list: each send carries what the job needs", Object.keys(all.send[0]).sort(), ["also","data","email","first_name","key","kind","off_token","time_zone","today","user_id"]);
+
+/* ---------- the words ---------- */
+eq("minutes read as a person says them", [0,1,45,60,61,135,600].map(J.f16Mins), ["0 minutes","1 minute","45 minutes","1 hour","1 hour 1 minute","2 hours 15 minutes","10 hours"]);
+eq("next milestone: none once 50 hours is earned", J.f16Next({milestones:["h1","h5","h10","h25","h50"],minutes_total:4000}), null);
+const KINDS={milestone:rMs.data, goal:one(goal).data, bestweek:one(best).data, comeback:one(back).data, summary:rSum.data, coaching:one(co,ready).data};
+const words=s=>s.split(/\s+/).filter(w=>!/^(a|an|the)$/i.test(w)).length;
+Object.keys(KINDS).forEach(k=>{ const m=J.f16Email(k,KINDS[k],"Sam");
+  const text=[m.subject,m.pre].concat(m.paras,m.list||[],m.after||[],[m.button,m.ask.join("")]).join(" ");
+  eq(k+" email: subject of 6 words or fewer, preview of 90 characters or fewer, one ask, no price, no dash, no leftover blank",
+    [words(m.subject)<=6, m.pre.length<=90, m.ask.length===2, /\$|\bUSD\b/.test(text), /[\u2013\u2014]/.test(text), /undefined|NaN|null|\{|\}/.test(text)], [true,true,true,false,false,false]); });
+Object.keys(J.F16_MS).forEach(c=>{ if(words(J.F16_MS[c].subject)>6){ fails++; console.log("FAIL subject over 6 words: "+c); } });
+eq("every one of the app's 17 milestones has its email words, and the order list covers them all", [Object.keys(J.F16_MS).length, J.F16.RANK.slice().sort().join()], [17, Object.keys(J.F16_MS).sort().join()]);
+const M=(()=>{ global.window={addEventListener(){}}; global.document={addEventListener(){}}; global.localStorage={removeItem(){}}; return require("../js/milestones.js"); })();
+eq("the milestone names and lines are the app's own, word for word", Object.keys(J.F16_MS).map(c=>[J.F16_MS[c].t,J.F16_MS[c].say]), M.MS_LIST.map(m=>[m.t,m.say]));
+eq("summary subject carries the minutes as a number", J.f16Email("summary",rSum.data,"Sam").subject, "Your practice week: 45 minutes");
+eq("goal email says the minutes and the goal", J.f16Email("goal",one(goal).data,"Sam").paras.slice(0,2), ["Last week you practised for 1 hour 12 minutes over 6 days.","Your goal was 1 hour 10 minutes, so you met it."]);
+
+console.log(fails?fails+" FAILED":"all pass");
+process.exit(fails?1:0);
