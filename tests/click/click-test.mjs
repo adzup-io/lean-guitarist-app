@@ -2299,9 +2299,13 @@ try {
     const open = async url => { const p = await c.newPage(); p.on('pageerror', e => errs.push(String(e.message || e).split('\n')[0])); await p.goto(url, { waitUntil: 'load' }); return p; };
     return { c, open };
   }
-  const at = p => p.evaluate(() => ({ tab: (document.querySelector('.tab.active') || {}).id, title: (document.querySelector('#t-lesson.active h2') || {}).textContent || '', gate: document.getElementById('loginGate').style.display === 'flex', hash: location.hash, tuner: !!document.querySelector('#tunerView.show'), kept: localStorage.getItem('lg-wanted-lesson') }));
-  const settle = async (p, tab) => { await p.waitForFunction(t => (document.querySelector('.tab.active') || {}).id === t && !localStorage.getItem('lg-wanted-lesson'), tab, { timeout: 8000 }).catch(() => {}); await sleep(300); return at(p); };
+  const at = p => p.evaluate(() => ({ tab: (document.querySelector('.tab.active') || {}).id, title: (document.querySelector('#t-lesson.active h2') || {}).textContent || '', gate: document.getElementById('loginGate').style.display === 'flex', hash: location.hash, tuner: !!document.querySelector('#tunerView.show'), kept: Object.keys(localStorage).filter(k => k.indexOf('lg-wanted-lesson') === 0).map(k => { try { return JSON.parse(localStorage.getItem(k)); } catch (_) { return { id: '?', at: 0 }; } }).sort((x, y) => x.at - y.at).map(v => v.id).join(',') }));
+  const settle = async (p, tab) => { await p.waitForFunction(t => (document.querySelector('.tab.active') || {}).id === t && !Object.keys(localStorage).some(k => k.indexOf('lg-wanted-lesson') === 0), tab, { timeout: 8000 }).catch(() => {}); await sleep(300); return at(p); };
   const say = a => `tab ${a.tab}, "${a.title}", gate ${a.gate}, address "${a.hash}"`;
+  // a tab the player is not looking at, and looking at it again (every page of a test browser counts as in front)
+  const look = (p, on) => p.evaluate(on => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (on ? 'visible' : 'hidden') }); Object.defineProperty(document, 'hidden', { configurable: true, get: () => !on }); document.dispatchEvent(new Event('visibilitychange')); }, on);
+  const emailed = () => base + `#access_token=${token()}&expires_in=3600&refresh_token=click-test-refresh&token_type=bearer&type=magiclink`;
+  const codeSignIn = async p => { await p.fill('#siEmail', BUYER.email); await p.tap('#siSend'); await p.waitForSelector('#siCode', { timeout: 8000 }); await p.fill('#siCode', '123456'); await p.tap('#siVerify'); await p.waitForFunction(() => document.getElementById('loginGate').dataset.screen === 'moved', null, { timeout: 10000 }); };
 
   let k = await linkCase(), p = await k.open(base + '#lesson-9101'), a = await settle(p, 't-lesson');
   row(a.tab === 't-lesson' && a.title === 'Walk test lesson one' && !a.gate && a.hash === '', 'Lesson link: signed in, a club lesson the player may watch opens', say(a));
@@ -2323,24 +2327,58 @@ try {
 
   k = await linkCase({ signedIn: false }); p = await k.open(base + '#lesson-9201'); await sleep(1500); a = await at(p);
   row(a.gate && a.tab === 't-lessons' && !!a.kept, 'Lesson link: signed out, the gate shows and the lesson is kept', say(a));
-  await p.fill('#siEmail', BUYER.email); await p.tap('#siSend'); await p.waitForSelector('#siCode', { timeout: 8000 });
-  await p.fill('#siCode', '123456'); await p.tap('#siVerify');
-  await p.waitForFunction(() => document.getElementById('loginGate').dataset.screen === 'moved', null, { timeout: 10000 }); a = await settle(p, 't-lesson');
+  await codeSignIn(p); a = await settle(p, 't-lesson');
   await p.tap('#siBody .sibtn'); await sleep(300); a = await at(p);
   row(!a.gate && a.tab === 't-lesson' && a.title === 'Link test course lesson', 'Lesson link: after the 6-digit code, "Back to the app" shows the lesson', say(a));
   await k.c.close();
 
   k = await linkCase({ signedIn: false }); p = await k.open(base + '#lesson-9201'); await sleep(1500);
   // the emailed link: a new tab on the app's address without the lesson, the session in the hash
-  const mail = await k.open(base + `#access_token=${token()}&expires_in=3600&refresh_token=click-test-refresh&token_type=bearer&type=magiclink`);
+  const mail = await k.open(emailed());
   a = await settle(mail, 't-lesson');
   row(!a.gate && a.title === 'Link test course lesson' && !a.kept, 'Lesson link: after the emailed link, which drops the lesson from the address, it opens', say(a));
   await k.c.close();
 
-  k = await linkCase();
-  await k.c.addInitScript(() => { try { localStorage.setItem('lg-wanted-lesson', JSON.stringify({ id: 9101, at: Date.now() - 61 * 60000 })); } catch (_) {} });
-  p = await k.open(base); await sleep(2500); a = await at(p);
-  row(a.tab === 't-home' && !a.kept, 'Lesson link: a lesson kept over an hour ago is forgotten', say(a));
+  k = await linkCase({ signedIn: false });
+  await k.c.addInitScript(() => { try { if (!sessionStorage.getItem('click-test-old')) { sessionStorage.setItem('click-test-old', '1'); localStorage.setItem('lg-wanted-lesson:clicktestold', JSON.stringify({ id: 9101, at: Date.now() - 61 * 60000 })); } } catch (_) {} });
+  p = await k.open(emailed()); await p.waitForFunction(() => document.getElementById('loginGate').style.display !== 'flex', null, { timeout: 8000 }).catch(() => {}); await sleep(2000); a = await at(p);
+  row(!a.gate && a.tab === 't-home' && !a.title && !a.kept, 'Lesson link: a lesson kept over an hour ago is forgotten, the emailed link opens Home', say(a));
+  await k.c.close();
+
+  // ----- two tabs (outside check round 3): a tab never erases or takes a lesson another tab was asked for -----
+  // 1. the first tab is asked for a lesson signed out; the library, then another lesson, open in a second tab;
+  //    the emailed sign-in link (a third tab) must still open the first tab's lesson
+  k = await linkCase({ signedIn: false }); p = await k.open(base + '#lesson-9201'); await sleep(1500); await look(p, false);
+  const lib = await k.open(base + '#lessons'); await sleep(1500); a = await at(lib);
+  row(a.gate && a.tab === 't-lessons' && a.kept === '9201', 'Lesson link, two tabs: the library opened in a second tab leaves the first tab\'s lesson waiting', say(a) + `, waiting "${a.kept}"`);
+  await lib.evaluate(() => { location.hash = 'lesson-9101'; }); await sleep(700); const both = (await at(lib)).kept;
+  await lib.evaluate(() => { location.hash = 'lessons'; }); await sleep(700); a = await at(lib);
+  row(both === '9201,9101' && a.kept === '9201', 'Lesson link, two tabs: the second tab asking for its own lesson, then the library, forgets only its own', `waiting "${both}", then "${a.kept}"`);
+  await look(lib, false);
+  const mail2 = await k.open(emailed()); a = await settle(mail2, 't-lesson');
+  row(!a.gate && a.title === 'Link test course lesson' && !a.kept, 'Lesson link, two tabs: the emailed link still opens the first tab\'s lesson', say(a) + `, waiting "${a.kept}"`);
+  await look(lib, true); await sleep(2000); a = await at(lib);
+  row(!a.gate && a.tab === 't-lessons' && !a.title, 'Lesson link, two tabs: the library tab, signed in from the other tab, stays on the library', say(a));
+  await k.c.close();
+
+  // 2. the first tab is asked for a lesson signed out; the plain app opens in a second tab and the player signs in there
+  k = await linkCase({ signedIn: false }); p = await k.open(base + '#lesson-9201'); await sleep(1500); await look(p, false);
+  const plain = await k.open(base); await sleep(1500); a = await at(plain);
+  row(a.gate && a.tab === 't-home' && a.kept === '9201', 'Lesson link, two tabs: the plain app opened in a second tab starts on Home behind the gate', say(a) + `, waiting "${a.kept}"`);
+  await codeSignIn(plain); await plain.tap('#siBody .sibtn'); await sleep(2500); a = await at(plain);
+  row(!a.gate && a.tab === 't-home' && !a.title && a.kept === '9201', 'Lesson link, two tabs: signing in on the plain app opens no lesson and leaves the first tab\'s waiting', say(a) + `, waiting "${a.kept}"`);
+  await look(p, true); a = await settle(p, 't-lesson');
+  row(!a.gate && a.title === 'Link test course lesson' && !a.kept, 'Lesson link, two tabs: the first tab opens its lesson when the player goes back to it', say(a) + `, waiting "${a.kept}"`);
+  a = await at(plain);
+  row(a.tab === 't-home' && !a.title, 'Lesson link, two tabs: the plain app still shows Home after that', say(a));
+  await k.c.close();
+
+  // 3. the tab that was asked reloads while signed out (a phone that dropped the tab while the player read the code)
+  k = await linkCase({ signedIn: false }); p = await k.open(base + '#lesson-9201'); await sleep(1500);
+  await p.reload({ waitUntil: 'load' }); await sleep(1500); a = await at(p);
+  row(a.gate && a.tab === 't-lessons' && a.hash === '' && a.kept === '9201', 'Lesson link: the same tab reloading signed out keeps its lesson', say(a) + `, waiting "${a.kept}"`);
+  await codeSignIn(p); a = await settle(p, 't-lesson'); await p.tap('#siBody .sibtn'); await sleep(300); a = await at(p);
+  row(!a.gate && a.tab === 't-lesson' && a.title === 'Link test course lesson' && !a.kept, 'Lesson link: after that reload, the 6-digit code still opens the lesson', say(a));
   await k.c.close();
   row(!errs.length, 'Lesson link: no script error', errs.length ? errs.slice(0, 3).join(' | ') : 'none');
 } catch (e) { row(false, 'Lesson links', String(e.message || e).split('\n')[0]); }
