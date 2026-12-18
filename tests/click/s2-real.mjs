@@ -168,13 +168,13 @@ row((await sw.count()) === 1 && (await sw.getAttribute('aria-checked')) === 'tru
 await A.p.locator('#udBox').scrollIntoViewIfNeeded().catch(() => {});
 await A.p.screenshot({ path: shots + '/s2-switch-on.png' });
 await flush(A);
+const mark = A.sent.length, markAll = A.all.length;   // counted from before the tap: the moment of switching off is checked too
 await sw.click(); await sleep(2500);
-const mark = A.sent.length, markAll = A.all.length;
 row((await sw.getAttribute('aria-checked')) === 'false', 'Tapping the switch turns it off');
 await A.p.screenshot({ path: shots + '/s2-switch-off.png' }); await shut(A);
 await A.p.click('#nav-home'); await sleep(1200); await A.p.click('#nav-practice'); await sleep(1200); await A.p.click('#nav-home'); await sleep(1200);
 await A.p.evaluate(() => rtShow()); await sleep(1000); await tap(A, '#rtStart'); await sleep(1200); await micNo(A); await sleep(1500); await tap(A, '#rtPause'); await sleep(1000); await tap(A, '#rtEnd'); await sleep(4000);
-row(A.sent.length === mark, 'Switch off: tabs and the routine used again, and nothing is sent to PostHog', (A.sent.length - mark) + ' requests after switching off' + (A.sent.length > mark ? ': ' + A.sent.slice(mark).flatMap(s => s.events.map(e => e.event)).join(', ') : ''));
+row(A.all.length === markAll, 'Switch off: from the tap itself on, with tabs and the routine used again, no request of any kind goes to PostHog', (A.all.length - markAll) + ' requests from the tap on' + (A.sent.length > mark ? ': ' + A.sent.slice(mark).flatMap(s => s.events.map(e => e.event)).join(', ') : ''));
 const saved = await A.p.evaluate(u => localStorage.getItem('lg_usage:' + u), uid);
 row(!!saved && JSON.parse(saved).on === false, 'Switch off is saved on this device', saved || 'nothing saved');
 const markAll2 = A.all.length;

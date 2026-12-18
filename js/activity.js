@@ -50,7 +50,6 @@
   const RECORD_ONE_IN=5;              /* recordings: 1 session in 5 */
   const REOPEN_MS=30*60*1000;         /* back after 30 minutes away counts as opening the app again */
   const QUEUE_MAX=60;                 /* events kept while the player's choice is not known yet */
-  const MASK=["#loginGate",".rmmail",".rmnote",".ph-mask"].join(",");  /* text that can show an email or a first name */
   const EMAIL_RE=/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
   const TOKEN_RE=/((?:access|refresh|provider)_token|token_hash|code)=[^&#\s"]*/gi;
 
@@ -58,11 +57,13 @@
   let usageOn=null;                   /* this player's "Usage data" choice: null until it is known */
   let lib=null, starting=null, gen=0; /* gen: goes up on every sign-in, sign-out and switch, so a late answer is dropped */
   let needAsk=false;                  /* this player has never answered the question: it is on screen, nothing is loaded */
-  let hold=true;                      /* events may wait for the player's choice; false after a sign-out, until the next sign-in */
+  let hold=false;                     /* events wait only for a signed-in buyer, from the buyer check passing until the choice is known and PostHog has started; nothing from before sign-in is kept */
+  let openedFor=null, sentN=0, checkedAt=0;
+  const EVENT_CAP=600;                /* the most app events one visit sends (a stuck control or a loop cannot run up PostHog usage) */
 
   function ph(){ const p=window.posthog; return (p && !p.__lgBlock && typeof p.capture==="function") ? p : null; }
   function run(fn){
-    if(ready){ try{ const p=ph(); if(p) fn(p); }catch(_){} }
+    if(ready){ if(++sentN>EVENT_CAP) return; try{ const p=ph(); if(p) fn(p); }catch(_){} }
     else if(hold && usageOn!==false){ queue.push(fn); if(queue.length>QUEUE_MAX) queue.shift(); }
   }
 
@@ -108,7 +109,9 @@
   function block(){
     try{
       const p=window.posthog;
-      if(p && (p.__loaded || p.__lgBlock)) return;
+      if(p && p.__lgBlock) return;
+      /* a PostHog this file did not start (the old snippet ran first): told to stop, whoever is on the page */
+      if(p && p.__loaded){ if(!ready){ try{ p.stopSessionRecording(); }catch(_){} try{ p.opt_out_capturing(); }catch(_){} } return; }
       const nop=function(){};
       window.posthog={__SV:1, __lgBlock:1, _i:[], init:nop, register:nop, capture:nop, identify:nop, reset:nop, people:{}};
     }catch(_){}
@@ -133,9 +136,9 @@
      link's #access_token among them, without passing through before_send. */
   function config(){
     return { api_host:PH_HOST, defaults:"2026-05-30", person_profiles:"identified_only",
-      before_send:beforeSend, mask_all_element_attributes:true,
+      before_send:beforeSend, mask_all_element_attributes:true, mask_all_text:true,   /* taps are recorded without the text of what was tapped */
       advanced_disable_flags:true, advanced_disable_decide:true,
-      session_recording:{maskAllInputs:true, maskTextSelector:MASK} };
+      session_recording:{maskAllInputs:true, maskTextSelector:"*"} };   /* recordings show the screens and the taps with every piece of text hidden: text a player typed is shown back in many places (own songs, setlist, notes) */
   }
 
   /* ---- recordings: 1 session in 5, decided from the session's own id ---- */
@@ -154,7 +157,7 @@
     const mine=()=>who===id && usageOn===true;
     starting=loadLib().then(()=>{
       starting=null;
-      if(!mine()) return;
+      if(!mine()){ if(who && who!==id && usageOn===true) begin(who); return; }   /* another player signed in while the library was loading */
       const p=window.posthog; if(!p || typeof p.init!=="function") return;
       if(!p.__loaded) p.init(PH_KEY,config());
       /* a player who switched it off, or a sign-out, on this phone earlier */
@@ -163,6 +166,9 @@
       try{ p.identify(id); }catch(_){}   /* the account number only: no person properties */
       ready=true;
       try{ if(typeof p.onSessionId==="function") p.onSessionId(sample); }catch(_){}
+      /* the visit starts here for PostHog: nothing from before the sign-in or before a Yes is sent */
+      if(openedFor!==id) opened();
+      if(curScreen){ screenAt=Date.now(); track("screen_opened",{screen:curScreen}); }
       const q=queue; queue=[]; q.forEach(fn=>{ try{ fn(p); }catch(_){} });
     }).catch(()=>{ starting=null; });
     return starting;
@@ -188,12 +194,17 @@
   function db(){ return (typeof sb!=="undefined" && sb) ? sb : null; }
   /* the column or the table is not there yet (the SQL file not run): the switch still works on this phone */
   function noColumn(e){ const c=String((e&&e.code)||""); return c==="42703"||c==="42P01"||c==="PGRST204"||c==="PGRST205"||/usage_data|does not exist|schema cache/i.test(String((e&&e.message)||"")); }
-  async function useSave(u,on){
+  /* one save at a time, in the order the player chose: an older On can never land after a newer Off */
+  let saving=Promise.resolve();
+  function useSave(u,on){ const next=saving.then(()=>useSaveNow(u,on),()=>useSaveNow(u,on)); saving=next.catch(()=>{}); return next; }
+  async function useSaveNow(u,on){
     const s=db(); if(!s) return false;
+    const cur0=useGet(u); if(cur0 && cur0.on!==on) return false;   /* the player has chosen again since: only the latest choice is written */
     ops("cost","usage data: save");
     try{
       const {error}=await s.from("player_settings").upsert({user_id:u, usage_data:on},{onConflict:"user_id"});
-      if(error){ ops("err","usage data: save",error); return false; }
+      if(error){ if(noColumn(error)) return true;   /* the SQL file not run yet: kept on this phone (still marked unsaved), not an error */
+        ops("err","usage data: save",error); return false; }
       const cur=useGet(u); if(cur && cur.on===on) useSet(u,{on, dirty:false});
       return true;
     }catch(e){ ops("err","usage data: save",e); return false; }
@@ -224,7 +235,7 @@
     }catch(e){ ops("err","usage data: read",e); return local?local.on:null; }
   }
   function decide(id){
-    const g=++gen;
+    const g=++gen; checkedAt=Date.now();
     return useLoad(id).then(on=>{
       if(g!==gen || who!==id) return;
       if(on==="ask"){ usageOn=false; needAsk=true; hold=false; halt(false); drawAsk(); }
@@ -249,7 +260,7 @@
   }
   function forget(){
     if(who===null && !whoGet()) return;
-    who=null; whoSet(false); usageOn=null; hold=false; needAsk=false; askGone();
+    who=null; whoSet(false); usageOn=null; hold=false; openedFor=null; needAsk=false; askGone();
     halt(true);
   }
 
@@ -257,7 +268,7 @@
     const id=who; if(!id) return;
     needAsk=false; askGone();
     usageOn=on; useSet(id,{on, dirty:true});
-    if(on){ gen++; begin(id); if(curScreen){ screenAt=Date.now(); track("screen_opened",{screen:curScreen}); } }
+    if(on){ gen++; begin(id); }
     else halt(false);
     drawSwitch();
     const g=gen;
@@ -296,7 +307,7 @@
     const on=usageOn===true;
     return '<div class="rmrow" id="udRow"><span id="udLbl">Usage data</span>'+
       '<button type="button" class="rmsw ph-no-capture" id="udSw" role="switch" aria-checked="'+on+'" aria-labelledby="udLbl" onclick="LGActivity.toggleUsage()"></button></div>'+
-      '<p class="sismall" id="udNote">On: our analytics tool records how you use the app under your account number, never your name, your email or anything you type, so we can fix what\'s hard, and we may email you a question if you look stuck. Off: the analytics tool and those emails both stop. '+
+      '<p class="sismall" id="udNote" style="margin-bottom:12px">On: our analytics tool records how you use the app under your account number, never your name, your email or anything you type, so we can fix what\'s hard, and we may email you a question if you look stuck. Off: the analytics tool and those emails both stop. '+
       '<a href="'+PRIVACY_URL+'" target="_blank" rel="noopener">Privacy policy</a></p>';
   }
   function drawSwitch(){
@@ -426,6 +437,8 @@
   });
 
   function opened(){
+    if(!ready) return;                 /* app_opened is a signed-in buyer's, sent once PostHog has started for them */
+    openedFor=who;
     const standalone=!!((window.matchMedia&&window.matchMedia("(display-mode: standalone)").matches)||navigator.standalone);
     track("app_opened",{signed_in:!!(typeof sbUser!=="undefined"&&sbUser&&typeof accessOk!=="undefined"&&accessOk), standalone});
   }
@@ -442,6 +455,8 @@
     else{
       if(hiddenAt && Date.now()-hiddenAt>=REOPEN_MS) opened();
       hiddenAt=0;
+      /* back on screen: read the choice again (at most every 5 minutes), so an Off given on another device stops this one too */
+      if(who && !needAsk && Date.now()-checkedAt>=300000){ const id=who; checkedAt=Date.now(); useLoad(id).then(on=>{ if(who!==id || needAsk || on==="ask" || on===null || on===usageOn) return; usageOn=on; if(on===true){ gen++; begin(id); } else halt(false); drawSwitch(); }).catch(()=>{}); }
       if(curScreen && !screenAt){ screenAt=Date.now(); track("screen_opened",{screen:curScreen}); }
     }
   });

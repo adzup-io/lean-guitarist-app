@@ -104,15 +104,15 @@ const signIn = async (a, id = UID, email = "buyer@example.com") => { await a.run
   a.run(`plAdd("timer", 125)`);
   a.fire("DOMContentLoaded");
   ok(a.scripts.length === 0 && a.calls.length === 0, "signed out: PostHog's library is not loaded and nothing is sent", JSON.stringify(a.scripts));
-  ok(a.ctx.LGActivity._state().queued === 3, "the events of this visit wait (practice, app opened, the Home screen)", String(a.ctx.LGActivity._state().queued));
+  ok(a.ctx.LGActivity._state().queued === 0, "and nothing done before sign-in is kept for later", String(a.ctx.LGActivity._state().queued));
 
   // ---------- sign-in with the switch on (no row yet = on) ----------
   await signIn(a);
   ok(a.scripts.length === 1 && /us-assets\.i\.posthog\.com\/static\/array\.js$/.test(a.scripts[0]), "a signed-in buyer with Usage data on: the library is loaded, once", JSON.stringify(a.scripts));
   const init = a.calls.find((c) => c[0] === "init"), cfg = init && init[2];
   ok(init && /^phc_/.test(init[1]) && cfg.api_host === "https://us.i.posthog.com" && cfg.person_profiles === "identified_only" && typeof cfg.before_send === "function"
-    && cfg.session_recording.maskAllInputs === true && /#loginGate/.test(cfg.session_recording.maskTextSelector) && cfg.mask_all_element_attributes === true && cfg.advanced_disable_flags === true,
-    "it starts with every event checked before sending, typed input and email text masked in recordings, and no /flags request");
+    && cfg.session_recording.maskAllInputs === true && cfg.session_recording.maskTextSelector === "*" && cfg.mask_all_text === true && cfg.mask_all_element_attributes === true && cfg.advanced_disable_flags === true,
+    "it starts with every event checked before sending, typed input and every piece of text hidden in recordings, taps recorded without their text, and the flags setting off");
   const reg = a.calls.find((c) => c[0] === "register");
   ok(reg && reg[1].brand === "LEA112" && reg[1].site === "member-toolkit", "every event carries the brand and the site", JSON.stringify(reg));
   const ids = a.calls.filter((c) => c[0] === "identify");
@@ -120,8 +120,9 @@ const signIn = async (a, id = UID, email = "buyer@example.com") => { await a.run
   const order = a.calls.map((c) => c[0]);
   ok(order.indexOf("identify") < order.indexOf("capture"), "the player is identified before the first event is sent");
   const first = a.caps().map((c) => c[1]);
-  ok(first[0] === "practice_logged" && first[1] === "app_opened" && first[2] === "screen_opened" && a.caps()[2][2].screen === "home", "the waiting events are then sent in order", JSON.stringify(first));
-  ok(a.caps()[0][2].kind === "timer" && a.caps()[0][2].seconds === 125, "practice_logged, timer, 125 s", JSON.stringify(a.caps()[0][2]));
+  ok(first.length === 2 && first[0] === "app_opened" && a.caps()[0][2].signed_in === true && first[1] === "screen_opened" && a.caps()[1][2].screen === "home", "the visit starts for PostHog at sign-in: app_opened (signed in) and the Home screen; the practice from before sign-in is not sent", JSON.stringify(first));
+  a.run(`plAdd("timer", 125)`);
+  ok(a.caps()[2][1] === "practice_logged" && a.caps()[2][2].kind === "timer" && a.caps()[2][2].seconds === 125, "practice_logged, timer, 125 s", JSON.stringify(a.caps()[2][2]));
   await signIn(a);
   ok(a.count("identify") === 1 && a.scripts.length === 1, "the same player again: no second identify, no second load");
   ok(JSON.parse(a.ctx.localStorage.getItem("lg_usage:" + UID)).on === true, "the choice read from the account is kept on the phone");
@@ -354,6 +355,18 @@ const signIn = async (a, id = UID, email = "buyer@example.com") => { await a.run
   ok(zn("song_stopped") === 0, "a song played to its end: no song_stopped");
   z.run(`pa.playing=true; smDraw({sm:1, bar:3}); paStop()`);
   ok(zn("song_stopped") === 1, "the same song stopped by the player part-way: song_stopped");
+
+  // ---------- outside check round 1 ----------
+  const w = makeApp();
+  w.fire("DOMContentLoaded"); await signIn(w);
+  w.run(`LGActivity.toggleUsage(); LGActivity.toggleUsage();`); await tick(); await tick();
+  ok(w.srv.saved.length === 1 && w.srv.saved[0].usage_data === true && w.srv.usage === true && w.ctx.LGActivity.usageOn() === true, "Off then On in one breath: only the latest choice is written to the account, so an older one cannot land after it", JSON.stringify(w.srv.saved));
+  w.run(`for(let i=0;i<800;i++) plAdd("timer", 60+i)`);
+  ok(w.caps().length === 600, "one visit sends at most 600 app events", String(w.caps().length));
+  const w2 = makeApp({ saveError: { code: "42703", message: "column player_settings.usage_data does not exist" } });
+  w2.fire("DOMContentLoaded"); await signIn(w2);
+  w2.run(`LGActivity.toggleUsage()`); await tick();
+  ok(w2.ctx.LGActivity.usageOn() === false && JSON.parse(w2.ctx.localStorage.getItem("lg_usage:" + UID)).dirty === true, "a save refused because the column is not there yet: the choice holds on this phone and stays marked to send");
 
   // ---------- a second player on the same phone ----------
   const f = makeApp({ storage: store });   // the first player's choice on this phone is off
