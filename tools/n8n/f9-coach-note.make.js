@@ -1,13 +1,13 @@
 /* F9: writes tools/n8n/f9-coach-note.json, the n8n job "LEA112 | App - coach note
-   (on each exercise)" (n8n id KCqh1kWcFWG4IjPd since 18 Dec 2026: an unpublished draft, switched off).
+   (on each exercise)" (n8n id KCqh1kWcFWG4IjPd since 18 Dec 2026: an unpublished draft, switched off,
+   tested from n8n's editor that day).
    Run: node tools/n8n/f9-coach-note.make.js
    The rules block is copied from js/f9-engine.js (between its two "---- shared" lines), so the
    phone and n8n check the numbers and the note with the same code; tests/f9-rules.test.js fails
    when the JSON on disk is not what this file writes.
 
-   Not published and never run. Before it is (docs/004-f9-coach-notes-plan.md, "What waits"): the
-   table in docs/sql/008-f9-coach-notes.sql, its test runs and the build checks every n8n change
-   gets. The webhook path's real random ending is kept only in n8n: this repository is public, so
+   Not published. Before it is (docs/004-f9-coach-notes-plan.md, "What waits"): the speed changes
+   its test runs call for and the build checks every n8n change gets. The webhook path's real random ending is kept only in n8n: this repository is public, so
    the placeholder stays here. No key is in this file: the two credentials are named by their n8n
    ids, as in the jobs that already use them. */
 const fs = require('fs'), path = require('path');
@@ -20,7 +20,9 @@ const SHARED = src.slice(a, b + '// ---- shared (end) ----'.length);
 const SUPABASE = 'https://xoyatbnihfnbovnstewu.supabase.co';
 const SB_CRED = { httpHeaderAuth: { id: 'j15CfxEN8NMd4qW6', name: 'LEA112 | Supabase | app accounts' } };
 const KIE_CRED = { httpBearerAuth: { id: 'WBryz9tUETyY7MFG', name: 'ADZ | Kie | all ai billing' } };
-const MODEL = 'claude-haiku-5-5';
+/* 18 Dec 2026: Kie answered "Internal error, please try again later" to claude-haiku-5-5 on 4 test calls of 4
+   (3 request shapes); claude-haiku-4-5 answered. Go back to 5-5 only after a test call shows it answering. */
+const MODEL = 'claude-haiku-4-5';
 const DAILY_CAP = 40; /* notes written by the AI model for one player in 24 hours; over it the app's own rules write the note */
 
 const PROMPT = [
@@ -30,11 +32,12 @@ const PROMPT = [
   '- 1 to 3 short sentences, 280 characters at most, plain text, no line breaks, no lists, no emoji.',
   '- Use at least one number from the facts, and no number that is not in the facts or the gap between two of them.',
   '- Say what went well or what moved, then one small thing to do next. Warm and plain, never gushing.',
+  '- Compare today with prev and best honestly. When today is lower than prev, say so kindly and plainly; never call a lower or equal score progress or an improvement.',
   '- Never mention money, plans, memberships, health, pain or injury. Never promise a result. Never ask a question.',
   '- Never say you are an AI, and never say you heard or recorded anything.',
   'What the facts mean:',
   '- k "drill": the 1-minute chord-change drill. l is the chord pair. v = changes this minute; ear 1 = counted by the microphone; n = earlier scores for this pair; prev = the last one; best = the best one; avg = the average of the last 5.',
-  '- k "chordcheck": the string-by-string chord check. l is the chord. strings = strings in the chord; rings = strings that rang; muted, wrong, missed = how many did not, and why; weak = the string that fails most often lately (1 is the thickest string, low E; 6 is the thinnest, high E); n = earlier checks of this chord; prev = strings that rang last time; best = the most that rang; clean5 of of5 = fully clean checks among the latest.',
+  '- k "chordcheck": the string-by-string chord check. l is the chord. strings = strings in the chord; rings = strings that rang; muted, wrong, missed = how many did not, and why; weak = the string that fails most often lately, as a number: 1 = low E, 2 = A, 3 = D, 4 = G, 5 = B, 6 = high E. Name that string by its letter ("the A string"), never by its number or position; n = earlier checks of this chord; prev = strings that rang last time; best = the most that rang; clean5 of of5 = fully clean checks among the latest.',
   '- k "strum": strumming with the live coach. on of of = strums on the beat; pct = that as a percentage; early, late, missed = the others; bpm = beats a minute; n = earlier runs; prev and best = earlier percentages.',
   '- days7 = days in the last 7 with a measured exercise, today included.',
   'Answer with the note only.',

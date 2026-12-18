@@ -1,7 +1,7 @@
 -- F9: coach notes (Supabase project leanguitar, xoyatbnihfnbovnstewu).
--- DRAFT: not run yet. It is run once in the SQL editor when F9 is built, after F8 is live
--- (docs/004-f9-coach-notes-plan.md, "What waits"). Safe to run again: it replaces the
--- policy and leaves the rows alone. It adds one table and changes nothing that exists.
+-- Run on 18 December 2026 in the SQL editor and read back (docs/004-f9-coach-notes-plan.md,
+-- section 6). Safe to run again: it replaces the policy and leaves the rows alone. It adds one
+-- table and changes nothing that exists.
 --
 -- One row per note written by the AI model (PRD section 4: "coach_notes: the note written
 -- after an exercise, written by n8n"). The id is the id of the measurement the note is about,
