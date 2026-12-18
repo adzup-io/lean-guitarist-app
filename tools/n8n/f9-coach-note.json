@@ -1,0 +1,636 @@
+{
+  "name": "LEA112 | App - coach note (on each exercise) [DRAFT, not built]",
+  "nodes": [
+    {
+      "id": "f9-01",
+      "name": "From the app",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lea112-coach-note-SET-A-RANDOM-ENDING",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "https://app.leanguitarist.com,https://leanguitar.netlify.app"
+        }
+      }
+    },
+    {
+      "id": "f9-02",
+      "name": "Check the numbers",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// ---- shared (pasted into n8n) ----\nconst F9_V = 1;\nconst F9_PAIRS = ['G-C', 'G-D', 'C-D', 'G-Em', 'C-Em', 'D-Em'];\nconst F9_CHORD = /^[A-G][#b]?(?:m|maj|min|sus|dim|aug|add|[0-9]|[#b]){0,5}$/;\nconst F9_STRINGS = ['low E', 'A', 'D', 'G', 'B', 'high E'];\n/* per kind: key -> [lowest, highest] (whole numbers), or a list of allowed codes */\nconst F9_KEYS = {\n  drill: { v: [0, 400], ear: [0, 1], n: [0, 5000], prev: [0, 400], best: [0, 400], avg: [0, 400], days7: [0, 7] },\n  chordcheck: { strings: [1, 6], rings: [0, 6], muted: [0, 6], wrong: [0, 6], missed: [0, 6], weak: [1, 6],\n    n: [0, 5000], prev: [0, 6], best: [0, 6], clean5: [0, 5], of5: [0, 5], days7: [0, 7] },\n  strum: { on: [0, 5000], of: [1, 5000], early: [0, 5000], late: [0, 5000], missed: [0, 5000], bpm: [20, 300],\n    n: [0, 5000], prev: [0, 100], best: [0, 100], pct: [0, 100], days7: [0, 7] },\n};\nconst F9_NEEDS = { drill: ['v', 'n'], chordcheck: ['strings', 'rings', 'n'], strum: ['on', 'of', 'pct', 'n'] };\nfunction f9Int(x, lo, hi) { return typeof x === 'number' && isFinite(x) && Math.floor(x) === x && x >= lo && x <= hi; }\nfunction f9LabelOk(kind, l) {\n  if (kind === 'drill') return F9_PAIRS.indexOf(l) >= 0;\n  if (kind === 'chordcheck') return typeof l === 'string' && l.length <= 7 && F9_CHORD.test(l);\n  if (kind === 'strum') return l === '';\n  return false;\n}\n/* The gate. payload: { v, id, k, l, f }. Returns '' when it may be sent, else the reason. */\nfunction f9PayloadOk(p) {\n  if (!p || typeof p !== 'object' || Array.isArray(p)) return 'not an object';\n  const top = Object.keys(p).sort().join(',');\n  if (top !== 'f,id,k,l,v') return 'keys: ' + top;\n  if (p.v !== F9_V) return 'version';\n  if (typeof p.id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(p.id)) return 'id';\n  const keys = F9_KEYS[p.k];\n  if (!keys) return 'kind';\n  if (!f9LabelOk(p.k, p.l)) return 'label';\n  if (!p.f || typeof p.f !== 'object' || Array.isArray(p.f)) return 'facts';\n  for (const key of Object.keys(p.f)) {\n    const r = keys[key];\n    if (!r) return 'unknown key ' + String(key).slice(0, 20);\n    if (!f9Int(p.f[key], r[0], r[1])) return 'value of ' + key;\n  }\n  for (const key of F9_NEEDS[p.k]) if (!(key in p.f)) return 'missing ' + key;\n  if (p.k === 'chordcheck' && p.f.rings > p.f.strings) return 'rings above strings';\n  if (p.k === 'strum' && p.f.on > p.f.of) return 'on above of';\n  if (JSON.stringify(p).length > 600) return 'too long';\n  return '';\n}\n/* Every number a note may mention: the facts, and the gaps between today and before. */\nfunction f9Allowed(p) {\n  const f = p.f, out = {};\n  const add = x => { if (typeof x === 'number' && isFinite(x)) out[String(Math.abs(Math.round(x)))] = 1; };\n  Object.keys(f).forEach(k => add(f[k]));\n  if (p.k === 'drill') { add(f.v - (f.best == null ? f.v : f.best)); add(f.v - (f.prev == null ? f.v : f.prev)); add(f.v - (f.avg == null ? f.v : f.avg)); add(60); }\n  if (p.k === 'chordcheck') { add(f.strings - f.rings); add(f.rings - (f.prev == null ? f.rings : f.prev)); }\n  if (p.k === 'strum') { add(f.of - f.on); add(f.pct - (f.best == null ? f.pct : f.best)); add(f.pct - (f.prev == null ? f.pct : f.prev)); }\n  add(1); add(7);\n  return out;\n}\nconst F9_BANNED = /\\b(guarantee[ds]?|promise[ds]?|cure[ds]?|injur\\w*|pain\\w*|doctor|medical|therap\\w*|refund\\w*|buy|price[ds]?|subscri\\w*|upgrade[ds]?|discount\\w*|club|artificial|language model|chatbot|as an ai|i heard|i listened|recording)\\b/i;\n/* The wording rules for a note written by the AI model. Returns '' when it may be\n   shown, else the rule it broke. */\nfunction f9NoteOk(text, p) {\n  if (typeof text !== 'string') return 'not text';\n  const t = text.trim();\n  if (t.length < 20 || t.length > 280) return 'length ' + t.length;\n  if (/[\\r\\n\\t]/.test(t)) return 'line break';\n  if (/[<>{}\\[\\]*_#`|\\\\~^]/.test(t)) return 'markup';\n  if (/https?:|www\\.|\\.com\\b|@/i.test(t)) return 'link or address';\n  if (/[$€£]|\\bUS\\b|\\bAUD\\b|\\bUSD\\b/.test(t)) return 'money';\n  if (/[?]/.test(t)) return 'a question';\n  if (/[^\\x20-\\x7E\\u2019\\u2014\\u2013\\u2194]/.test(t)) return 'a character outside plain text';\n  if (F9_BANNED.test(t)) return 'a banned word';\n  const sentences = t.split(/[.!]+(?:\\s|$)/).filter(s => s.trim()).length;\n  if (sentences < 1 || sentences > 3) return sentences + ' sentences';\n  const ok = f9Allowed(p), nums = t.match(/\\d+(?:\\.\\d+)?/g) || [];\n  for (const n of nums) if (!ok[String(Math.round(Number(n)))]) return 'a number that is not in the facts: ' + n;\n  if (!nums.length) return 'no number from the facts';\n  return '';\n}\n// ---- shared (end) ----\n/* The request: the player's sign-in token in the Authorization header, the numbers in the body. */\nconst req = $input.first().json || {};\nconst auth = String((req.headers && (req.headers.authorization || req.headers.Authorization)) || '');\nconst token = /^Bearer [A-Za-z0-9._-]{20,4000}$/.test(auth) ? auth.slice(7) : '';\nlet body = req.body; try { if (typeof body === 'string') body = JSON.parse(body); } catch (e) { body = null; }\nconst why = !token ? 'no sign-in' : f9PayloadOk(body);\nreturn [{ json: { ok: !why, why, token, payload: why ? null : body } }];"
+      }
+    },
+    {
+      "id": "f9-03",
+      "name": "Numbers only?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "f9-03-c",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "f9-04",
+      "name": "Refuse",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        200
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { note: null, why: $json.why } }}",
+        "options": {
+          "responseCode": 400
+        }
+      }
+    },
+    {
+      "id": "f9-05",
+      "name": "Who is signed in",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://xoyatbnihfnbovnstewu.supabase.co/auth/v1/user",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + $('Check the numbers').first().json.token }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 5000
+        }
+      },
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "j15CfxEN8NMd4qW6",
+          "name": "LEA112 | Supabase | app accounts"
+        }
+      }
+    },
+    {
+      "id": "f9-06",
+      "name": "On the buyer list",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://xoyatbnihfnbovnstewu.supabase.co/rest/v1/access",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "select",
+              "value": "email"
+            },
+            {
+              "name": "email",
+              "value": "={{ 'eq.' + String($('Who is signed in').first().json.email || '').toLowerCase() }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 5000
+        }
+      },
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "j15CfxEN8NMd4qW6",
+          "name": "LEA112 | Supabase | app accounts"
+        }
+      }
+    },
+    {
+      "id": "f9-07",
+      "name": "Notes in the last 24 hours",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://xoyatbnihfnbovnstewu.supabase.co/rest/v1/coach_notes",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "select",
+              "value": "id"
+            },
+            {
+              "name": "source",
+              "value": "eq.ai"
+            },
+            {
+              "name": "user_id",
+              "value": "={{ 'eq.' + $('Who is signed in').first().json.id }}"
+            },
+            {
+              "name": "created_at",
+              "value": "={{ 'gte.' + new Date(Date.now() - 86400000).toISOString() }}"
+            },
+            {
+              "name": "limit",
+              "value": "41"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 5000
+        }
+      },
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "j15CfxEN8NMd4qW6",
+          "name": "LEA112 | Supabase | app accounts"
+        }
+      }
+    },
+    {
+      "id": "f9-08",
+      "name": "May this player have a note?",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const who = $('Who is signed in').first().json || {};\nconst list = $('On the buyer list').all().map(i => i.json).filter(r => r && r.email);\nconst notes = $('Notes in the last 24 hours').all().map(i => i.json).filter(r => r && r.id);\nconst why = !/^[0-9a-f-]{36}$/.test(String(who.id || '')) ? 'not signed in' : !list.length ? 'not on the buyer list' : notes.length >= 40 ? 'daily cap' : '';\nreturn [{ json: { ok: !why, why } }];"
+      }
+    },
+    {
+      "id": "f9-09",
+      "name": "Allowed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1540,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "f9-09-c",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "f9-10",
+      "name": "No note",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1760,
+        200
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { note: null, why: $json.why } }}",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    },
+    {
+      "id": "f9-11",
+      "name": "Ask",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const p = $('Check the numbers').first().json.payload;\nconst PROMPT = \"You are a friendly guitar coach in a practice app for adult beginners. A player has just finished one exercise.\\nWrite ONE short coach note about it from the facts below. The facts are numbers the app counted; you did not hear the player.\\nRules:\\n- 1 to 3 short sentences, 280 characters at most, plain text, no line breaks, no lists, no emoji.\\n- Use at least one number from the facts, and no number that is not in the facts or the gap between two of them.\\n- Say what went well or what moved, then one small thing to do next. Warm and plain, never gushing.\\n- Never mention money, plans, memberships, health, pain or injury. Never promise a result. Never ask a question.\\n- Never say you are an AI, and never say you heard or recorded anything.\\nWhat the facts mean:\\n- k \\\"drill\\\": the 1-minute chord-change drill. l is the chord pair. v = changes this minute; ear 1 = counted by the microphone; n = earlier scores for this pair; prev = the last one; best = the best one; avg = the average of the last 5.\\n- k \\\"chordcheck\\\": the string-by-string chord check. l is the chord. strings = strings in the chord; rings = strings that rang; muted, wrong, missed = how many did not, and why; weak = the string that fails most often lately (1 is the thickest string, low E; 6 is the thinnest, high E); n = earlier checks of this chord; prev = strings that rang last time; best = the most that rang; clean5 of of5 = fully clean checks among the latest.\\n- k \\\"strum\\\": strumming with the live coach. on of of = strums on the beat; pct = that as a percentage; early, late, missed = the others; bpm = beats a minute; n = earlier runs; prev and best = earlier percentages.\\n- days7 = days in the last 7 with a measured exercise, today included.\\nAnswer with the note only.\";\nreturn [{ json: { body: JSON.stringify({ model: 'claude-haiku-5-5', stream: false, max_tokens: 160,\n  messages: [{ role: 'user', content: [{ type: 'text', text: PROMPT + '\\nFacts: ' + JSON.stringify({ k: p.k, l: p.l, f: p.f }) }] }] }) } }];"
+      }
+    },
+    {
+      "id": "f9-12",
+      "name": "Write the note (Kie)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1980,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.kie.ai/claude/v1/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.body }}",
+        "options": {
+          "timeout": 3500,
+          "response": {
+            "response": {
+              "neverError": true,
+              "fullResponse": false,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "WBryz9tUETyY7MFG",
+          "name": "ADZ | Kie | all ai billing"
+        }
+      }
+    },
+    {
+      "id": "f9-13",
+      "name": "Check the note",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2200,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// ---- shared (pasted into n8n) ----\nconst F9_V = 1;\nconst F9_PAIRS = ['G-C', 'G-D', 'C-D', 'G-Em', 'C-Em', 'D-Em'];\nconst F9_CHORD = /^[A-G][#b]?(?:m|maj|min|sus|dim|aug|add|[0-9]|[#b]){0,5}$/;\nconst F9_STRINGS = ['low E', 'A', 'D', 'G', 'B', 'high E'];\n/* per kind: key -> [lowest, highest] (whole numbers), or a list of allowed codes */\nconst F9_KEYS = {\n  drill: { v: [0, 400], ear: [0, 1], n: [0, 5000], prev: [0, 400], best: [0, 400], avg: [0, 400], days7: [0, 7] },\n  chordcheck: { strings: [1, 6], rings: [0, 6], muted: [0, 6], wrong: [0, 6], missed: [0, 6], weak: [1, 6],\n    n: [0, 5000], prev: [0, 6], best: [0, 6], clean5: [0, 5], of5: [0, 5], days7: [0, 7] },\n  strum: { on: [0, 5000], of: [1, 5000], early: [0, 5000], late: [0, 5000], missed: [0, 5000], bpm: [20, 300],\n    n: [0, 5000], prev: [0, 100], best: [0, 100], pct: [0, 100], days7: [0, 7] },\n};\nconst F9_NEEDS = { drill: ['v', 'n'], chordcheck: ['strings', 'rings', 'n'], strum: ['on', 'of', 'pct', 'n'] };\nfunction f9Int(x, lo, hi) { return typeof x === 'number' && isFinite(x) && Math.floor(x) === x && x >= lo && x <= hi; }\nfunction f9LabelOk(kind, l) {\n  if (kind === 'drill') return F9_PAIRS.indexOf(l) >= 0;\n  if (kind === 'chordcheck') return typeof l === 'string' && l.length <= 7 && F9_CHORD.test(l);\n  if (kind === 'strum') return l === '';\n  return false;\n}\n/* The gate. payload: { v, id, k, l, f }. Returns '' when it may be sent, else the reason. */\nfunction f9PayloadOk(p) {\n  if (!p || typeof p !== 'object' || Array.isArray(p)) return 'not an object';\n  const top = Object.keys(p).sort().join(',');\n  if (top !== 'f,id,k,l,v') return 'keys: ' + top;\n  if (p.v !== F9_V) return 'version';\n  if (typeof p.id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(p.id)) return 'id';\n  const keys = F9_KEYS[p.k];\n  if (!keys) return 'kind';\n  if (!f9LabelOk(p.k, p.l)) return 'label';\n  if (!p.f || typeof p.f !== 'object' || Array.isArray(p.f)) return 'facts';\n  for (const key of Object.keys(p.f)) {\n    const r = keys[key];\n    if (!r) return 'unknown key ' + String(key).slice(0, 20);\n    if (!f9Int(p.f[key], r[0], r[1])) return 'value of ' + key;\n  }\n  for (const key of F9_NEEDS[p.k]) if (!(key in p.f)) return 'missing ' + key;\n  if (p.k === 'chordcheck' && p.f.rings > p.f.strings) return 'rings above strings';\n  if (p.k === 'strum' && p.f.on > p.f.of) return 'on above of';\n  if (JSON.stringify(p).length > 600) return 'too long';\n  return '';\n}\n/* Every number a note may mention: the facts, and the gaps between today and before. */\nfunction f9Allowed(p) {\n  const f = p.f, out = {};\n  const add = x => { if (typeof x === 'number' && isFinite(x)) out[String(Math.abs(Math.round(x)))] = 1; };\n  Object.keys(f).forEach(k => add(f[k]));\n  if (p.k === 'drill') { add(f.v - (f.best == null ? f.v : f.best)); add(f.v - (f.prev == null ? f.v : f.prev)); add(f.v - (f.avg == null ? f.v : f.avg)); add(60); }\n  if (p.k === 'chordcheck') { add(f.strings - f.rings); add(f.rings - (f.prev == null ? f.rings : f.prev)); }\n  if (p.k === 'strum') { add(f.of - f.on); add(f.pct - (f.best == null ? f.pct : f.best)); add(f.pct - (f.prev == null ? f.pct : f.prev)); }\n  add(1); add(7);\n  return out;\n}\nconst F9_BANNED = /\\b(guarantee[ds]?|promise[ds]?|cure[ds]?|injur\\w*|pain\\w*|doctor|medical|therap\\w*|refund\\w*|buy|price[ds]?|subscri\\w*|upgrade[ds]?|discount\\w*|club|artificial|language model|chatbot|as an ai|i heard|i listened|recording)\\b/i;\n/* The wording rules for a note written by the AI model. Returns '' when it may be\n   shown, else the rule it broke. */\nfunction f9NoteOk(text, p) {\n  if (typeof text !== 'string') return 'not text';\n  const t = text.trim();\n  if (t.length < 20 || t.length > 280) return 'length ' + t.length;\n  if (/[\\r\\n\\t]/.test(t)) return 'line break';\n  if (/[<>{}\\[\\]*_#`|\\\\~^]/.test(t)) return 'markup';\n  if (/https?:|www\\.|\\.com\\b|@/i.test(t)) return 'link or address';\n  if (/[$€£]|\\bUS\\b|\\bAUD\\b|\\bUSD\\b/.test(t)) return 'money';\n  if (/[?]/.test(t)) return 'a question';\n  if (/[^\\x20-\\x7E\\u2019\\u2014\\u2013\\u2194]/.test(t)) return 'a character outside plain text';\n  if (F9_BANNED.test(t)) return 'a banned word';\n  const sentences = t.split(/[.!]+(?:\\s|$)/).filter(s => s.trim()).length;\n  if (sentences < 1 || sentences > 3) return sentences + ' sentences';\n  const ok = f9Allowed(p), nums = t.match(/\\d+(?:\\.\\d+)?/g) || [];\n  for (const n of nums) if (!ok[String(Math.round(Number(n)))]) return 'a number that is not in the facts: ' + n;\n  if (!nums.length) return 'no number from the facts';\n  return '';\n}\n// ---- shared (end) ----\nconst p = $('Check the numbers').first().json.payload;\nconst who = $('Who is signed in').first().json || {};\nlet r = $input.first().json || {};\ntry { if (typeof r.data === 'string') r = JSON.parse(r.data); } catch (e) {}\nlet text = '';\ntry { text = (r.content || []).map(c => c.text || '').join('').trim().replace(/^[\"\\u201c]+|[\"\\u201d]+$/g, ''); } catch (e) { text = ''; }\nconst why = text ? f9NoteOk(text, p) : String((r.error && (r.error.message || r.error)) || r.msg || 'no answer').slice(0, 120);\nconst usage = r.usage || {};\nreturn [{ json: { ok: !why, why, note: why ? null : text,\n  row: why ? null : { id: p.id, user_id: who.id, day: new Date().toISOString().slice(0, 10), kind: p.k, label: p.l, note: text, source: 'ai', model: 'claude-haiku-5-5 (Kie)' },\n  tokens_in: usage.input_tokens || 0, tokens_out: usage.output_tokens || 0 } }];"
+      }
+    },
+    {
+      "id": "f9-14",
+      "name": "Note passes the wording rules?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2420,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "f9-14-c",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "f9-15",
+      "name": "No note (rules write it)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        2640,
+        200
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { note: null, why: $json.why } }}",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    },
+    {
+      "id": "f9-16",
+      "name": "Save the note",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2640,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://xoyatbnihfnbovnstewu.supabase.co/rest/v1/coach_notes",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Prefer",
+              "value": "resolution=ignore-duplicates,return=minimal"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($('Check the note').first().json.row) }}",
+        "options": {
+          "timeout": 5000
+        }
+      },
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "j15CfxEN8NMd4qW6",
+          "name": "LEA112 | Supabase | app accounts"
+        }
+      }
+    },
+    {
+      "id": "f9-17",
+      "name": "Send the note",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        2860,
+        0
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { note: $('Check the note').first().json.note } }}",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    }
+  ],
+  "connections": {
+    "From the app": {
+      "main": [
+        [
+          {
+            "node": "Check the numbers",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check the numbers": {
+      "main": [
+        [
+          {
+            "node": "Numbers only?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Numbers only?": {
+      "main": [
+        [
+          {
+            "node": "Who is signed in",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Refuse",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Who is signed in": {
+      "main": [
+        [
+          {
+            "node": "On the buyer list",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "On the buyer list": {
+      "main": [
+        [
+          {
+            "node": "Notes in the last 24 hours",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notes in the last 24 hours": {
+      "main": [
+        [
+          {
+            "node": "May this player have a note?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "May this player have a note?": {
+      "main": [
+        [
+          {
+            "node": "Allowed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Allowed?": {
+      "main": [
+        [
+          {
+            "node": "Ask",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No note",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask": {
+      "main": [
+        [
+          {
+            "node": "Write the note (Kie)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write the note (Kie)": {
+      "main": [
+        [
+          {
+            "node": "Check the note",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check the note": {
+      "main": [
+        [
+          {
+            "node": "Note passes the wording rules?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Note passes the wording rules?": {
+      "main": [
+        [
+          {
+            "node": "Save the note",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No note (rules write it)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save the note": {
+      "main": [
+        [
+          {
+            "node": "Send the note",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "all",
+    "executionTimeout": 20
+  },
+  "tags": [
+    {
+      "name": "LEA112"
+    }
+  ]
+}
