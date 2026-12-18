@@ -120,9 +120,11 @@ const LGMore=(()=>{
   }
   /* back from the club checkout: the club's own "on its way" card stands in for the button, so nobody pays twice */
   const clubWait=()=>!!(club()&&club().waiting&&club().waiting());
+  const courseWait=k=>!!waiting&&waiting.key===k&&signedIn()&&waiting.user===uid();
   function card(o,extra){
     const own=owns(o.key);
     if(o.key==="club"&&!own&&clubWait()&&typeof clubCard==="function") return clubCard();
+    if(!own&&courseWait(o.key)) return ""; /* its "Waiting for your purchase" card stands in for it; the button is back when the wait ends */
     return '<div class="card c5-card'+(own?" c5-own":"")+'" data-offer="'+esc(o.key)+'">'+picHtml(o,own)+
       '<div class="c5-body"><h3>'+esc(o.name)+'</h3>'+(extra||'<p>'+esc(o.line)+'</p>')+
       (tip===o.key&&!own?'<p class="c5-tip" role="status">Tap the button below to get it.</p>':"")+
@@ -179,7 +181,7 @@ const LGMore=(()=>{
 
   /* ---------- Recommended next ---------- */
   function recLine(k,why){
-    const o=offer(k); if(!o||owns(k)||hidden(k)||!ready(k)||!signedIn()||(k==="club"&&clubWait())) return "";
+    const o=offer(k); if(!o||owns(k)||hidden(k)||!ready(k)||!signedIn()||(k==="club"&&clubWait())||courseWait(k)) return "";
     return '<div class="card c5-rec" data-offer="'+esc(o.key)+'"><div class="k">Recommended next</div><h3>'+esc(o.name)+'</h3><p>'+esc(why)+'</p>'+
       '<a class="btn ghost c5-btn" href="'+esc(o.url)+'" target="_blank" rel="noopener" onclick="c5Go('+esc(JSON.stringify(o.key))+')" onauxclick="c5Go('+esc(JSON.stringify(o.key))+')">'+esc(o.button)+'</a>'+
       (o.note?'<p class="c5-note">'+esc(o.note)+'</p>':"")+'</div>';

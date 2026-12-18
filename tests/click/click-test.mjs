@@ -2495,6 +2495,9 @@ try {
   await p.evaluate(() => { Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }); await sleep(400);
   t = await txt('#t-more .c5-wait');
   row(/Waiting for your purchase/i.test(t) && /Finger Autopilot opens here/.test(t) && /every 20 seconds/.test(t), 'Offers: back in the app, More shows "Waiting for your purchase"', t.slice(0, 120));
+  const sold = async () => p.evaluate(() => { const at = s => [...document.querySelectorAll(s + ' .c5-card')].map(c => c.dataset.offer); switchTab('lessons'); const l = at('#t-lessons'); switchTab('more'); return { lessons: l, more: at('#t-more') }; });
+  const w1 = await sold();
+  row(!w1.lessons.includes('finger-autopilot') && !w1.more.includes('finger-autopilot') && w1.lessons.includes('rhythm-range-system') && w1.more.includes('rhythm-range-system'), 'Offers: while a course purchase is on its way, that course is not sold again on More or Lessons', JSON.stringify(w1));
   await p.evaluate(() => switchTab('home')); await sleep(200);
   row(/Waiting for your purchase/i.test(await txt('#t-home')), 'Offers: Home shows the wait too', 'shown');
   // a second course checkout replaces the wait; a page load before sign-in is back keeps the trip
@@ -2511,7 +2514,7 @@ try {
   await p.evaluate(() => switchTab('home')); await sleep(200);
   keys = ['finger-autopilot'];
   await p.evaluate(() => LGMore.checkNow()); await sleep(500);
-  const after = await p.evaluate(() => ({ wait: !!document.querySelector('.c5-wait'), trip: localStorage.getItem('lg_c5_trip') }));
+  const after = await p.evaluate(() => ({ wait: ['lessons', 'more', 'home'].some(x => { switchTab(x); return !!document.querySelector('.tab.active .c5-wait'); }), trip: localStorage.getItem('lg_c5_trip') }));
   row(!after.wait && !after.trip, 'Offers: once the buyer list has it, the wait ends', JSON.stringify(after));
   await p.evaluate(() => switchTab('more')); await sleep(300);
   const yours = await p.evaluate(() => { const b = document.getElementById('t-more'); const h = [...b.querySelectorAll('.c5-sec')].find(e => /Yours/.test(e.innerText)); const c = b.querySelector('.c5-card[data-offer="finger-autopilot"]'); return { after: !!(h && c && (h.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING)), open: c ? c.innerText.replace(/\s+/g, ' ') : '', lock: c ? !!c.querySelector('.c5-lock') : true }; });
@@ -2797,6 +2800,15 @@ try {
   row(a.gate && a.tab === 't-lessons' && a.hash === '' && a.kept === '9201', 'Lesson link: the same tab reloading signed out keeps its lesson', say(a) + `, waiting "${a.kept}"`);
   await codeSignIn(p); a = await settle(p, 't-lesson'); await p.tap('#siBody .sibtn'); await sleep(300); a = await at(p);
   row(!a.gate && a.tab === 't-lesson' && a.title === 'Link test course lesson' && !a.kept, 'Lesson link: after that reload, the 6-digit code still opens the lesson', say(a));
+  await k.c.close();
+  // C5: the portal's "More from Lean Guitarist" button opens #more as a fresh page load
+  const moreAt = pg => pg.evaluate(() => ({ tab: (document.querySelector('.tab.active') || {}).id, nav: (document.querySelector('#nav .on') || {}).id, hash: location.hash, gate: gateOpen(), cards: document.querySelectorAll('#t-more .c5-card a.c5-btn').length }));
+  k = await linkCase({ owns: false }); p = await k.open(base + '#more'); await p.waitForFunction(() => document.querySelectorAll('#t-more .c5-card a.c5-btn').length > 6, null, { timeout: 9000 }).catch(() => {}); a = await moreAt(p);
+  row(a.tab === 't-more' && a.nav === 'nav-lessons' && a.hash === '' && !a.gate && a.cards === 7, 'Offers: #more opened from cold, signed in, shows the offers under Lessons', JSON.stringify(a));
+  await k.c.close();
+  k = await linkCase({ signedIn: false, owns: false }); p = await k.open(base + '#more'); await sleep(1500); const g0 = await moreAt(p);
+  await codeSignIn(p); await p.waitForFunction(() => document.querySelectorAll('#t-more .c5-card a.c5-btn').length > 6, null, { timeout: 9000 }).catch(() => {}); await p.tap('#siBody .sibtn').catch(() => {}); await sleep(400); a = await moreAt(p);
+  row(g0.gate && a.tab === 't-more' && !a.gate && a.cards === 7, 'Offers: #more opened signed out shows the offers once the 6-digit code signs the player in', JSON.stringify([g0, a]));
   await k.c.close();
   row(!errs.length, 'Lesson link: no script error', errs.length ? errs.slice(0, 3).join(' | ') : 'none');
 } catch (e) { row(false, 'Lesson links', String(e.message || e).split('\n')[0]); }
