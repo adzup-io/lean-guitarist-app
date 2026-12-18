@@ -2561,6 +2561,22 @@ try {
   row([fm, fh].every(x => x.href === FORMER && x.label === 'Join the club' && !/\$/.test(x.text)), 'Offers: a former club member goes to the rejoin checkout from More and Home, with no $1 week', JSON.stringify([fm, fh]).slice(0, 220));
   former = false; srvProg = []; keys = [];
 
+  // back from the club checkout: More says the access is on its way, with no club buy button; Home does not recommend it
+  keys = ['core-chord-formula']; srvProg = [75, 77, 80, 81].map(id => ({ lesson_id: id, position_s: 0, seen: '', watched_s: 60, done_at: new Date().toISOString(), rev: 0 }));
+  await show('more');
+  await p.evaluate(() => document.querySelectorAll('#t-more a.c5-btn').forEach(a => a.addEventListener('click', e => e.preventDefault())));
+  await p.tap('#t-more .c5-card[data-offer="club"] a.c5-btn'); await sleep(100);
+  await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await sleep(900);
+  const cw = await p.evaluate(() => { const b = document.getElementById('t-more'); switchTab('home'); renderHome(); return { wait: /Your club access is on its way/.test(b.innerText || b.textContent), buy: !!b.querySelector('a[href*="club-checkout"]'), rec: !!document.querySelector('#t-home .c5-rec[data-offer="club"]') }; });
+  await p.evaluate(() => { LGClub.stopWaiting(); switchTab('more'); }); await sleep(200);
+  const cwEnd = await p.evaluate(() => !!document.querySelector('#t-more .c5-card[data-offer="club"] a[href*="club-checkout"]'));
+  row(cw.wait && !cw.buy && !cw.rec && cwEnd, 'Offers: back from the club checkout, More says the access is on its way and the club is not sold again', JSON.stringify(cw) + ', after the wait ends the button is back: ' + cwEnd);
+  // an owned club opens the library
+  member = true; keys = []; srvProg = []; await show('more');
+  await p.tap('#t-more .c5-card[data-offer="club"] .c5-btn'); await sleep(300);
+  const lib = await p.evaluate(() => ({ tab: document.querySelector('.tab.active').id, open: LGClub.hasLibrary() }));
+  row(lib.tab === 't-lessons' && lib.open, 'Offers: Open the library takes a club member to Lessons', JSON.stringify(lib)); member = false;
+
   // nothing is sold before the app knows the player does not have it: a failed first read shows no buy button
   const firstRead = tab => p.evaluate(async t => { const s = sbUser; sbUser = null; await LGClub.refresh(); LGCourse.reset(); Object.keys(localStorage).filter(k => k === 'lg_c2:' + s.id).forEach(k => localStorage.removeItem(k)); sbUser = s; await LGClub.refresh(); await LGCourse.load(true); await LGMore.load(true); switchTab(t); return [...document.querySelectorAll('#t-more .c5-card')].map(c => c.dataset.offer).join(','); }, tab);
   const e1 = p.__errs.length; founder = true; failAccess = true;
@@ -2613,6 +2629,19 @@ try {
   const tcDown = await txt('#siBody');
   await p.evaluate(async () => { closeSignin(); }); member = false; await p.evaluate(async () => { await LGClub.refresh(); switchTab('more'); }); await sleep(200);
   row(/didn't load\. Try again/.test(tcDown) && !/Opening soon/.test(tcDown.split('practice pack')[0]), 'Offers: the teacher check screen says the prices didn\'t load, not Opening soon', tcDown.slice(0, 120));
+  // Try again on both teacher check sheets: the open sheet shows the price and the buy link once they load
+  const sheetRetry = async (open, sel) => {
+    offers = 'FAIL'; await p.evaluate(async o => { await LGMore.load(true); window[o] ? window[o]() : LGAssess.openSingle(); }, open); await sleep(200);
+    const before = /didn't load\. Try again/.test(await txt('#siBody')); offers = OFFERS_FIX;
+    await p.tap('#siBody button:has-text("Try again")'); await sleep(900);
+    const now = await p.evaluate(() => ({ text: document.getElementById('siBody').innerText, href: (document.querySelector('#siBody a.as-btn') || {}).href || '', single: !!document.querySelector('#siBody .as-single') }));
+    return before && now.single === (sel === 'single') && /\$47/.test(now.text) && !/didn't load/.test(now.text) && /bookings\/teacher-check/.test(now.href);
+  };
+  member = true; await p.evaluate(() => LGClub.refresh()); const okAll = await sheetRetry('asOpen', 'all'); await p.evaluate(() => closeSignin());
+  await p.evaluate(() => { const d = Date.now() + 4 * 864e5; Date.now = () => d; }); // the copy just read is out of date again
+  const okOne = await sheetRetry('', 'single'); await p.evaluate(() => closeSignin());
+  member = false; offers = 'FAIL'; await p.evaluate(async () => { const d = Date.now() + 4 * 864e5; Date.now = () => d; await LGClub.refresh(); await LGMore.load(true); switchTab('more'); }); await sleep(200);
+  row(okAll && okOne, 'Offers: Try again on the open teacher check sheets shows the price and the buy link', `all offers ${okAll}, the single check ${okOne}`);
   p.__errs.splice(e0); // the app logs the failed read on purpose
   offers = OFFERS_FIX; await p.evaluate(() => { Date.now = window.__ctNow; });
   await p.tap('#t-more .c5-empty button'); await sleep(800);

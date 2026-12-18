@@ -118,8 +118,11 @@ const LGMore=(()=>{
     if(o.key==="club") return '<button class="btn ghost c5-btn" type="button" onclick="c5Lessons()">Open the library</button>';
     return "";
   }
+  /* back from the club checkout: the club's own "on its way" card stands in for the button, so nobody pays twice */
+  const clubWait=()=>!!(club()&&club().waiting&&club().waiting());
   function card(o,extra){
     const own=owns(o.key);
+    if(o.key==="club"&&!own&&clubWait()&&typeof clubCard==="function") return clubCard();
     return '<div class="card c5-card'+(own?" c5-own":"")+'" data-offer="'+esc(o.key)+'">'+picHtml(o,own)+
       '<div class="c5-body"><h3>'+esc(o.name)+'</h3>'+(extra||'<p>'+esc(o.line)+'</p>')+
       (tip===o.key&&!own?'<p class="c5-tip" role="status">Tap the button below to get it.</p>':"")+
@@ -166,7 +169,7 @@ const LGMore=(()=>{
     const t=document.querySelector(".tab.active");
     if(t&&t.id==="t-home"&&typeof renderHome==="function") renderHome();
     if(t&&t.id==="t-lesson"){ const s=document.getElementById("c5Rec"); if(s&&s.dataset.lesson&&typeof LGLessons!=="undefined"){ s.outerHTML=recHtml(LGLessons.byId(Number(s.dataset.lesson))); } }
-    if(typeof LGAssess!=="undefined"&&LGAssess.refresh) LGAssess.refresh();
+    if(typeof LGAssess!=="undefined"&&LGAssess.refresh){ LGAssess.refresh(); if(LGAssess.sheetRefresh) LGAssess.sheetRefresh(); }
   }
   function shownTab(id){
     if(id!=="more") return;
@@ -176,7 +179,7 @@ const LGMore=(()=>{
 
   /* ---------- Recommended next ---------- */
   function recLine(k,why){
-    const o=offer(k); if(!o||owns(k)||hidden(k)||!ready(k)||!signedIn()) return "";
+    const o=offer(k); if(!o||owns(k)||hidden(k)||!ready(k)||!signedIn()||(k==="club"&&clubWait())) return "";
     return '<div class="card c5-rec" data-offer="'+esc(o.key)+'"><div class="k">Recommended next</div><h3>'+esc(o.name)+'</h3><p>'+esc(why)+'</p>'+
       '<a class="btn ghost c5-btn" href="'+esc(o.url)+'" target="_blank" rel="noopener" onclick="c5Go('+esc(JSON.stringify(o.key))+')" onauxclick="c5Go('+esc(JSON.stringify(o.key))+')">'+esc(o.button)+'</a>'+
       (o.note?'<p class="c5-note">'+esc(o.note)+'</p>':"")+'</div>';
