@@ -22,7 +22,7 @@
    every call does nothing. */
 (function(){
   "use strict";
-  const PH_KEY="phc_yiLAbCgSUPKtaE7D8mCJGt34Em9dD3SFdcXksNJF8dZ4";
+  const PH_KEY="phc_mrF97JRg6A9g3prw3YWXC8EDmxrrhwek2uZzTqQnbynm";
   const PH_HOST="https://us.i.posthog.com";
   const PH_LIB="https://us-assets.i.posthog.com/static/array.js";
   const PRIVACY_URL="https://leanguitarist.com/privacy-policy";
