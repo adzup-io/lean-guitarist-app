@@ -22,7 +22,7 @@ const MS_LIST=[
   {c:"first",    g:"Showing up",     t:"First practice",                 face:"1st", say:"You logged your first practice."},
   {c:"streak3",  g:"Showing up",     t:"3-day streak",                   face:"3",   say:"Three days running. Keep it going."},
   {c:"streak7",  g:"Showing up",     t:"7-day streak",                   face:"7",   say:"A whole week of showing up."},
-  {c:"streak30", g:"Showing up",     t:"30-day streak",                  face:"30",  say:"30 days of practice logged in a row."},
+  {c:"streak30", g:"Showing up",     t:"30-day streak",                  face:"30",  say:"30 days of practice logged in one streak."},
   {c:"weeks4",   g:"Showing up",     t:"4 weeks of 3 days or more",      face:"4w",  say:"Four weeks in a row with 3 or more practice days."},
   {c:"h1",       g:"Practice time",  t:"1 hour of practice",                  face:"1h",  say:"Your first full hour of practice logged."},
   {c:"h5",       g:"Practice time",  t:"5 hours of practice",                 face:"5h",  say:"Five hours of practice logged."},
@@ -317,7 +317,7 @@ function msRenderProgress(S,st){
   st=st||msState(S);
   const n=MS_CODES.filter(c=>st.o.codes[c]).length;
   let h='<div class="card ms-list"><div class="ms-head"><b>Your milestones</b><span>'+n+' of '+MS_CODES.length+' earned</span></div>'+
-    '<p class="hm-note">Earned from what your practice log records.</p>';
+    '<p class="hm-note">Earned from what the app records.</p>';
   let group="";
   MS_LIST.forEach(m=>{
     if(m.g!==group){ h+=(group?'</div>':'')+'<div class="ms-sect">'+esc(m.g)+'</div><div class="ms-grid">'; group=m.g; }
