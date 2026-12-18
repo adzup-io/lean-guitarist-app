@@ -521,9 +521,10 @@ Each session updates its own row when it ends.
   wants changed goes to a linked fix session. Cliff can still ask for a review before merging
   on any feature; that feature then waits for him, and its session stays open, without the (F)
   title mark, until he has reviewed.
-- **A check that does not pass waits for Cliff** (playbook section 7a, rule 5). The session
-  marks its row "Stopped:" with the reason and stops, and its report puts each open item to him.
-  The tracker's "Outside check" column holds the fresh read's result.
+- **A check that still does not pass after the session's fix or answer waits for Cliff**
+  (playbook section 7a, rules 4 and 5). The session marks its row "Stopped:" with the reason and
+  stops, and its report puts each open item to him. The read's first line and the commit read go
+  in the session's tracker row (playbook section 7a, rule 6).
 - **Every report ends with the live link and steps to try** (and the preview link while it is
   not merged yet), and goes up to the session above, then to the main session.
 - **Issues go to a connected session** (Cliff, 20 November 2026). A new issue with the stage's
