@@ -20,8 +20,8 @@ const MS_STREAKS=[[3,"streak3"],[7,"streak7"],[30,"streak30"]];
 /* Every milestone, in the order shown. face: the text on the medal. */
 const MS_LIST=[
   {c:"first",    g:"Showing up",     t:"First practice",                 face:"1st", say:"You logged your first practice."},
-  {c:"streak3",  g:"Showing up",     t:"3-day streak",                   face:"3",   say:"Three days running. Keep it going."},
-  {c:"streak7",  g:"Showing up",     t:"7-day streak",                   face:"7",   say:"A whole week of showing up."},
+  {c:"streak3",  g:"Showing up",     t:"3-day streak",                   face:"3",   say:"3 days of practice logged in one streak. Keep it going."},
+  {c:"streak7",  g:"Showing up",     t:"7-day streak",                   face:"7",   say:"7 days of practice logged in one streak."},
   {c:"streak30", g:"Showing up",     t:"30-day streak",                  face:"30",  say:"30 days of practice logged in one streak."},
   {c:"weeks4",   g:"Showing up",     t:"4 weeks of 3 days or more",      face:"4w",  say:"Four weeks in a row with 3 or more practice days."},
   {c:"h1",       g:"Practice time",  t:"1 hour of practice",                  face:"1h",  say:"Your first full hour of practice logged."},
