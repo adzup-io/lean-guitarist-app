@@ -128,7 +128,7 @@ const LGMore=(()=>{
     return '<div class="card c5-card'+(own?" c5-own":"")+'" data-offer="'+esc(o.key)+'">'+picHtml(o,own)+
       '<div class="c5-body"><h3>'+esc(o.name)+'</h3>'+(extra||'<p>'+esc(o.line)+'</p>')+
       (tip===o.key&&!own?'<p class="c5-tip" role="status">Tap the button below to get it.</p>':"")+
-      (own?openBtn(o):'<a class="btn c5-btn" href="'+esc(o.url)+'" target="_blank" rel="noopener" onclick="c5Go('+esc(JSON.stringify(o.key))+')" onauxclick="c5Go('+esc(JSON.stringify(o.key))+')">'+esc(o.button)+'</a>'+
+      (own?openBtn(o):'<a class="btn c5-btn" href="'+esc(o.url)+'" target="_blank" rel="noopener" onclick="c5Go('+esc(JSON.stringify(o.key))+')" onauxclick="if(event.button===1)c5Go('+esc(JSON.stringify(o.key))+')">'+esc(o.button)+'</a>'+
         (o.note?'<p class="c5-note">'+esc(o.note)+'</p>':""))+
       '</div></div>';
   }
@@ -143,7 +143,7 @@ const LGMore=(()=>{
   }
   function linkHtml(){
     if(!signedIn()||(!shown().length&&!down())) return ""; /* kept after a failed load, so Try again on More can be reached */
-    return '<button class="card c5-link" type="button" onclick="c5More()"><span><b>More from Lean Guitarist</b><small>Courses, the club, teacher checks and live coaching</small></span><span class="c5-chev" aria-hidden="true">&rsaquo;</span></button>';
+    return '<button class="card c5-link" type="button" onclick="c5More()"><span><b>More from Lean Guitarist</b><small>'+(shown().some(o=>isCourse(o.key))?'Courses, the club':'The club')+', teacher checks and live coaching</small></span><span class="c5-chev" aria-hidden="true">&rsaquo;</span></button>';
   }
 
   /* ---------- the More screen ---------- */
@@ -152,7 +152,7 @@ const LGMore=(()=>{
     let h='<button class="silink fl-back" type="button" onclick="c5Lessons()">&larr; Lessons</button>'+
       '<div class="tabhead"><div class="k">Lean Guitarist</div><h2>More from Lean Guitarist</h2></div>';
     if(!signedIn()){
-      h+='<div class="card"><p>Sign in to see every Lean Guitarist course and offer.</p><button class="btn" type="button" onclick="showSignin(\'signin\')">Sign in</button></div>';
+      h+='<div class="card"><p>Sign in to see every Lean Guitarist offer.</p><button class="btn" type="button" onclick="showSignin(\'signin\')">Sign in</button></div>';
     }else{
       const list=shown(), rest=list.filter(o=>!owns(o.key)), mine=list.filter(o=>owns(o.key));
       h+=waitHtml();
@@ -183,7 +183,7 @@ const LGMore=(()=>{
   function recLine(k,why){
     const o=offer(k); if(!o||owns(k)||hidden(k)||!ready(k)||!signedIn()||(k==="club"&&clubWait())||courseWait(k)) return "";
     return '<div class="card c5-rec" data-offer="'+esc(o.key)+'"><div class="k">Recommended next</div><h3>'+esc(o.name)+'</h3><p>'+esc(why)+'</p>'+
-      '<a class="btn ghost c5-btn" href="'+esc(o.url)+'" target="_blank" rel="noopener" onclick="c5Go('+esc(JSON.stringify(o.key))+')" onauxclick="c5Go('+esc(JSON.stringify(o.key))+')">'+esc(o.button)+'</a>'+
+      '<a class="btn ghost c5-btn" href="'+esc(o.url)+'" target="_blank" rel="noopener" onclick="c5Go('+esc(JSON.stringify(o.key))+')" onauxclick="if(event.button===1)c5Go('+esc(JSON.stringify(o.key))+')">'+esc(o.button)+'</a>'+
       (o.note?'<p class="c5-note">'+esc(o.note)+'</p>':"")+'</div>';
   }
   function recHtml(l){

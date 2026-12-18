@@ -2487,6 +2487,11 @@ try {
   await p.evaluate(() => { location.hash = '#more'; }); await sleep(300);
   row((await p.evaluate(() => document.querySelector('.tab.active').id)) === 't-more', 'Offers: the #more address (the portal button) opens More', 'More');
 
+  // a right-click is not a trip to the checkout; a middle-click (new tab) is
+  const aux = b => p.evaluate(b => { localStorage.removeItem('lg_c5_trip'); document.querySelector('#t-more .c5-card[data-offer="finger-autopilot"] a.c5-btn').dispatchEvent(new MouseEvent('auxclick', { button: b, bubbles: true, cancelable: true })); const had = !!localStorage.getItem('lg_c5_trip'); localStorage.removeItem('lg_c5_trip'); return had; }, b);
+  const right = await aux(2), middle = await aux(1);
+  row(!right && middle, 'Offers: a right-click on a buy button starts no wait, a middle-click does', `right ${right}, middle ${middle}`);
+
   // a course checkout: the trip, the wait on return, and the product opening once the buyer list has it
   await p.evaluate(() => { window.open = () => null; document.querySelectorAll('#t-more a.c5-btn').forEach(a => a.addEventListener('click', e => e.preventDefault())); });
   await p.tap('#t-more .c5-card[data-offer="finger-autopilot"] a.c5-btn'); await sleep(100);
@@ -2656,6 +2661,11 @@ try {
   const leftOpen = await p.evaluate(() => ({ cards: document.querySelectorAll('#t-more .c5-card').length, shown: LGMore.offers().length }));
   await p.evaluate(() => { Date.now = window.__ctNow2; });
   row(offerReads > r0 && leftOpen.shown === nShown && leftOpen.cards === nShown, 'Offers: back to a page left open over 3 days, the prices are read again', `${offerReads - r0} read(s), ${leftOpen.cards} cards`);
+
+  // the More link names courses only when a course is on sale
+  founder = false; offers = OFFERS_FIX; await show('lessons'); const withC = await txt('#t-lessons .c5-link');
+  offers = OFFERS_FIX.filter(o => !['core-chord-formula', 'finger-autopilot', 'rhythm-range-system'].includes(o.key)); await show('lessons'); const noC = await txt('#t-lessons .c5-link');
+  row(/Courses, the club/.test(withC) && /The club, teacher checks and live coaching/.test(noC) && !/Courses/.test(noC), 'Offers: the More link names courses only when one is on sale', noC);
 
   // an empty table: no card, no link, no price anywhere
   founder = false; offers = []; await show('lessons');
