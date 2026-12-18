@@ -317,7 +317,7 @@
     drawSwitch();
     const g=gen;
     useSave(id,on).then(ok=>{ if(!say || g!==gen || who!==id) return;
-      try{ if(typeof toast==="function") toast(ok==="device"?(on?"Usage data on, on this device":"Usage data off, on this device"):ok?(on?"Usage data on":"Usage data off"):(on?"Usage data on. We'll save it to your account when you're back online":"Usage data off on this device. We'll save it to your account when you're back online")); }catch(_){} });
+      try{ if(typeof toast==="function") toast(ok==="device"?(on?"Usage data on, on this device":"Usage data off, on this device"):ok?(on?"Usage data on":"Usage data off"):(on?"Usage data on, on this device. We couldn't save it to your account":"Usage data off on this device. We'll save it to your account when you're back online")); }catch(_){} });
   }
   function toggleUsage(){ setUsage(usageOn!==true,true); }
 
