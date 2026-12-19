@@ -41,6 +41,7 @@ const ASSETS = [
   "./js/pending-code.js",
   "./js/account.js",
   "./js/reminders.js",
+  "./js/encourage.js",
   "./js/club.js",
   "./js/fd.js",
   "./js/clock.js",
