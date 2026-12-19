@@ -74,6 +74,7 @@
       <div class="f5-label">Strum along</div>
       <div class="chips f5-chips" id="mStrum"></div>
       <div class="chips f5-chips" id="mChord"></div>
+      <button class="btn ghost f8-metrocoach" id="mCoach" hidden>Coach me on this pattern</button>
       <canvas class="sv-canvas sv-compact" id="mSv" hidden aria-label="Strum picture: a pick shows each strum, down or up, in time with the sound"></canvas>
     </div>`;
     document.body.appendChild(m);
@@ -96,6 +97,9 @@
       PATTERNS.map(p => `<button class="chip ${p.id === st.strum ? "on" : ""}" data-p="${p.id}">${p.name.replace(/^The /, "")}</button>`).join("");
     $("mStrum").querySelectorAll("button").forEach(b => b.onclick = () => setStrum(b.dataset.p));
     $("mChord").style.display = st.strum ? "" : "none";
+    /* F8: the live coach on the chosen pattern, with its own soft click instead of these sounds */
+    const coach = $("mCoach"); coach.hidden = !st.strum || typeof openCoach !== "function";
+    coach.onclick = () => { const i = PATTERNS.findIndex(p => p.id === st.strum), bpm = st.bpm; closeMetronome(); openCoach(i, { bpm }); };
     $("mChord").innerHTML = CHORD_ORDER.map(c => `<button class="chip ${c === st.chord ? "on red" : ""}" data-c="${c}">${c}</button>`).join("");
     $("mChord").querySelectorAll("button").forEach(b => b.onclick = () => { st.chord = b.dataset.c; save(); renderChips(); });
     const p = pattern(), cv = $("mSv");

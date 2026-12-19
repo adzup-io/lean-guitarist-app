@@ -51,7 +51,7 @@ const ASSETS = [
   "./js/tunes.js",
   "./js/songmap.js",
   "./js/hear.js",
-  "./js/handsfree.js",
+  "./js/handsfree.js", "./js/f8-engine.js", "./js/f8.js", "./css/f8.css",
   "./js/chordcheck.js",
   "./js/record.js",
   "./js/mic.js",

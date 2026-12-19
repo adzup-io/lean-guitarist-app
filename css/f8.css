@@ -1,0 +1,29 @@
+/* F8: the live coach. Uses the colours in css/app.css and the metronome's layout (css/f5.css).
+   Calm colours only: no red for a strum off the beat. */
+.f8-coach .sheet{max-width:520px}
+.f8-lead{font-size:14px;line-height:1.55;color:#33302c}
+.f8-steps{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px;margin:8px 0 4px;text-align:center}
+.f8-steps span{background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:5px 0 3px;display:grid}
+.f8-steps span.rest{background:#fff;color:var(--muted)}
+.f8-steps b{font-size:15px}
+.f8-steps i{font-style:normal;font-size:10.5px;color:var(--muted)}
+.f8-bpm{margin-top:10px}
+.f8-note,.f8-small,.f8-sub{font-size:12.5px;line-height:1.5;color:var(--muted);margin:6px 0}
+.f8-small{margin-top:10px}
+.f8-beats{display:flex;gap:10px;justify-content:center;margin:12px 0 6px}
+.f8-beats i{width:16px;height:16px;border-radius:50%;background:#ebe6df}
+.f8-beats i.on{background:var(--ink)}
+.f8-status{text-align:center;font-weight:700;font-size:15px;min-height:1.5em;margin:4px 0}
+.f8-cheer{text-align:center;font-family:var(--serif);font-size:20px;color:#048c0d;min-height:1.4em}
+.f8-go{width:100%;justify-content:center;padding:14px;font-size:16px;margin:6px 0 10px}
+.f8-card{background:var(--soft);border:1px solid var(--line);border-radius:12px;padding:12px 13px;margin:4px 0 10px}
+.f8-card.f8-x{opacity:.75}
+.f8-k{color:var(--muted);font-weight:700;font-size:11.5px;letter-spacing:.06em;text-transform:uppercase}
+.f8-big{font-family:var(--serif);font-size:21px;line-height:1.25;margin:2px 0 2px}
+.f8-line,.f8-trend{width:100%;height:auto;display:block;margin:6px 0 2px}
+.f8-legend{display:flex;gap:14px;justify-content:center;font-size:12px;color:var(--muted);margin-bottom:8px}
+.f8-legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:0}
+.f8-right{width:100%;justify-content:center}
+.f8-setup{font-size:12.5px;color:var(--muted);text-align:center;margin-top:8px}
+.f8-setup .miclink{display:inline;padding:0;margin:0}
+.sv-row .f8-coachbtn{font-weight:700}
