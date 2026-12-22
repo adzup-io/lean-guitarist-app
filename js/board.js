@@ -4,7 +4,7 @@
    then by days practised, and shows under the name they pick: first name only (the default),
    first name and initial, or a nickname checked against a word list. The board shows the top 20
    and the player's own place. Leaving takes the player off at once.
-   The board is worked out in the database (docs/sql/008-f15-weekly-board.sql): the app calls
+   The board is worked out in the database (docs/sql/010-f15-weekly-board.sql): the app calls
    public.practice_board(), which returns only each joined player's chosen name, minutes and
    days. The settings are the board fields of public.player_settings (F14's table).
    tests/f15-rules.test.js checks the rules here; tests/sql/f15-board.test.mjs the database.
@@ -12,7 +12,7 @@
 
 /* ============ THE RULES (pure: no page, no storage) ============ */
 const BD_TOP=20, BD_DAY_CAP_MIN=120;
-/* The word list, kept in step with public.board_name_ok() in docs/sql/008-f15-weekly-board.sql
+/* The word list, kept in step with public.board_name_ok() in docs/sql/010-f15-weekly-board.sql
    (the test checks they match). any: refused wherever it appears, once spaces are taken out and
    look-alike digits read as letters; word: refused only as a whole word (it sits inside
    ordinary words); name: refused as a whole name, so nobody passes as staff; real: first names

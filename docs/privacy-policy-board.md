@@ -4,7 +4,7 @@ The paragraph below goes into the Lean Guitarist privacy policy (https://leangui
 a GoHighLevel page) before F15 goes live, as section 5d of `001-app-next-version-prd.md` asks
 ("The privacy policy gains lines for PostHog and the board before F13 and F15 go live"). F13 adds its
 own PostHog paragraph. Every sentence is true of the code in this pull request
-(`js/board.js`, `docs/sql/008-f15-weekly-board.sql`). Checked with the `adzup-legal` checklist on
+(`js/board.js`, `docs/sql/010-f15-weekly-board.sql`). Checked with the `adzup-legal` checklist on
 17 Dec 2026 (items on misleading claims and on privacy); a check against our written list, not legal advice.
 
 Put it under the heading about the Lean Guitarist app, after the paragraph on practice progress:

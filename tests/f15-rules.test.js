@@ -12,7 +12,7 @@ function eq(name,got,want){
 }
 
 /* the word list in the app and in the database are the same list */
-const sql=fs.readFileSync(path.join(__dirname,"..","docs","sql","008-f15-weekly-board.sql"),"utf8");
+const sql=fs.readFileSync(path.join(__dirname,"..","docs","sql","010-f15-weekly-board.sql"),"utf8");
 const arr=name=>{ const m=sql.match(new RegExp(name+"_words text\\[\\] := array\\[([^\\]]*)\\]")); return m?m[1].match(/'([^']*)'/g).map(s=>s.slice(1,-1)):null; };
 const re=s=>{ const m=sql.match(new RegExp(s)); return m&&m[1]; };
 eq("word list: 'any' matches the database", arr("any"), B.BD_BLOCK.any);

@@ -1,4 +1,4 @@
-// F15 database test: runs docs/sql/003-f3-practice-log.sql, 006-f14-milestones.sql and 008-f15-weekly-board.sql in
+// F15 database test: runs docs/sql/003-f3-practice-log.sql, 006-f14-milestones.sql and 010-f15-weekly-board.sql in
 // an in-memory Postgres (PGlite) with stand-ins for Supabase's auth schema, the buyer list and reminders, then checks
 // the board: only joined players, under their chosen name; leaving takes a player off at once; at most 2 hours a day
 // count; days practised; each player's own Monday to Sunday; ranking; the top 20 plus the caller's own place; and that
@@ -29,7 +29,7 @@ grant usage on schema public to anon, authenticated, service_role;
 `);
 await db.exec(readFileSync(join(ROOT, 'docs', 'sql', '003-f3-practice-log.sql'), 'utf8'));
 await db.exec(readFileSync(join(ROOT, 'docs', 'sql', '006-f14-milestones.sql'), 'utf8'));
-const f15 = readFileSync(join(ROOT, 'docs', 'sql', '008-f15-weekly-board.sql'), 'utf8');
+const f15 = readFileSync(join(ROOT, 'docs', 'sql', '010-f15-weekly-board.sql'), 'utf8');
 await db.exec(f15);
 await db.exec(f15);
 ok(true, 'the SQL runs, and runs again without harm');

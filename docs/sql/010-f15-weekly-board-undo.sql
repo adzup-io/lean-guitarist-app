@@ -1,4 +1,4 @@
--- Undo for 008-f15-weekly-board.sql: switches the weekly board off in the database.
+-- Undo for 010-f15-weekly-board.sql: switches the weekly board off in the database.
 -- Run in the Supabase SQL editor only if the board has to be withdrawn. It removes the board
 -- function, the name check and the write grants F15 added, so nobody can read the board or
 -- change the board fields any more. It keeps every row: practice_log, milestones and the
