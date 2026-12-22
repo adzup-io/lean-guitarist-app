@@ -413,13 +413,7 @@ const LGLessons=(()=>{
   };
 })();
 
-/* The #lessons address opens the Lessons tab: the "Open the lesson library" button in the
-   members' portal (m.leanguitarist.com) links to app.leanguitarist.com/#lessons. Signed out,
-   it only picks the tab behind the sign-in gate, so the list shows once the person signs in. */
-function flFromAddress(){ if(location.hash==="#lessons" && document.getElementById("t-lessons")) switchTab("lessons"); }
-window.addEventListener("hashchange",flFromAddress);
-setTimeout(flFromAddress,0);
-
+/* The #lessons and #lesson-<id> addresses are followed by js/deeplink.js. */
 function flOpen(id){ LGLessons.open(id); }
 function flShelf(v){ LGLessons.shelf(v); }
 function flLevel(v){ LGLessons.level(v); }
