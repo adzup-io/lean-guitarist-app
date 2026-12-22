@@ -60,17 +60,17 @@ const LGOnboard=(()=>{
   function welcomeHtml(){
     const t=PRACTICE[0];
     return `
-    <div class="tabhead"><div class="k">Welcome to your 21-day plan</div>
-      <h2>Day 1: ${esc(t[0])}</h2></div>
+    <div class="tabhead"><div class="k">Welcome to your practice plan</div>
+      <h2>Practice day 1: ${esc(t[0])}</h2></div>
     <div class="card ob-day1">
       <div class="k">Today &middot; 10 minutes</div>
       <p>${esc(t[1])}</p>
       <ol class="ob-steps">
-        <li>Press Start Day 1. A 10-minute timer starts.</li>
+        <li>Press Start today's practice. A 10-minute timer starts.</li>
         <li>Follow today's steps with your guitar.</li>
-        <li>Tick Day 1 done. Day 2 opens next.</li>
+        <li>Tick practice day 1 done. Practice day 2 opens next.</li>
       </ol>
-      <button class="btn ob-start" type="button" onclick="obStartDay1()">Start Day 1</button>
+      <button class="btn ob-start" type="button" onclick="obStartDay1()">Start today's practice</button>
     </div>`;
   }
   function startDay1(){
@@ -102,9 +102,9 @@ const LGOnboard=(()=>{
     const g=document.getElementById("loginGate"), b=document.getElementById("siBody"); if(!g||!b) return;
     g.dataset.screen="obtick";
     b.innerHTML='<div class="k">'+mins+(mins===1?' minute':' minutes')+' done</div>'+
-      '<h2 class="gateh" id="siTitle">Tick Day '+d+' done?</h2>'+
+      '<h2 class="gateh" id="siTitle">Tick practice day '+d+' done?</h2>'+
       '<p class="gatep">'+esc(PRACTICE[d-1][0])+'. Ticking it keeps your streak and opens the next day.</p>'+
-      siBtn("&#10003; Tick Day "+d+" done","obTickFromTimer("+d+")")+
+      siBtn("&#10003; Tick practice day "+d+" done","obTickFromTimer("+d+")")+
       siBtn("Not yet","closeSignin()","ghost");
     g.style.display="flex";
     if(typeof syncGate==="function") syncGate();
@@ -234,10 +234,10 @@ const LGOnboard=(()=>{
       if(on){ setFlag("rm_seen",1); if(typeof renderHome==="function") renderHome(); } /* this card says it; the Home notice need not say it again */
       g.dataset.screen="obrmask";
       b.innerHTML=on
-        ? '<div class="k">Day 1 done</div><h2 class="gateh" id="siTitle">Your reminder is set for '+esc(rmLabel(String(data.remind_at||RM_DEFAULT.remind_at).slice(0,5)))+'</h2>'+
+        ? '<div class="k">Practice day 1 done</div><h2 class="gateh" id="siTitle">Your reminder is set for '+esc(rmLabel(String(data.remind_at||RM_DEFAULT.remind_at).slice(0,5)))+'</h2>'+
           '<p class="gatep">One short email on your practice days'+(data.skip_if_practised?', skipped on a day you have already practised':'')+'. Email only. Change it?</p>'+
           siBtn("Keep it","closeSignin()")+siBtn("Change it","closeSignin();openReminders()","ghost")
-        : '<div class="k">Day 1 done</div><h2 class="gateh" id="siTitle">Want a reminder to practise?</h2>'+
+        : '<div class="k">Practice day 1 done</div><h2 class="gateh" id="siTitle">Want a reminder to practise?</h2>'+
           '<p class="gatep">One short email at '+esc(rmLabel(RM_DEFAULT.remind_at))+', Monday to Friday and Sunday, skipped on a day you have already practised. Email only. Turn it off any time.</p>'+
           siBtn("Switch on my reminder","obReminderAskOn()","","obAskOn")+siBtn("Choose a time","closeSignin();openReminders()","ghost")+siBtn("Not now","closeSignin()","ghost");
       g.style.display="flex";

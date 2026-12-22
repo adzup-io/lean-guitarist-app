@@ -27,6 +27,24 @@ click test, the check before the merge, merge queue, reports up) hold here uncha
   place every Lean Guitarist offer is shown and sold to buyers; the portal keeps the community and
   links into the app (feature C5).
 
+## 1a. Cliff's decisions, 22 December 2026
+
+"Yes, as recommended", to the plan for moving all course content into the app:
+- **P1, words first.** App emails 1, 2 and 4 say "practice plan" and that the course is in the app
+  (adzup-framework pull request 398). The app's own "21-day plan" and "Day N" become "practice plan"
+  and "practice day N", so they are not mistaken for the course's 21 days (tracker row P1).
+- **C5 gains three labels** at the top of Home and Lessons: "In your order" (owned shelves with
+  progress), "Add to your course" (locked cards: picture, one line, the Offers list price, one buy
+  button), "Free with your account" (the toolkit). Cliff sees the mock-up with the labels before it is
+  built. The buyer list is updated on each purchase, not only every 30 minutes.
+- **C4 after C5, then C3.** Every word of the emails, and the send, still need his yes. The portal keeps
+  the community.
+- **Notion last:** its pages stay for 30 days after the announcement, then he decides. Nothing is deleted
+  before that.
+
+"Remove Same day guitarist from the app" (same day): it is not a product here; its buyers keep Core
+Chord Formula (pull request 50).
+
 ## 2. What is there now (main, commit a3073aa)
 
 - The portal course: Start Here, Module 1 (2 lessons), Module 2 (3), Module 3 (1), Module 4 (2),
@@ -63,11 +81,11 @@ Waves: C0 and C1 at once; C2 when both are done; C3, C4 and C5 when C2 is live.
 ## 4. Data
 
 - `access.product_keys text[]` (C0, `docs/sql/006-c0-products-owned.sql`): what each buyer owns, one key
-  per product: `core-chord-formula`, `finger-autopilot`, `rhythm-range-system`, `same-day-guitarist`,
+  per product: `core-chord-formula`, `finger-autopilot`, `rhythm-range-system`,
   `1-on-1-coaching`, and for any product sold later its name in lower case with dashes. Written by the
   copy job `WvxWqs9KksQIG7fd` from Baserow Events (table 858, Kind Purchase and Refund); the rules are in
-  `tools/n8n/c0-owned-products.js`. An order refunded in full gives nothing; a Same Day Guitarist order
-  also gives `core-chord-formula`; the club is not a product (club access stays `club_until`). A refund
+  `tools/n8n/c0-owned-products.js`. An order refunded in full gives nothing; Same Day Guitarist is not
+  a product in the app (Cliff, 22 Dec 2026) and its order gives `core-chord-formula` only; the club is not a product (club access stays `club_until`). A refund
   that cannot be tied to an order, or whose order has no usable amount, removes nothing and is listed in
   the job's output for a person. When the purchases cannot be read the job leaves the column as it was.
 - `public.owns_product(p_product text) returns boolean` (C0): does the signed-in player own this product.
@@ -93,6 +111,7 @@ Waves: C0 and C1 at once; C2 when both are done; C3, C4 and C5 when C2 is live.
 
 | # | Status | Session | Pull request | Preview tested | Notes |
 |---|---|---|---|---|---|
+| P1 | Built, waiting on the review before the merge (22 Dec 2026) | LG: plan moving all course content into the app | [#51](https://github.com/adzup-io/lean-guitarist-app/pull/51) | Unit tests; five screens at 360 px, no overflow and no old words; click test result on the pull request | Kept: the reminder preview line in `js/reminders.js`, because it repeats the reminder email. Cliff, 22 Dec 2026, on the "Day N" and "21-day plan" lines left in app emails 1 to 5 and the reminder: "No, leave them" |
 | C0 | Done: merged 12 Dec 2026 with Cliff's yes after 3 outside-check rounds; SQL and n8n job live | c0-buyer-products (worktree c0-buyer-products-impl-1408ef) | #2 (was Adzup-Aus #45) | Not app code: database tested in PGlite (`tests/sql/c0-products.test.mjs`), rules 38 of 38 (`tests/c0-products.test.js`), SQL run in Supabase by Cliff 5 Dec 2026 and the per-key check 9 Dec 2026, copy job live; live signed-in check 9 Dec: a Core Chord Formula only buyer owns no bump, a buyer of all three owns all three, signed-out refused | Live run: 1,001 rows, owners Core Chord Formula 990, Finger Autopilot 203, Rhythm Range System 183, Same Day Guitarist 5, 1-on-1 Coaching 3; 12 orders refunded in full give nothing. 5 buyers across products match their GHL orders. GHL tags vs owners (people): `ccf sale` 989 vs 983, `finger autopilot` 201 vs 199, `rhythm range system` 180 vs 179; every difference is a buyer refunded in full who still has the tag, one staff contact tagged without a purchase, or Cliff's test purchase that has no tags. 8 buyers whose app email differs from the order email are paired inside the n8n job only (never in this repo) |
 | C1 | Done (9 Dec 2026) | c1-ccf-intake (worktree c1-ccf-intake-08f6a8) | docs only; adzup-framework PR #613 (Course filter on both club n8n jobs) merged 9 Dec | Bunny and Baserow checked; no app preview | 10 videos on Bunny library 825533, each finished at its full length with English captions; 12 cards in table 876 (rows 74 to 85, Brand LEA112, Course = the product name, Status Hosted, or Card written for Welcome and Bonus Vault, which have no video); every card's words match its live portal page; the 6 PDFs are in private storage printables/core-chord-formula/ and open; the getting-started sheet stays a link. Playback in a browser was not tested because Bunny's token security refuses an unsigned address. Working files in ~/.adzup-video-builds/lg-ccf-app-intake/ |
 | C2 | Done (17 Dec 2026). Merged 14 Dec 2026 (cache v34) on Cliff's "merge PR11"; went live 17 Dec 2026: SQL 007 run in Supabase (the live functions matched the repo first), n8n `X4nhFUO5j057yowI` published (version `86bf1677`, also locked to the run key with the global error handler), and the no-video fix merged (cache v37) | c2-course-shelves; c2-no-video-lessons | [#11](https://github.com/adzup-io/lean-guitarist-app/pull/11), [#19](https://github.com/adzup-io/lean-guitarist-app/pull/19) | Live app, 17 Dec: a course owner sees the Core Chord Formula, Finger Autopilot and Rhythm Range System shelves, and every course video plays; Welcome and the Bonus Vault show no player box; the vault PDF opens. A Finger Autopilot owner sees only that shelf. A non-owner, and a library opened by hand, get "product" for a course video and no PDF. Signed out: 135 club lessons and no course cards. Club lesson 68 plays. Click test passed on the #19 preview | Fresh reader passed the n8n change (round 3). Outside check passed #19 in round 2. The live job had copied the course cards as club lessons until the publish (self-fix log, adzup-framework #274) |

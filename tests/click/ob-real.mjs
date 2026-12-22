@@ -32,7 +32,7 @@ const reminderRow = p => p.evaluate(async () => { const { data, error } = await 
   await p.waitForSelector('.ob-start', { timeout: 20000 }).catch(() => null);
   let t = await homeText(p);
   const buttons = await p.$$eval('#t-home button, #t-home a', b => b.map(x => x.innerText.trim()).filter(Boolean));
-  row(/Day 1: First chord \+ first song/.test(t) && buttons.length === 1 && buttons[0] === 'Start Day 1', 'New account opens on Home into Day 1 with one button', JSON.stringify(buttons));
+  row(/Practice day 1: First chord \+ first song/.test(t) && buttons.length === 1 && buttons[0] === "Start today's practice", 'New account opens on Home into Day 1 with one button', JSON.stringify(buttons));
   row(!/campfire-ready score|Today's lesson|Start lesson 1 now/.test(t), 'Nothing else on Home while Day 1 waits');
   await p.screenshot({ path: shots + '/ob-1-day1.png' });
   await sleep(2500);
@@ -42,7 +42,7 @@ const reminderRow = p => p.evaluate(async () => { const { data, error } = await 
   await sleep(800);
   t = await homeText(p);
   const running = await p.evaluate(() => timerOn && timerTotal === 600);
-  row(running && /Pause/.test(t) && /Tick day 1 done/.test(t), 'Start Day 1 starts the 10-minute timer and shows Tick day 1 done', 'timer on ' + running);
+  row(running && /Pause/.test(t) && /Tick practice day 1 done/.test(t), 'Start Day 1 starts the 10-minute timer and shows Tick day 1 done', 'timer on ' + running);
   row(/Your practice reminder is on/.test(t) && /7:30 pm/.test(t), 'Home tells the player the reminder is on, with Change or turn off');
   row(/Start lesson 1 now/.test(t), 'Core Chord Formula buyer sees Start lesson 1 now on Home');
   const href = await p.$eval('.ob-l1', a => a.href + ' ' + a.target).catch(() => '');
@@ -63,13 +63,13 @@ const reminderRow = p => p.evaluate(async () => { const { data, error } = await 
   await p.evaluate(() => { timerStartAt -= 601000; });
   await p.waitForFunction(() => document.getElementById('loginGate').dataset.screen === 'obtick' && document.getElementById('loginGate').style.display === 'flex', null, { timeout: 5000 }).catch(() => null);
   const g = await p.evaluate(() => ({ s: document.getElementById('loginGate').dataset.screen, txt: document.getElementById('siBody').innerText }));
-  row(g.s === 'obtick' && /Tick Day 1 done\?/.test(g.txt), 'When the 10 minutes end, a card asks to tick Day 1', g.txt.replace(/\s+/g, ' ').slice(0, 80));
+  row(g.s === 'obtick' && /Tick practice day 1 done\?/.test(g.txt), 'When the 10 minutes end, a card asks to tick Day 1', g.txt.replace(/\s+/g, ' ').slice(0, 80));
   await p.screenshot({ path: shots + '/ob-3-tick.png' });
   await p.tap('#siBody .btn:not(.ghost)');
   await sleep(1000);
   const ticked = await p.evaluate(() => !!practiceDone[1]);
   t = await homeText(p);
-  row(ticked && /Day 2: Second song/.test(t), 'Tick from the card ticks Day 1 and Home moves to Day 2');
+  row(ticked && /Practice day 2: Second song/.test(t), 'Tick from the card ticks Day 1 and Home moves to Day 2');
   // gap 4: right after the first plan day, the reminder (already on) is confirmed with its time
   await p.waitForFunction(() => document.getElementById('loginGate').dataset.screen === 'obrmask' && document.getElementById('loginGate').style.display === 'flex', null, { timeout: 6000 }).catch(() => null);
   const ask = await p.evaluate(() => ({ s: document.getElementById('loginGate').dataset.screen, txt: document.getElementById('siBody').innerText }));
@@ -88,7 +88,7 @@ const reminderRow = p => p.evaluate(async () => { const { data, error } = await 
   const r2 = await reminderRow(p);
   row(r2 && r2.enabled === false && r2.saved === true, 'Turned off by the player stays off after a reload', JSON.stringify(r2));
   t = await homeText(p);
-  row(!/Start Day 1/.test(t) && /Day 2/.test(t), 'After a reload Home is the normal Home on Day 2');
+  row(!/Start today's practice/.test(t) && /Practice day 2/.test(t), 'After a reload Home is the normal Home on Day 2');
   // a player's own settings (here: off, 6:15 am, Tuesday and Thursday, London) for the fresh-device check below
   await p.evaluate(async () => { await sb.from('reminders').update({ enabled: false, remind_at: '06:15', days: [2, 4], time_zone: 'Europe/London', skip_if_practised: false, saved: true }).eq('user_id', sbUser.id); });
   // Lessons tab row
@@ -134,7 +134,7 @@ const reminderRow = p => p.evaluate(async () => { const { data, error } = await 
   await p.evaluate(() => { setTimer(5); startTimer(); timerStartAt -= 301000; });
   await p.waitForFunction(() => document.getElementById('loginGate').dataset.screen === 'obtick', null, { timeout: 5000 }).catch(() => null);
   const g5 = await p.evaluate(() => document.getElementById('siBody').innerText);
-  row(/5 minutes done/i.test(g5) && /Tick Day 2 done\?/.test(g5), 'A 5-minute run for Day 2: the card says 5 minutes and Day 2', g5.replace(/\s+/g, ' ').slice(0, 60));
+  row(/5 minutes done/i.test(g5) && /Tick practice day 2 done\?/.test(g5), 'A 5-minute run for Day 2: the card says 5 minutes and Day 2', g5.replace(/\s+/g, ' ').slice(0, 60));
   await p.evaluate(() => closeSignin()); await sleep(300);
   // the same run ends while another screen is open: the card waits and shows once it closes
   await p.evaluate(() => { openReminders(); setTimer(5); startTimer(); timerStartAt -= 301000; }); await sleep(2500);
@@ -177,7 +177,7 @@ const reminderRow = p => p.evaluate(async () => { const { data, error } = await 
   const t = await homeText(p);
   const r = await reminderRow(p);
   row(r && r.enabled === false && String(r.remind_at).startsWith('06:15') && JSON.stringify(r.days) === '[2,4]' && r.time_zone === 'Europe/London' && r.skip_if_practised === false, 'Fresh device for a 1-day-old account: the player\'s own reminder settings are untouched', JSON.stringify(r));
-  row(!/Start Day 1/.test(t) && /Day 2/.test(t), 'Same account on a fresh device: no Day 1 screen, Home on Day 2');
+  row(!/Start today's practice/.test(t) && /Practice day 2/.test(t), 'Same account on a fresh device: no Day 1 screen, Home on Day 2');
   row(errs.length === 0, 'No script errors (second device)', errs.join(' | ').slice(0, 200));
   await ctx.close();
 }
@@ -193,7 +193,7 @@ const reminderRow = p => p.evaluate(async () => { const { data, error } = await 
   else row(JSON.stringify(before) === JSON.stringify(after), 'Old account (made ' + String(made).slice(0, 10) + '): reminder row untouched', JSON.stringify(after));
   const used = await p.evaluate(() => LGOnboard._usedNothing());
   const t = await homeText(p);
-  row(used ? /Start Day 1/.test(t) : !/Start Day 1/.test(t), 'Old account: Day 1 screen only if it has done nothing', 'used nothing: ' + used);
+  row(used ? /Start today's practice/.test(t) : !/Start today's practice/.test(t), 'Old account: Day 1 screen only if it has done nothing', 'used nothing: ' + used);
   await p.screenshot({ path: shots + '/ob-5-old.png', fullPage: true });
   row(errs.length === 0, 'No script errors (old account)', errs.join(' | ').slice(0, 200));
   await ctx.close();
