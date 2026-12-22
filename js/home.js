@@ -44,7 +44,7 @@ function renderHome(){
     <div class="tabhead"><div class="k">${HM_DAYS[wd]} ${now.getDate()} ${HM_MONTHS[now.getMonth()]}</div>
       <h2>${t?`Practice day ${pd}: ${esc(t[0])}`:"All 21 practice days done"}</h2></div>
     <div class="card hm-today">
-      <div class="k">Today's practice${t?` &middot; day ${pd} of 21`:""}</div>
+      <div class="k">Today's practice${t?` &middot; ${pd} of 21`:""}</div>
       <p>${t?esc(t[1]):"Play anything you love. Keep the streak going with 10 minutes a day."}</p>
       <div class="hm-timer">
         <div class="hm-clock" id="hmClock" aria-live="off">${running||paused?hmClockText():HM_TIMER_MIN+":00"}</div>
