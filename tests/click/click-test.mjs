@@ -1262,7 +1262,9 @@ try {
   await p.evaluate(() => closeSignin());
   await p.evaluate(() => { LGAssess.cfg.live = true; asOpen(); }); await sleep(200);
   const links = await p.evaluate(() => [...document.querySelectorAll('#siBody a.as-btn')].map(a => a.href + ' ' + a.target));
-  row(links.length === 3 && links.every(x => / _blank$/.test(x)) && /bookings\/teacher-check _/.test(links[0]) && /payment-link/.test(links[1]) && /6b0e5e3821a48a3872d2addf/.test(links[2]), 'Teacher check: switched on, each button goes to its booking page or checkout in a new tab', links.join(' | '));
+  row(links.length === 2 && links.every(x => / _blank$/.test(x)) && /bookings\/teacher-check _/.test(links[0]) && /payment-link/.test(links[1]) && !links.some(x => /6b0e5e3821a48a3872d2addf/.test(x)), 'Teacher check: switched on, the two teacher check buttons go to their booking page or checkout in a new tab', links.join(' | '));
+  const gcrHeld = await p.evaluate(() => [...document.querySelectorAll('#siBody .as-opt')].filter(o => /Coaching Room/.test(o.innerText)).map(o => { const b = o.querySelector('.as-btn'); return b.tagName + ' ' + b.disabled + ' ' + b.innerText.trim(); }).join(' | '));
+  row(gcrHeld === 'BUTTON true Opening soon', 'Teacher check: switched on, the Coaching Room reads Opening soon with no checkout (Cliff, 23 Dec 2026)', gcrHeld);
   await p.tap('#siBody button.ghost:has-text("Not now")'); await sleep(200);
   row(!(await gate()), 'Teacher check: Not now closes the sheet', 'closed');
   await p.evaluate(() => { LGAssess.cfg.live = false; });
@@ -2482,6 +2484,9 @@ try {
   const foot = await txt('#t-more .c5-foot');
   row(/Prices in US dollars/.test(foot) && /info@leanguitarist\.com/.test(foot), 'Offers: More says once, under the cards, that prices are in US dollars, with the help email', foot);
   row(/Try 7 days for \$1/.test(club) && /Then \$19 a month/.test(club), 'Offers: the club card shows the trial button and the monthly price under it', club.slice(0, 100));
+  await p.tap('#t-more .c5-card[data-offer="coaching-room"] .c5-pic'); await sleep(150);
+  const held = await p.evaluate(() => { const c = document.querySelector('#t-more .c5-card[data-offer="coaching-room"]'), b = c && c.querySelector('.c5-btn'); return { text: c ? c.innerText.replace(/\s+/g, ' ') : '', off: !!(b && b.disabled), links: c ? c.querySelectorAll('a').length : -1 }; });
+  row(held.off && held.links === 0 && /Opening soon/.test(held.text) && /isn't open yet/.test(held.text) && !/\$/.test(held.text), 'Offers: the Coaching Room card reads Opening soon, with no price and no checkout', JSON.stringify(held));
   await p.tap('#t-more .fl-back'); await sleep(200);
   row((await p.evaluate(() => document.querySelector('.tab.active').id)) === 't-lessons', 'Offers: Back on More goes to Lessons', 'Lessons');
   await p.evaluate(() => { location.hash = '#more'; }); await sleep(300);
@@ -2842,12 +2847,12 @@ try {
   await k.c.close();
   // C5: the portal's "More from Lean Guitarist" button opens #more as a fresh page load
   const moreAt = pg => pg.evaluate(() => ({ tab: (document.querySelector('.tab.active') || {}).id, nav: (document.querySelector('#nav .on') || {}).id, hash: location.hash, gate: gateOpen(), cards: document.querySelectorAll('#t-more .c5-card a.c5-btn').length }));
-  k = await linkCase({ owns: false }); p = await k.open(base + '#more'); await p.waitForFunction(() => document.querySelectorAll('#t-more .c5-card a.c5-btn').length > 6, null, { timeout: 9000 }).catch(() => {}); a = await moreAt(p);
-  row(a.tab === 't-more' && a.nav === 'nav-lessons' && a.hash === '' && !a.gate && a.cards === 7, 'Offers: #more opened from cold, signed in, shows the offers under Lessons', JSON.stringify(a));
+  k = await linkCase({ owns: false }); p = await k.open(base + '#more'); await p.waitForFunction(() => document.querySelectorAll('#t-more .c5-card a.c5-btn').length > 5, null, { timeout: 9000 }).catch(() => {}); a = await moreAt(p);
+  row(a.tab === 't-more' && a.nav === 'nav-lessons' && a.hash === '' && !a.gate && a.cards === 6, 'Offers: #more opened from cold, signed in, shows the offers under Lessons', JSON.stringify(a));
   await k.c.close();
   k = await linkCase({ signedIn: false, owns: false }); p = await k.open(base + '#more'); await sleep(1500); const g0 = await moreAt(p);
-  await codeSignIn(p); await p.waitForFunction(() => document.querySelectorAll('#t-more .c5-card a.c5-btn').length > 6, null, { timeout: 9000 }).catch(() => {}); await p.tap('#siBody .sibtn').catch(() => {}); await sleep(400); a = await moreAt(p);
-  row(g0.gate && a.tab === 't-more' && !a.gate && a.cards === 7, 'Offers: #more opened signed out shows the offers once the 6-digit code signs the player in', JSON.stringify([g0, a]));
+  await codeSignIn(p); await p.waitForFunction(() => document.querySelectorAll('#t-more .c5-card a.c5-btn').length > 5, null, { timeout: 9000 }).catch(() => {}); await p.tap('#siBody .sibtn').catch(() => {}); await sleep(400); a = await moreAt(p);
+  row(g0.gate && a.tab === 't-more' && !a.gate && a.cards === 6, 'Offers: #more opened signed out shows the offers once the 6-digit code signs the player in', JSON.stringify([g0, a]));
   await k.c.close();
   // signed out, a lesson link and then #more in the same tab: the newest request wins, both as a fresh load and as a change of address
   for (const fresh of [true, false]) {

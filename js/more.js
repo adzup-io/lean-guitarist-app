@@ -21,6 +21,9 @@
 const C5_COURSES=["core-chord-formula","finger-autopilot","rhythm-range-system"];
 /* never sold or shown in the app, whatever the Offers list says ("Remove Same day guitarist from the app", Cliff, 22 Dec 2026) */
 const C5_NEVER=["same-day-guitarist"];
+/* shown with no checkout, its button reading "Opening soon" here and on the teacher check screens (js/assess.js): the Coaching Room until its group
+   times are set (Cliff, 23 Dec 2026). Take the key out to sell it again; the Offers list row stays as it is. */
+const C5_SOON=["coaching-room"];
 const C5_CACHE="lg_c5_offers", C5_CACHE_MS=3*86400000; /* an old copy is not shown: its prices and links may have changed */
 const C5_TRIP="lg_c5_trip", C5_LATE="lg_c5_late";
 const C5_TRIP_MS=90*60000, C5_LATE_MS=24*3600000, C5_POLL_MS=20000, C5_POLL_FOR_MS=180000;
@@ -81,6 +84,7 @@ const LGMore=(()=>{
   const down=()=>(failed||(okAt>0&&!fresh()))&&!(fresh()&&offers.length); /* a failed read, or a copy past its age: say so and offer Try again */
   /* a former club member rejoins on their own checkout, with no $1 week (js/club.js, Cliff 17 Dec 2026) */
   function view(o){
+    if(C5_SOON.includes(o.key)) return Object.assign({},o,{button:"Opening soon", note:"", url:null, soon:true});
     const c=club();
     return o.key==="club"&&c&&c.rejoining&&c.rejoining()?Object.assign({},o,{button:"Join the club", note:"", price:0, url:c5Url(c.joinUrl())}):o;
   }
@@ -133,9 +137,9 @@ const LGMore=(()=>{
     if(!own&&courseWait(o.key)) return ""; /* its "Waiting for your purchase" card stands in for it; the button is back when the wait ends */
     return '<div class="card c5-card'+(own?" c5-own":"")+'" data-offer="'+esc(o.key)+'">'+picHtml(o,own)+
       '<div class="c5-body"><h3>'+esc(o.name)+'</h3>'+(extra||'<p>'+esc(o.line)+'</p>')+
-      (tip===o.key&&!own?'<p class="c5-tip" role="status">Tap the button below to get it.</p>':"")+
+      (tip===o.key&&!own?'<p class="c5-tip" role="status">'+(o.soon?"This one isn\'t open yet.":"Tap the button below to get it.")+'</p>':"")+
       (!own&&late(o.key)?'<p class="c5-tip c5-late" role="status">Already paid? Email us at '+esc(C5_HELP)+' before buying again.</p>':"")+
-      (own?openBtn(o):'<a class="btn c5-btn" href="'+esc(o.url)+'" target="_blank" rel="noopener" onclick="c5Go('+esc(JSON.stringify(o.key))+')" onauxclick="if(event.button===1)c5Go('+esc(JSON.stringify(o.key))+')">'+esc(o.button)+'</a>'+
+      (own?openBtn(o):o.soon?'<button class="btn c5-btn" type="button" disabled>Opening soon</button>':'<a class="btn c5-btn" href="'+esc(o.url)+'" target="_blank" rel="noopener" onclick="c5Go('+esc(JSON.stringify(o.key))+')" onauxclick="if(event.button===1)c5Go('+esc(JSON.stringify(o.key))+')">'+esc(o.button)+'</a>'+
         (o.note?'<p class="c5-note">'+esc(o.note)+'</p>':""))+
       '</div></div>';
   }
@@ -188,7 +192,7 @@ const LGMore=(()=>{
 
   /* ---------- Recommended next ---------- */
   function recLine(k,why){
-    const o=offer(k); if(!o||owns(k)||hidden(k)||!ready(k)||!signedIn()||(k==="club"&&clubWait())||courseWait(k)) return "";
+    const o=offer(k); if(!o||o.soon||owns(k)||hidden(k)||!ready(k)||!signedIn()||(k==="club"&&clubWait())||courseWait(k)) return "";
     return '<div class="card c5-rec" data-offer="'+esc(o.key)+'"><div class="k">Recommended next</div><h3>'+esc(o.name)+'</h3><p>'+esc(why)+'</p>'+
       '<a class="btn ghost c5-btn" href="'+esc(o.url)+'" target="_blank" rel="noopener" onclick="c5Go('+esc(JSON.stringify(o.key))+')" onauxclick="if(event.button===1)c5Go('+esc(JSON.stringify(o.key))+')">'+esc(o.button)+'</a>'+
       (o.note?'<p class="c5-note">'+esc(o.note)+'</p>':"")+'</div>';
@@ -297,4 +301,4 @@ if(document.readyState==="loading") document.addEventListener("DOMContentLoaded"
 else setTimeout(c5FromAddress,0);
 LGMore.load();
 setTimeout(()=>LGMore.onReturn(),0);
-if(typeof module!=="undefined") module.exports={c5ModuleNo,c5RecFor,c5Url,C5_COURSES,C5_NEVER};
+if(typeof module!=="undefined") module.exports={c5ModuleNo,c5RecFor,c5Url,C5_COURSES,C5_NEVER,C5_SOON};

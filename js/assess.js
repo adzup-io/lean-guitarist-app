@@ -20,7 +20,7 @@ const AS_CFG={
   live:true,
   single:{key:"teacher-check"},  /* Offers list row 451: Joakim's GHL calendar, paid at booking */
   pack:{key:"teacher-check-4"},  /* row 491: 4 teacher checks, within 12 months */
-  gcr:{key:"coaching-room"},     /* row 495: The Guitar Coaching Room, 13 weeks */
+  gcr:{key:"coaching-room"},     /* row 495: The Guitar Coaching Room, 13 weeks; "Opening soon" while js/more.js holds it (C5_SOON) */
   leaveUrl:"https://n8n.srv895579.hstgr.cloud/webhook/lea112-club-leave-4b7e2d19", /* pause or cancel: n8n tags the contact and gives the team a task */
   help:"info@leanguitarist.com",
   checkpoints:[10,44,112,153,193,209,234,259]
