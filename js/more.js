@@ -17,6 +17,8 @@
    only when it is there. */
 
 const C5_COURSES=["core-chord-formula","finger-autopilot","rhythm-range-system"];
+/* never sold or shown in the app, whatever the Offers list says ("Remove Same day guitarist from the app", Cliff, 22 Dec 2026) */
+const C5_NEVER=["same-day-guitarist"];
 const C5_CACHE="lg_c5_offers", C5_CACHE_MS=3*86400000; /* an old copy is not shown: its prices and links may have changed */
 const C5_TRIP="lg_c5_trip";
 const C5_TRIP_MS=30*60000, C5_POLL_MS=20000, C5_POLL_FOR_MS=180000;
@@ -90,6 +92,7 @@ const LGMore=(()=>{
   }
   /* Core Chord Formula is never priced to a founder or a club member (Cliff, 9 Dec 2026) */
   function hidden(k){
+    if(C5_NEVER.includes(k)) return true;
     if(k!=="core-chord-formula"||owns(k)) return false;
     const c=club(); return !!(c&&((c.isFounder&&c.isFounder())||(c.isMember&&c.isMember())));
   }
@@ -276,10 +279,14 @@ function c5CheckNow(){ toast("Checking..."); LGMore.checkNow(); }
 function c5FromAddress(){
   if(location.hash!=="#more") return;
   try{ history.replaceState(null,"",location.pathname+location.search); }catch(_){}
+  /* the newest request wins: a lesson link this tab was still waiting to open is forgotten */
+  if(typeof LGDeepLink!=="undefined") LGDeepLink.clear();
   c5More();
 }
 window.addEventListener("hashchange",c5FromAddress);
-setTimeout(c5FromAddress,0);
+/* once every file is in: js/deeplink.js loads after this one */
+if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",c5FromAddress);
+else setTimeout(c5FromAddress,0);
 LGMore.load();
 setTimeout(()=>LGMore.onReturn(),0);
-if(typeof module!=="undefined") module.exports={c5ModuleNo,c5RecFor,c5Url,C5_COURSES};
+if(typeof module!=="undefined") module.exports={c5ModuleNo,c5RecFor,c5Url,C5_COURSES,C5_NEVER};

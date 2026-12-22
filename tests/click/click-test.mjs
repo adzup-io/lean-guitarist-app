@@ -2662,6 +2662,19 @@ try {
   await p.evaluate(() => { Date.now = window.__ctNow2; });
   row(offerReads > r0 && leftOpen.shown === nShown && leftOpen.cards === nShown, 'Offers: back to a page left open over 3 days, the prices are read again', `${offerReads - r0} read(s), ${leftOpen.cards} cards`);
 
+  // a card's picture is fetched and drawn
+  await p.route('https://example.com/ct-pic.png', r => r.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') }));
+  offers = OFFERS_FIX.map(o => o.key === 'teacher-check' ? { ...o, picture_url: 'https://example.com/ct-pic.png' } : o); await show('more');
+  await p.evaluate(() => document.querySelector('#t-more .c5-card[data-offer="teacher-check"]').scrollIntoView()); await sleep(600);
+  const pic = await p.evaluate(() => { const i = document.querySelector('#t-more .c5-card[data-offer="teacher-check"] .c5-pic img'); return i ? { src: i.src, loaded: i.complete && i.naturalWidth > 0 } : null; });
+  row(!!pic && pic.loaded && pic.src === 'https://example.com/ct-pic.png', 'Offers: a card shows its picture', JSON.stringify(pic));
+
+  // Same Day Guitarist is never shown, even if its row is ticked in the Offers list
+  offers = OFFERS_FIX.concat([{ key: 'same-day-guitarist', name: 'Same Day Guitarist', line: 'x', button: 'Get it · $9', note: null, price: 9, checkout_url: 'https://example.com/ct-sdg', picture_url: null, sort: 9 }]); await show('more');
+  const sdg = await p.evaluate(() => { const at = s => !!document.querySelector(s + ' .c5-card[data-offer="same-day-guitarist"]'); const m = at('#t-more'); switchTab('lessons'); const l = at('#t-lessons'); switchTab('home'); return m || l || at('#t-home') || /Same Day Guitarist/.test(document.body.innerText); });
+  row(!sdg, 'Offers: Same Day Guitarist is never shown, even when its row is ticked', String(sdg));
+  offers = OFFERS_FIX;
+
   // the More link names courses only when a course is on sale
   founder = false; offers = OFFERS_FIX; await show('lessons'); const withC = await txt('#t-lessons .c5-link');
   offers = OFFERS_FIX.filter(o => !['core-chord-formula', 'finger-autopilot', 'rhythm-range-system'].includes(o.key)); await show('lessons'); const noC = await txt('#t-lessons .c5-link');
@@ -2820,6 +2833,15 @@ try {
   await codeSignIn(p); await p.waitForFunction(() => document.querySelectorAll('#t-more .c5-card a.c5-btn').length > 6, null, { timeout: 9000 }).catch(() => {}); await p.tap('#siBody .sibtn').catch(() => {}); await sleep(400); a = await moreAt(p);
   row(g0.gate && a.tab === 't-more' && !a.gate && a.cards === 7, 'Offers: #more opened signed out shows the offers once the 6-digit code signs the player in', JSON.stringify([g0, a]));
   await k.c.close();
+  // signed out, a lesson link and then #more in the same tab: the newest request wins, both as a fresh load and as a change of address
+  for (const fresh of [true, false]) {
+    k = await linkCase({ signedIn: false }); p = await k.open(base + '#lesson-9201'); await sleep(1200);
+    const waited = await p.evaluate(() => LGDeepLink.wanted());
+    if (fresh) { await p.goto('about:blank'); await p.goto(base + '#more', { waitUntil: 'load' }); } else await p.evaluate(() => { location.hash = '#more'; });
+    await sleep(1200); await codeSignIn(p); await p.waitForFunction(() => document.querySelectorAll('#t-more .c5-card a.c5-btn').length > 3, null, { timeout: 9000 }).catch(() => {}); await p.tap('#siBody .sibtn').catch(() => {}); await sleep(3000); a = await moreAt(p);
+    row(waited === 9201 && a.tab === 't-more' && !a.gate, `Offers: #more after a waiting lesson link, same tab (${fresh ? 'fresh load' : 'address changed'}): More shows, not the lesson`, JSON.stringify([waited, a]));
+    await k.c.close();
+  }
   row(!errs.length, 'Lesson link: no script error', errs.length ? errs.slice(0, 3).join(' | ') : 'none');
 } catch (e) { row(false, 'Lesson links', String(e.message || e).split('\n')[0]); }
 
