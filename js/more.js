@@ -93,6 +93,7 @@ const LGMore=(()=>{
   /* Core Chord Formula is never priced to a founder or a club member (Cliff, 9 Dec 2026) */
   function hidden(k){
     if(C5_NEVER.includes(k)) return true;
+    const o=fresh()?offers.find(x=>x.key===k):null; if(o&&/same\s*-?\s*day\s*-?\s*guitarist/i.test(String(o.name||""))) return true;
     if(k!=="core-chord-formula"||owns(k)) return false;
     const c=club(); return !!(c&&((c.isFounder&&c.isFounder())||(c.isMember&&c.isMember())));
   }

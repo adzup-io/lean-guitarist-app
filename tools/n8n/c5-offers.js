@@ -69,6 +69,8 @@ function c5Offers(results) {
     const key = c5Txt(r['App key']).toLowerCase();
     if (!C5_KEY.test(key)) { why('App key missing or not lower case with dashes'); continue; }
     if (seen.has(key)) { why('App key ' + key + ' used twice'); continue; }
+    /* never in the app, whatever its key ("Remove Same day guitarist from the app", Cliff, 22 Dec 2026) */
+    if (key === 'same-day-guitarist' || /same\s*-?\s*day\s*-?\s*guitarist/i.test(key + ' ' + c5Txt(r['App name']) + ' ' + c5Txt(r['Product name as shown']))) { why('never in the app'); continue; }
     const price = c5Money(r.Price);
     if (!price) { why('no price'); continue; }
     const currency = c5Txt(r.Currency) || 'USD';

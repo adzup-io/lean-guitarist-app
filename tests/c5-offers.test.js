@@ -56,5 +56,7 @@ eq("19. any other dollar amount in the words is refused", O.c5Offers([
 eq("20. the row's own price and trial, said twice or not at all in the line, pass", O.c5Offers([base({ "App line": "Drills, all for $47." }), club]).rows.length, 2);
 eq("21. a price written another way is refused", ["Usually 99 dollars", "Usually USD 99", "Usually \uff0499", "Was $1k", "Save 50%"].map(w => O.c5OnlyThese("Get it · $47. " + w, ["$47"])), [false, false, false, false, false]);
 eq("22. the real offer words pass", ["Try 7 days for $1 Then $19 a month until you cancel.", "4 teacher checks Four teacher checks, to use within 12 months of purchase. Get 4 · $159"].map(w => O.c5OnlyThese(w, ["$1", "$19", "$159"])), [true, true]);
+r = O.c5Offers([base({ id: 30, "App key": "same-day-guitarist" }), base({ id: 31, "App key": "sdg", "Product name as shown": "Same Day Guitarist" }), base({ id: 32, "App key": "sdg2", "App name": "Same-Day Guitarist" })]);
+eq("23. Same Day Guitarist is never copied, whatever its key (Cliff, 22 Dec 2026)", [r.rows.length, r.skipped.map(s => [s.row, s.why])], [0, [[30, "never in the app"], [31, "never in the app"], [32, "never in the app"]]]);
 console.log(fails ? fails + " FAILED" : "all passed");
 process.exit(fails ? 1 : 0);
