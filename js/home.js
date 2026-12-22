@@ -38,7 +38,7 @@ function renderHome(){
   const weekMin=S.weekMin;
   const signedIn=plSignedIn(), canSign=typeof SYNC_ON!=="undefined" && SYNC_ON;
   /* OB (js/onboard.js): an account that has done nothing yet opens into Day 1, one button */
-  if(typeof LGOnboard!=="undefined" && LGOnboard.showWelcome()){ box.innerHTML=LGOnboard.welcomeHtml(); renderProgressCard(S); return; }
+  if(typeof LGOnboard!=="undefined" && LGOnboard.showWelcome()){ box.innerHTML=(typeof LGMore!=="undefined"?LGMore.homeHtml():"")+LGOnboard.welcomeHtml(); renderProgressCard(S); return; } /* C5: the purchase wait shows on the welcome too */
   const ob=typeof LGOnboard!=="undefined";
   box.innerHTML=`
     <div class="tabhead"><div class="k">${HM_DAYS[wd]} ${now.getDate()} ${HM_MONTHS[now.getMonth()]}</div>
@@ -55,6 +55,7 @@ function renderHome(){
     </div>
     ${ob?LGOnboard.rmNoticeHtml():""}
     ${typeof flTodayCard==="function"?flTodayCard():""}
+    ${typeof LGMore!=="undefined"?LGMore.homeHtml():""}
     ${ob?LGOnboard.lesson1Html("home"):""}
     ${ob?LGOnboard.tcHtml():""}
     ${typeof rtHomeCard==="function"?rtHomeCard():""}
@@ -138,4 +139,4 @@ function renderProgressCard(S){
 }
 
 /* js/core.js switchTab() calls this after a tab is shown. */
-function onTabShown(id){ if(id==="home"||id==="ready") renderHome(); else if(id==="tools") renderTools(); if(typeof LGLessons!=="undefined") LGLessons.shown(id); }
+function onTabShown(id){ if(id==="home"||id==="ready") renderHome(); else if(id==="tools") renderTools(); if(typeof LGLessons!=="undefined") LGLessons.shown(id); if(typeof LGMore!=="undefined") LGMore.shown(id); }
