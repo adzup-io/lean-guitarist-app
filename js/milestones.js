@@ -29,7 +29,7 @@ const MS_LIST=[
   {c:"h10",      g:"Practice time",  t:"10 hours of practice",                face:"10h", say:"Ten hours of practice logged."},
   {c:"h25",      g:"Practice time",  t:"25 hours of practice",                face:"25h", say:"Twenty-five hours of practice logged."},
   {c:"h50",      g:"Practice time",  t:"50 hours of practice",                face:"50h", say:"Fifty hours of practice logged."},
-  {c:"plan21",   g:"Getting better", t:"21-day plan finished",           face:"21",  say:"Every day of the 21-day plan is ticked."},
+  {c:"plan21",   g:"Getting better", t:"Practice plan finished",           face:"21",  say:"Every day of the practice plan is ticked."},
   {c:"campfire", g:"Getting better", t:"Campfire-ready score of 80",     face:"80",  say:"Your campfire-ready score reached 80."},
   {c:"lesson1",  g:"Getting better", t:"First lesson done",              face:"L1",  say:"Your first lesson is done."},
   {c:"lesson10", g:"Getting better", t:"10 lessons done",                face:"L10", say:"Ten lessons done."},
@@ -135,7 +135,7 @@ function msToGo(c,s){
     case "h1": case "h5": case "h10": case "h25": case "h50": {
       const m=Math.max(1,Number(c.slice(1))*60-H), h=Math.floor(m/60), r=m%60;
       return (h?h+" h ":"")+(r||!h?r+" min ":"")+"to go"; }
-    case "plan21": return "Day "+(s.planDone||0)+" of 21 ticked";
+    case "plan21": return (s.planDone||0)+" of 21 practice days ticked";
     case "campfire": return "Score "+(s.score||0)+" of 80";
     case "lesson1": return "Finish any lesson";
     case "lesson10": return (s.lessons||0)+" of 10 lessons done";
@@ -348,7 +348,7 @@ function msRenderSettings(){
     '<p class="sismall ms-left">Monday to Sunday. Pick anything from '+MS_GOAL_MIN+' to '+MS_GOAL_MAX+' minutes; 70 is 10 minutes a day.</p>'+
     '<div class="rmrow"><span id="msPtsLbl">Show my points</span>'+
     '<button type="button" class="rmsw" role="switch" id="msPtsSw" aria-checked="'+d.pts+'" aria-labelledby="msPtsLbl" onclick="msTogglePts()"></button></div>'+
-    '<p class="sismall ms-left">Points show on Home, only to you: 1 for each minute you practise (up to 120 a day), 10 for each day of the 21-day plan you tick, and 25 for each milestone. They never show on any board and are never taken away.</p>'+
+    '<p class="sismall ms-left">Points show on Home, only to you: 1 for each minute you practise (up to 120 a day), 10 for each day of the practice plan you tick, and 25 for each milestone. They never show on any board and are never taken away.</p>'+
     siBtn("Save","msSaveSettings()","","msSaveBtn")+siBtn("Back to the app","closeSignin()","ghost")+
     (signed?'':'<p class="sismall">Saved on this device. Sign in to keep them on every device.</p>');
   g.style.display="flex";

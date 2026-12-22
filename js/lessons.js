@@ -302,7 +302,7 @@ const LGLessons=(()=>{
     box.innerHTML=
       '<div class="tabhead"><div class="k">Lean Guitarist Club</div><h2>Lessons</h2>'+
       '<p>Joakim\'s lessons, step by step. Watch one, play along with the exercises, and tick it off.</p></div>'+
-      (typeof LGCourse!=="undefined"?LGCourse.shelvesHtml():"")+ /* C2: a shelf for each product the player owns, above the club library */
+      (typeof LGMore!=="undefined"?LGMore.coursesHtml():typeof LGCourse!=="undefined"?LGCourse.shelvesHtml():"")+ /* C2: a shelf for each product the player owns; C5: locked cards for the rest, above the club library */
       (library()?"":lockCard("Join the Lean Guitarist Club to open every lesson")+
         (signedIn()&&c.some(l=>l.free)?'<p class="fl-note">Lesson 1 is free to try.</p>':""))+
       (c.length?'<div class="card fl-sum"><b>'+done+' of '+c.length+' lessons done</b><div class="bar"><i style="width:'+Math.round(100*done/c.length)+'%"></i></div>'+
@@ -313,7 +313,8 @@ const LGLessons=(()=>{
       (filt.shelf==="course"&&lv.length>1?chips([[0,"All levels"]].concat(lv.map(n=>[n,"Level "+n])),filt.level,"flLevel"):"")+
       (filt.shelf==="course"&&skills.length>1?chips([["","All skills"]].concat(skills.map(s=>[s,s.charAt(0).toUpperCase()+s.slice(1)])),filt.skill,"flSkill"):"")+
       '<div class="count" id="flCount">'+(shown.length?shown.length+(shown.length===1?" lesson":" lessons"):"")+'</div>'+
-      '<div id="flList">'+(shown.length?groupRows(shown):'<div class="card fl-empty">'+(filt.shelf==="course"?(loaded||list.length?"No lessons match. Try All levels and All skills.":"Loading the lessons..."):esc(sh.empty||""))+'</div>')+'</div>';
+      '<div id="flList">'+(shown.length?groupRows(shown):'<div class="card fl-empty">'+(filt.shelf==="course"?(loaded||list.length?"No lessons match. Try All levels and All skills.":"Loading the lessons..."):esc(sh.empty||""))+'</div>')+'</div>'+
+      (typeof LGMore!=="undefined"?LGMore.linkHtml():""); /* C5: More from Lean Guitarist */
   }
   function groupRows(ls){
     if(filt.shelf!=="course") return ls.map(row).join("");
@@ -351,7 +352,7 @@ const LGLessons=(()=>{
       '<div id="flPlayer">'+(canPlay(l)?(noVideo?"":'<div class="fl-wait">Loading the lesson...</div>'):lockHtml(l,!signedIn()?"signin":(prod?"product":"club")))+'</div>'+
       (canPlay(l)&&noVideo&&!l.vault?'<button class="btn ghost fl-done" id="flDone" type="button" onclick="flToggleDone('+Number(l.id)+')">'+(isDone(l.id)?"&#10003; Done (tap to undo)":"Mark as done")+'</button>':"")+
       (canPlay(l)&&!noVideo?'<div class="fl-meter" id="flMeter"></div><div id="flAsk"></div><button class="btn ghost fl-done" id="flDone" type="button" onclick="flToggleDone('+Number(l.id)+')"></button>':"")+
-      (prod?LGCourse.extrasHtml(l):"")+
+      (prod?LGCourse.extrasHtml(l)+(typeof LGMore!=="undefined"?LGMore.recHtml(l):""):"")+ /* C5: Recommended next */
       (!prod&&typeof LGExercises!=="undefined"?LGExercises.section(l):"")+
       (!prod&&typeof LGLadder!=="undefined"?LGLadder.section(l):"")+ /* FM: the tempo ladder */
       (typeof fpLessonHtml==="function"?fpLessonHtml(l):"")+ /* FP: Practise this and the printables */

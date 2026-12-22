@@ -1,4 +1,4 @@
-// S2 database test: runs docs/sql/003-f3-practice-log.sql, 006-f14-milestones.sql and 008-s2-usage-data.sql in an
+// S2 database test: runs docs/sql/003-f3-practice-log.sql, 006-f14-milestones.sql and 009-s2-usage-data.sql in an
 // in-memory Postgres (PGlite) with stand-ins for Supabase's auth schema, then checks the "Usage data" column:
 // empty to start (not asked yet: the app asks before it tracks), written by a buyer on their own row only, and the other settings left as they were.
 //   cd tests/sql && npm i && node s2-usage-data.test.mjs
@@ -35,7 +35,7 @@ const buyer = { role: 'authenticated', sub: U(1), email: 'buyer@x.com' }, buyer2
 // a player with settings saved before the column existed
 await as(buyer, `insert into public.player_settings (user_id, weekly_goal_min, show_points) values ($1, 90, true)`, [U(1)]);
 
-const s2 = readFileSync(join(ROOT, 'docs', 'sql', '008-s2-usage-data.sql'), 'utf8');
+const s2 = readFileSync(join(ROOT, 'docs', 'sql', '009-s2-usage-data.sql'), 'utf8');
 await db.exec(s2); await db.exec(s2);
 ok(true, 'the SQL runs, and runs again without harm');
 

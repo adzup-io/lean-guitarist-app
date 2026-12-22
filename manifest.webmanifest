@@ -1,7 +1,7 @@
 {
   "name": "Core Chord Formula Toolkit",
   "short_name": "CCF Toolkit",
-  "description": "Your guitar toolkit: 4 chords, 105 songs, strumming patterns, a 21-day practice tracker, finger care, and a campfire-ready checklist.",
+  "description": "Your guitar toolkit: 4 chords, 105 songs, strumming patterns, a daily practice plan, finger care, and a campfire-ready checklist.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

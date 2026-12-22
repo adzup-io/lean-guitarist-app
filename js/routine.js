@@ -269,7 +269,7 @@ function rtRender(){
   if(!rt){
     rtStopStrum();
     const P=rtPlan(rtPlanDay());
-    box.innerHTML=`<div class="card f6-intro"><div class="k">${P.day?`Day ${P.day} of 21`:"All 21 days done"} &middot; 10 minutes</div><h3>${esc(P.task[0])}</h3>
+    box.innerHTML=`<div class="card f6-intro"><div class="k">${P.day?`Practice day ${P.day} of 21`:"All 21 practice days done"} &middot; 10 minutes</div><h3>${esc(P.task[0])}</h3>
       <ol class="f6-list">${RT_STEPS.map((s,i)=>`<li><b>${s.label}</b><span>${rtStepLine(i,P)}</span><em>${s.secs/60} min</em></li>`).join("")}</ol>
       <button class="btn" id="rtStart" onclick="rtStart()">Start the routine</button>
       <p class="f6-note">Each step counts down and moves on by itself. Pause any time; your minutes count toward your streak.</p></div>`;
@@ -280,13 +280,13 @@ function rtRender(){
   if(rtStrumClock&&rtStrumClock.running && !(s&&s.step===2&&rtRunning()&&rtOwner())) rtStopStrum();
   if(rt.done){
     const min=Math.round(total/60), tick=rt.day&&!practiceDone[rt.day];
-    box.innerHTML=`<div class="card f6-result" id="rtDone"><div class="k">Routine done${rt.day?` &middot; day ${rt.day}`:""}</div><div class="f6-big">${min}</div><p>minute${min===1?"":"s"} practised, added to your streak and this week's minutes.</p>
-      ${tick?`<button class="btn" id="rtTick" onclick="rtTickDay()">&#10003; Tick day ${rt.day} done</button>`:rt.day?`<p class="f6-good">Day ${rt.day} is ticked done.</p>`:""}
+    box.innerHTML=`<div class="card f6-result" id="rtDone"><div class="k">Routine done${rt.day?` &middot; practice day ${rt.day}`:""}</div><div class="f6-big">${min}</div><p>minute${min===1?"":"s"} practised, added to your streak and this week's minutes.</p>
+      ${tick?`<button class="btn" id="rtTick" onclick="rtTickDay()">&#10003; Tick practice day ${rt.day} done</button>`:rt.day?`<p class="f6-good">Practice day ${rt.day} is ticked done.</p>`:""}
       <div class="f6-row"><button class="btn ghost" id="rtDrillRes" onclick="drillOpen('${P.pair}',false)">See your drill scores</button><button class="btn ghost" id="rtClose" onclick="rtClose()">Back to Home</button></div></div>`;
     return;
   }
   const i=s.step, running=rtRunning();
-  box.innerHTML=`<div class="f6-head"><div class="k">${rt.day?`Day ${rt.day}`:"Free play"} &middot; step ${i+1} of ${RT_STEPS.length}</div><h3>${RT_STEPS[i].label}</h3></div>
+  box.innerHTML=`<div class="f6-head"><div class="k">${rt.day?`Practice day ${rt.day}`:"Free play"} &middot; step ${i+1} of ${RT_STEPS.length}</div><h3>${RT_STEPS[i].label}</h3></div>
     <ol class="f6-stepbar">${RT_STEPS.map((x,j)=>`<li class="${j<i?"done":j===i?"now":""}"><span>${j<i?"&#10003;":j+1}</span>${x.label}</li>`).join("")}</ol>
     <div class="card f6-now">
       <div class="f6-big" id="rtClock" aria-live="off">${rtFmt(s.left)}</div>
@@ -301,7 +301,7 @@ function rtStepLine(i,P){
   const pairTxt=typeof drPairName==="function"?drPairName(P.pair):P.pair;
   return i===0?"Every string, guitar in hand":i===1?pairTxt+", then the 1-minute drill":i===2?(P.pat?esc(P.pat.name):"Strum")+" on "+P.chord:(P.song?esc(P.song.title):esc(P.task[1]));
 }
-function rtTickDay(){ if(rt&&rt.day&&!practiceDone[rt.day]){ toggleDay(rt.day); if(typeof toast==="function") toast("Day "+rt.day+" ticked. Nice work"); } rtRender(); }
+function rtTickDay(){ if(rt&&rt.day&&!practiceDone[rt.day]){ toggleDay(rt.day); if(typeof toast==="function") toast("Practice day "+rt.day+" ticked. Nice work"); } rtRender(); }
 
 /* ============ HOME ============ */
 /* js/home.js puts this card under Today's practice. */

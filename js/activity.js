@@ -4,7 +4,7 @@
 
    Who is recorded: only a player who is signed in, is on the buyer list, and has said yes to
    "Usage data" (asked once at first sign-in, off until a yes; the switch is on the Account screen; saved in public.player_settings.usage_data,
-   docs/sql/008-s2-usage-data.sql). Until all three are known, PostHog's library is not even
+   docs/sql/009-s2-usage-data.sql). Until all three are known, PostHog's library is not even
    loaded, so nothing leaves the phone. Signed out, or the switch off: nothing is sent.
 
    This file loads PostHog itself (project 630321, US Cloud; the project key is a public,
