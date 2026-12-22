@@ -204,6 +204,7 @@ const signIn = async (a, id = UID, email = "buyer@example.com") => { await a.run
   const bs = a.ctx.LGActivity._beforeSend({ event: "$identify", properties: { $set: { email: "x@y.com", name: "Sam", plan: "club" } }, $set_once: { first_name: "Sam" } });
   ok(!("email" in bs.properties.$set) && !("name" in bs.properties.$set) && bs.properties.$set.plan === "club" && !("first_name" in bs.$set_once), "person properties: email and name are dropped");
   ok(bs.properties.$geoip_disable === true && a.caps().length > 0 && a.caps().every((c) => c[2].$geoip_disable === true) && a.ctx.LGActivity._beforeSend({ event: "$pageview" }).properties.$geoip_disable === true, "every event tells PostHog not to work out a location from the IP address");
+  ok(a.ctx.LGActivity._config().request_batching === false, "no event waits in a queue that could be sent after the switch goes off");
   ok(a.ctx.LGActivity._clean("Signed in as SAM.Smith+lg@Example.co.uk today") === "Signed in as [email] today", "an email inside text is taken out");
   {
     const tok = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ4In0.sig";
@@ -230,6 +231,7 @@ const signIn = async (a, id = UID, email = "buyer@example.com") => { await a.run
   let before = a.caps().length;
   a.run(`LGActivity.toggleUsage()`); await tick();
   ok(a.ctx.LGActivity.usageOn() === false && a.count("opt_out") === 1 && a.calls.filter((c) => c[0] === "rec" && c[1] === "stop").length >= 1, "Usage data off: PostHog is told to stop and the recording stops");
+  ok(a.ctx.LGActivity._beforeSend({ event: "$snapshot", properties: {} }) === null, "Usage data off: a recording piece the library hands over at the stop is not let out");
   ok(a.srv.saved.length === 1 && a.srv.saved[0].user_id === UID && a.srv.saved[0].usage_data === false && Object.keys(a.srv.saved[0]).length === 2, "the choice is saved to the account: the player's row and usage_data only", JSON.stringify(a.srv.saved));
   ok(JSON.parse(a.ctx.localStorage.getItem("lg_usage:" + UID)).dirty === false, "once saved, the phone's copy is marked saved");
   a.run(`plAdd("timer", 60); switchTab("songs"); LGActivity.lessonPaused(7); dr.phase="run"; drFinish();`);

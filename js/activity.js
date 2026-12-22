@@ -59,6 +59,7 @@
   let needAsk=false;                  /* this player has never answered the question: it is on screen, nothing is loaded */
   let hold=false;                     /* events wait only for a signed-in buyer, from the buyer check passing until the choice is known and PostHog has started; nothing from before sign-in is kept */
   let openedFor=null, sentN=0, checkedAt=0;
+  let stopped=false;                  /* true from the moment sending must stop */
   let outN=0, attempt=0; const OUT_CAP=3000;
   const EVENT_CAP=600;                /* the most app events one visit sends (a stuck control or a loop cannot run up PostHog usage) */
 
@@ -78,6 +79,7 @@
   const PERSON_KEYS=/^(email|\$email|name|\$name|first_name|last_name|phone)$/i;
   function beforeSend(ev){
     if(!ev) return ev;
+    if(stopped) return null;          /* switched off or signed out: see halt() */
     if(++outN>OUT_CAP) return null;   /* everything PostHog sends in one visit, its own tap records included */
     /* PostHog works out a city, postcode and map position from the IP address unless told not to: the
        privacy policy does not name a location, so every event says no (found in PostHog, 22 Dec 2026) */
@@ -162,6 +164,7 @@
     return { api_host:PH_HOST, defaults:"2026-05-30", person_profiles:"identified_only",
       before_send:beforeSend, mask_all_element_attributes:true, mask_all_text:true,   /* taps are recorded without the text of what was tapped */
       advanced_disable_flags:true, advanced_disable_decide:true,
+      request_batching:false,   /* each event goes at once: a queue would still be sent up to 3 seconds after the switch went off */
       disable_session_recording:true,   /* no visit is recorded unless sample() picks it (1 in 5) */
       enable_recording_console_log:false,   /* the project has console capture on; the app's own log lines are not for PostHog */
       session_recording:{maskAllInputs:true, maskTextSelector:"*", maskAttributeFn:hideAttr} };   /* recordings show the screens and the taps with every piece of text hidden: text a player typed is shown back in many places (own songs, setlist, notes) */
@@ -185,6 +188,7 @@
       starting=null;
       if(!mine()){ if(who && who!==id && usageOn===true) begin(who); return; }   /* another player signed in while the library was loading */
       const p=window.posthog; if(!p || typeof p.init!=="function") return;
+      stopped=false;
       if(!p.__loaded){ remoteConfig(); p.init(PH_KEY,config()); }
       /* a player who switched it off, or a sign-out, on this phone earlier */
       try{ if(typeof p.has_opted_out_capturing==="function" && p.has_opted_out_capturing()) p.opt_in_capturing({captureEventName:false}); }catch(_){}
@@ -201,6 +205,9 @@
   }
   /* Stops sending from this phone: the switch went off, or the player signed out. */
   function halt(reset){
+    /* first of all: PostHog's library hands over the recording it still holds when it is stopped or opted
+       out, so a recorded visit sent one more piece after the switch went off (found 22 Dec 2026) */
+    stopped=true;
     gen++; queue=[]; sampledFor="";
     const p=ph(), was=ready; ready=false;
     if(!p || (!was && !p.__loaded)) return;
