@@ -166,6 +166,7 @@
     return { api_host:PH_HOST, defaults:"2026-05-30", person_profiles:"identified_only",
       before_send:beforeSend, mask_all_element_attributes:true, mask_all_text:true,   /* taps are recorded without the text of what was tapped */
       advanced_disable_flags:true, advanced_disable_decide:true,
+      persistence_name:"lg_app",   /* the app's own storage name: the website uses the same project, and under the shared name the app would read the website's cookie and join a player's website visits to their account number (found 23 Dec 2026) */
       cross_subdomain_cookie:false,   /* the account number stays with the app: by default its cookie goes to every leanguitarist.com address, the website too, even with the switch off */
       request_batching:false,   /* each event goes at once: a queue would still be sent up to 3 seconds after the switch went off */
       disable_session_recording:true,   /* no visit is recorded unless sample() picks it (1 in 5) */

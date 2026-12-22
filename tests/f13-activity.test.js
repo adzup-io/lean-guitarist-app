@@ -113,7 +113,7 @@ const signIn = async (a, id = UID, email = "buyer@example.com") => { await a.run
   ok(a.scripts.length === 1 && /us-assets\.i\.posthog\.com\/static\/1\.467\.5\/array\.js$/.test(a.scripts[0]), "a signed-in buyer with Usage data on: the library is loaded, once", JSON.stringify(a.scripts));
   const init = a.calls.find((c) => c[0] === "init"), cfg = init && init[2];
   ok(init && /^phc_/.test(init[1]) && cfg.api_host === "https://us.i.posthog.com" && cfg.person_profiles === "identified_only" && typeof cfg.before_send === "function"
-    && cfg.session_recording.maskAllInputs === true && cfg.session_recording.maskTextSelector === "*" && cfg.mask_all_text === true && cfg.mask_all_element_attributes === true && cfg.advanced_disable_flags === true && cfg.cross_subdomain_cookie === false && cfg.disable_session_recording === true,
+    && cfg.session_recording.maskAllInputs === true && cfg.session_recording.maskTextSelector === "*" && cfg.mask_all_text === true && cfg.mask_all_element_attributes === true && cfg.advanced_disable_flags === true && cfg.cross_subdomain_cookie === false && cfg.persistence_name === "lg_app" && cfg.disable_session_recording === true,
     "it starts with every event checked before sending, typed input and every piece of text hidden in recordings, taps recorded without their text, and the flags setting off");
   const reg = a.calls.find((c) => c[0] === "register");
   ok(reg && reg[1].brand === "LEA112" && reg[1].site === "member-toolkit", "every event carries the brand and the site", JSON.stringify(reg));

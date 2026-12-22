@@ -82,8 +82,8 @@ try {
   row(!rest.includes(MARK), 'Other events: no marker word');
   const taps = [...A.events, ...B.events].filter(e => e.event === '$autocapture');
   row(taps.length > 4 && !/"\$el_text"|"\$?text":/.test(JSON.stringify(taps)), 'Button taps are sent, without the words on the button', `${taps.length} taps`);
-  const wide = (await A.ctx.cookies()).filter(c => /posthog/.test(c.name) && c.domain.startsWith('.'));
-  row(!wide.length, 'No PostHog cookie is shared with other addresses', wide.map(c => c.domain).join(', '));
+  const jar = (await A.ctx.cookies()).filter(c => /^ph_/.test(c.name));
+  row(jar.length > 0 && jar.every(c => c.name === 'ph_lg_app' && !c.domain.startsWith('.')), "PostHog's cookie has the app's own name and stays on the app's address", jar.map(c => c.name + ' ' + c.domain).join(', '));
   const email = await A.p.evaluate(() => sbUser.email), all = JSON.stringify([A.events, B.events]);
   row(!all.includes(email) && !/eyJ[A-Za-z0-9_-]{20,}\./.test(all), 'No email and no sign-in token in anything sent, recordings included');
   const st = await A.p.evaluate(async () => { const r = await sb.from('player_stats').select('*').limit(1); return { status: r.status, code: r.error && r.error.code, msg: r.error && r.error.message, rows: r.data && r.data.length }; });
