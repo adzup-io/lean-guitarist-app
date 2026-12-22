@@ -63,11 +63,11 @@ Waves: C0 and C1 at once; C2 when both are done; C3, C4 and C5 when C2 is live.
 ## 4. Data
 
 - `access.product_keys text[]` (C0, `docs/sql/006-c0-products-owned.sql`): what each buyer owns, one key
-  per product: `core-chord-formula`, `finger-autopilot`, `rhythm-range-system`, `same-day-guitarist`,
+  per product: `core-chord-formula`, `finger-autopilot`, `rhythm-range-system`,
   `1-on-1-coaching`, and for any product sold later its name in lower case with dashes. Written by the
   copy job `WvxWqs9KksQIG7fd` from Baserow Events (table 858, Kind Purchase and Refund); the rules are in
-  `tools/n8n/c0-owned-products.js`. An order refunded in full gives nothing; a Same Day Guitarist order
-  also gives `core-chord-formula`; the club is not a product (club access stays `club_until`). A refund
+  `tools/n8n/c0-owned-products.js`. An order refunded in full gives nothing; Same Day Guitarist is not
+  a product in the app (Cliff, 22 Dec 2026) and its order gives `core-chord-formula` only; the club is not a product (club access stays `club_until`). A refund
   that cannot be tied to an order, or whose order has no usable amount, removes nothing and is listed in
   the job's output for a person. When the purchases cannot be read the job leaves the column as it was.
 - `public.owns_product(p_product text) returns boolean` (C0): does the signed-in player own this product.

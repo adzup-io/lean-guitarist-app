@@ -13,8 +13,9 @@
    - an order refunded in full owns nothing; a part refund keeps the order (and is listed); a refund
      that cannot be matched or measured never removes anything: it is listed for a person;
    - the club is not a product here: club access stays club_until;
-   - a Same Day Guitarist order also gives Core Chord Formula: GHL tagged every such buyer "ccf
-     sale" and opened the course to them, and C0 never takes away access a buyer has today;
+   - Same Day Guitarist is not a product in the app (Cliff, 22 Dec 2026: "Remove Same day guitarist
+     from the app"): its order gives Core Chord Formula only, which GHL opened to every such buyer
+     (tag "ccf sale"), so nobody loses the course;
    - a buyer whose app email differs from the order's email (a typo fixed in GHL) owns what the
      order's email owns: c0AddSameBuyer, with the pairs kept in the n8n node, never in this
      public repository. */
@@ -22,7 +23,7 @@
 // ---- shared (pasted into n8n) ----
 const C0_ALIASES = new Map([['ccf', 'core-chord-formula'], ['ccf - core chord formula', 'core-chord-formula']]);
 const C0_NOT_PRODUCTS = new Set(['lean-guitarist-club']);
-const C0_ALSO_GIVES = new Map([['same-day-guitarist', ['core-chord-formula']]]);
+const C0_GIVES_INSTEAD = new Map([['same-day-guitarist', ['core-chord-formula']]]);
 const C0_NUM = '(?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d+)?'; // 47, 31.50, 1,299.00
 const C0_PRICE_END = new RegExp('\\s*(?:@\\s*(?:us|a)?\\$?\\s*' + C0_NUM + '|(?:us|a)?\\$\\s*' + C0_NUM + '|' + C0_NUM + '\\s*(?:usd|aud))\\s*(?:usd|aud)?$');
 function c0ProductKey(part) {
@@ -41,7 +42,7 @@ function c0ProductKeys(name) {
   for (const part of String(name || '').split('+')) {
     const k = c0ProductKey(part);
     if (!k || C0_NOT_PRODUCTS.has(k)) continue;
-    for (const x of [k, ...(C0_ALSO_GIVES.get(k) || [])]) if (!keys.includes(x)) keys.push(x);
+    for (const x of (C0_GIVES_INSTEAD.get(k) || [k])) if (!keys.includes(x)) keys.push(x);
   }
   return keys;
 }
