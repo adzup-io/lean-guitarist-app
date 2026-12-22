@@ -2545,15 +2545,26 @@ try {
   await p.evaluate(() => { localStorage.removeItem('lg_c5_late'); localStorage.setItem('lg_c5_trip', JSON.stringify({ key: 'rhythm-range-system', at: Date.now() - 91 * 60000, user: sbUser.id })); LGMore.onReturn(); }); await sleep(300);
   const lOld = { ...(await lateRow()), trip: await p.evaluate(() => localStorage.getItem('lg_c5_trip')) };
   row(!lOld.wait && /Already paid\?/.test(lOld.late) && !lOld.trip, 'Offers: back after more than 90 minutes, no wait, and "Already paid?" on the card', JSON.stringify(lOld));
-  const lWho = await p.evaluate(() => { const s = sbUser; const at = () => { LGMore.redraw(); return !!document.querySelector('#t-more .c5-late'); }; sbUser = { ...s, id: 'someone-else' }; const other = at(); sbUser = s; const mine = at(); const k = 'lg_c5_late', kept = localStorage.getItem(k); const m = JSON.parse(kept); Object.keys(m).forEach(x => { m[x] = Date.now() - 25 * 3600000; }); localStorage.setItem(k, JSON.stringify(m)); const old = at(); localStorage.setItem(k, kept); return { other, mine, old, again: at() }; });
-  row(!lWho.other && lWho.mine && !lWho.old && lWho.again, 'Offers: "Already paid?" shows only to the player who went to the checkout, and for 24 hours', JSON.stringify(lWho));
+  const lWho = await p.evaluate(async () => {
+    const s = sbUser, k = 'lg_c5_late', card = () => { LGMore.redraw(); const c = document.querySelector('#t-more .c5-card[data-offer="rhythm-range-system"]'); return { card: !!(c && c.querySelector('a.c5-btn')), late: !!(c && c.querySelector('.c5-late')) }; };
+    sbUser = { ...s, id: 'someone-else' }; await LGClub.refresh(); await LGCourse.load(true); const other = card();
+    sbUser = s; await LGClub.refresh(); await LGCourse.load(true); const mine = card();
+    const kept = localStorage.getItem(k), m = JSON.parse(kept); Object.keys(m).forEach(x => { m[x] = Date.now() - 25 * 3600000; });
+    localStorage.setItem(k, JSON.stringify(m)); const old = card(); localStorage.setItem(k, kept); return { other, mine, old };
+  });
+  row(lWho.other.card && !lWho.other.late && lWho.mine.late && lWho.old.card && !lWho.old.late, 'Offers: "Already paid?" shows only to the player who went to the checkout, and for 24 hours', JSON.stringify(lWho));
+  keys = ['core-chord-formula', 'finger-autopilot']; await show('more');
   await p.evaluate(() => flOpen(81)); await sleep(300);
-  const lRec = await txt('#c5Rec');
-  row(!lRec, 'Offers: Recommended next does not sell a course whose order may still be coming', lRec || 'none');
-  keys = ['finger-autopilot', 'rhythm-range-system'];
-  await p.evaluate(() => { switchTab('more'); localStorage.setItem('lg_c5_trip', JSON.stringify({ key: 'rhythm-range-system', at: Date.now() - 90 * 60000 + 600, user: sbUser.id })); localStorage.removeItem('lg_c5_late'); LGMore.onReturn(); }); await sleep(1500);
+  const recNow = () => p.evaluate(() => { const r = document.getElementById('c5Rec'); return r ? r.innerText.replace(/\s+/g, ' ').trim() : 'no slot'; });
+  const lRec = await recNow();
+  await p.evaluate(() => { localStorage.removeItem('lg_c5_late'); LGMore.redraw(); }); const lRecAfter = await recNow();
+  row(lRec === '' && /Rhythm Range System/.test(lRecAfter), 'Offers: Recommended next does not sell a course whose order may still be coming, and does again after', JSON.stringify([lRec, lRecAfter.slice(0, 60)]));
+  // the order arrives after the last timed check: only the look at the end of the wait can find it
+  await p.evaluate(() => { switchTab('more'); localStorage.setItem('lg_c5_trip', JSON.stringify({ key: 'rhythm-range-system', at: Date.now() - 90 * 60000 + 2500, user: sbUser.id })); LGMore.onReturn(); }); await sleep(1200);
+  const lBefore = await p.evaluate(() => !!document.querySelector('#t-more .c5-wait'));
+  keys = ['core-chord-formula', 'finger-autopilot', 'rhythm-range-system']; await sleep(2800);
   const lLast = await p.evaluate(() => ({ late: localStorage.getItem('lg_c5_late'), own: !!document.querySelector('#t-more .c5-card.c5-own[data-offer="rhythm-range-system"]') }));
-  row(!lLast.late && lLast.own, 'Offers: an order that arrived by the end of the wait opens the course, with no "Already paid?"', JSON.stringify(lLast));
+  row(lBefore && !lLast.late && lLast.own, 'Offers: an order that arrived by the end of the wait opens the course, with no "Already paid?"', JSON.stringify({ waiting: lBefore, ...lLast }));
   await show('more');
   const lOwn = await p.evaluate(() => !!document.querySelector('#t-more .c5-late'));
   row(!lOwn, 'Offers: once the course is owned, "Already paid?" goes', String(lOwn));
