@@ -19,7 +19,9 @@ const AS_CFG={
   live:true,
   single:{price:"$47", url:"https://api.leadconnectorhq.com/widget/bookings/teacher-check"},   /* Joakim's GHL calendar, $47 at booking */
   pack:{price:"$159", url:"https://link.fastpaydirect.com/payment-link/6b0e5ba921a48a3872d2add4"}, /* 4 teacher checks, within 12 months */
-  gcr:{price:"$637", url:"https://link.fastpaydirect.com/payment-link/6b0e5e3821a48a3872d2addf"}, /* The Guitar Coaching Room, 13 weeks */
+  /* The Guitar Coaching Room, 13 weeks. url null = "Opening soon" until Joakim sends the group teacher, times and Zoom
+     (Cliff, 23 Dec 2026). Its checkout, to put back then: https://link.fastpaydirect.com/payment-link/6b0e5e3821a48a3872d2addf */
+  gcr:{price:"$637", url:null},
   leaveUrl:"https://n8n.srv895579.hstgr.cloud/webhook/lea112-club-leave-4b7e2d19", /* pause or cancel: n8n tags the contact and gives the team a task */
   help:"info@leanguitarist.com",
   checkpoints:[10,44,112,153,193,209,234,259]

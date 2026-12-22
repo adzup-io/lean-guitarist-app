@@ -1264,7 +1264,7 @@ try {
   await p.evaluate(() => closeSignin());
   await p.evaluate(() => { LGAssess.cfg.live = true; asOpen(); }); await sleep(200);
   const links = await p.evaluate(() => [...document.querySelectorAll('#siBody a.as-btn')].map(a => a.href + ' ' + a.target));
-  row(links.length === 3 && links.every(x => / _blank$/.test(x)) && /bookings\/teacher-check _/.test(links[0]) && /payment-link/.test(links[1]) && /6b0e5e3821a48a3872d2addf/.test(links[2]), 'Teacher check: switched on, each button goes to its booking page or checkout in a new tab', links.join(' | '));
+  row(links.length === 2 && links.every(x => / _blank$/.test(x)) && /bookings\/teacher-check _/.test(links[0]) && /payment-link/.test(links[1]) && !links.some(x => /6b0e5e3821a48a3872d2addf/.test(x)) && (await p.evaluate(() => [...document.querySelectorAll('#siBody button.as-btn')].some(b => b.disabled && /Opening soon/.test(b.innerText)))), 'Teacher check: switched on, each button goes to its booking page or checkout in a new tab', links.join(' | '));
   await p.tap('#siBody button.ghost:has-text("Not now")'); await sleep(200);
   row(!(await gate()), 'Teacher check: Not now closes the sheet', 'closed');
   await p.evaluate(() => { LGAssess.cfg.live = false; });
