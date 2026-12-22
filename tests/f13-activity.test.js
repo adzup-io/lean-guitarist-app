@@ -143,7 +143,7 @@ const signIn = async (a, id = UID, email = "buyer@example.com") => { await a.run
   ok(ev.points_switched && ev.points_switched.on === true, "points_switched with on or off", JSON.stringify(ev.points_switched));
 
   // ---------- S2: the new events ----------
-  const lastOf = (name) => { const c = a.caps().filter((x) => x[1] === name).pop(); if (!c) return null; const o = Object.assign({}, c[2]); delete o.$current_url; return o; };
+  const lastOf = (name) => { const c = a.caps().filter((x) => x[1] === name).pop(); if (!c) return null; const o = Object.assign({}, c[2]); delete o.$current_url; delete o.$geoip_disable; return o; };
   const n = (name) => a.caps().filter((x) => x[1] === name).length;
   // screens
   a.run(`switchTab("drill")`);
