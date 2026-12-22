@@ -70,6 +70,20 @@ const browser = await chromium.launch({
 });
 let held = 0;
 const heldHosts = new Set();
+// C5 (pull request 22): the app on that branch reads its teacher check prices from public.offers, and the preview check
+// runs this file. The app on main does not read the table, so nothing changes there.
+// The offers the walk sees (public.offers, filled by n8n from the Baserow Offers list). Made-up words and
+// prices for the courses (the test checks the app shows what the table says, not the real prices); the
+// teacher check offers carry their real buy links, which section 6 checks.
+const OFFERS_FIX = [
+  { key: 'core-chord-formula', name: 'Core Chord Formula', line: 'The beginner course.', button: 'Get it · $67', note: null, price: 67, checkout_url: 'https://example.com/ct-ccf', picture_url: null, sort: 1 },
+  { key: 'finger-autopilot', name: 'Finger Autopilot', line: 'Finger drills.', button: 'Get it · $47', note: null, price: 47, checkout_url: 'https://example.com/ct-fa', picture_url: null, sort: 2 },
+  { key: 'rhythm-range-system', name: 'Rhythm Range System', line: 'Strum patterns.', button: 'Get it · $27', note: null, price: 27, checkout_url: 'https://example.com/ct-rrs', picture_url: null, sort: 3 },
+  { key: 'club', name: 'Lean Guitarist Club', line: 'The full lesson library.', button: 'Try 7 days for $1', note: 'Then $19 a month.', price: 19, checkout_url: 'https://leanguitarist.com/club-checkout', picture_url: null, sort: 4 },
+  { key: 'teacher-check', name: 'Teacher check', line: '45 minutes on Zoom.', button: 'Book · $47', note: null, price: 47, checkout_url: 'https://api.leadconnectorhq.com/widget/bookings/teacher-check', picture_url: null, sort: 5 },
+  { key: 'teacher-check-4', name: '4 teacher checks', line: 'Within 12 months.', button: 'Get 4 · $159', note: null, price: 159, checkout_url: 'https://link.fastpaydirect.com/payment-link/6b0e5ba921a48a3872d2add4', picture_url: null, sort: 6 },
+  { key: 'coaching-room', name: 'The Guitar Coaching Room', line: '13 weeks of live coaching.', button: 'Join · $637', note: null, price: 637, checkout_url: 'https://link.fastpaydirect.com/payment-link/6b0e5e3821a48a3872d2addf', picture_url: null, sort: 7 },
+];
 // Supabase's answers for the pretend buyer: the buyer check finds the email, the account has no saved
 // progress yet, every save is accepted (and counted as held back). Nothing is sent to Supabase.
 const WALK_LESSONS = [
@@ -94,6 +108,7 @@ function buyerAnswer(req) {
   const one = /vnd\.pgrst\.object/.test(req.headers()['accept'] || '');
   // FL: the library the walk sees (the pretend buyer is not in the club: lesson 1 is free, the rest locked)
   if (m === 'GET' && table === 'lessons') return json(200, WALK_LESSONS);
+  if (m === 'GET' && table === 'offers') return json(200, OFFERS_FIX); // C5
   if (table === 'lesson_play') return json(200, { ok: false, reason: 'club' });
   if (table === 'lesson_progress_save') { let b = {}; try { b = JSON.parse(req.postData() || '{}'); } catch (_) {} return json(200, { lesson_id: b.p_lesson, position_s: b.p_position || 0, seen: b.p_seen || '', watched_s: 0, done_at: null }); }
   // S2: the pretend buyer answered the "Help us make the app better?" question before ("Not now"), so its card
@@ -1214,7 +1229,7 @@ try {
   await p.route(/\/rest\/v1\/rpc\/lesson_play/, r => { held++; return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, signed: true, expires: Math.floor(Date.now() / 1000) + 21600, url: 'https://iframe.mediadelivery.net/embed/825533/as-test?token=x&expires=1' }) }); });
   await p.route(/iframe\.mediadelivery\.net\//, r => r.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>test player</title>' }));
   await p.route(/assets\.mediadelivery\.net\/playerjs\//, r => r.fulfill({ status: 200, contentType: 'text/javascript', body: 'window.playerjs={Player:function(){var h={};return {on:function(e,f){h[e]=f;if(e==="ready")setTimeout(f,0);},off:function(){},setCurrentTime:function(){}};}};' }));
-  const signIn = () => p.evaluate(async () => { sbUser = { id: 'as-test-user', email: 'as-test@example.com' }; accessOk = true; localStorage.removeItem('lg_as_skip:as-test-user'); LGAssess._clearSkips(); await LGClub.refresh(); await LGLessons.load(true); await LGLessons.loadProg(true); renderHome(); });
+  const signIn = () => p.evaluate(async () => { sbUser = { id: 'as-test-user', email: 'as-test@example.com' }; accessOk = true; localStorage.removeItem('lg_as_skip:as-test-user'); LGAssess._clearSkips(); await LGClub.refresh(); if (typeof LGMore !== 'undefined') await LGMore.load(true); await LGLessons.load(true); await LGLessons.loadProg(true); renderHome(); });
   const txt = sel => p.evaluate(s => { const e = document.querySelector(s); return e ? e.innerText.replace(/\s+/g, ' ').trim() : ''; }, sel);
   const gate = () => p.evaluate(() => getComputedStyle(document.getElementById('loginGate')).display !== 'none');
 
@@ -2294,6 +2309,7 @@ try {
   const ownedLessons = () => CCF.filter(l => keys.includes(l.product)).concat(FA.filter(l => keys.includes(l.product)));
   const findLesson = id => ownedLessons().concat(CLUB).find(l => l.id === id);
   await p.route(/\/rest\/v1\/rpc\/my_products/, r => r.request().method() === 'OPTIONS' ? J(r, 200, {}) : J(r, 200, keys));
+  await p.route(/\/rest\/v1\/offers/, r => J(r, 200, [])); // the shelves on their own: C5's offer cards are tested in that pull request
   await p.route(/\/rest\/v1\/lessons\?/, r => {
     if (r.request().method() === 'OPTIONS') return J(r, 200, {});
     const productQuery = /product=not\.is\.null/.test(r.request().url());
