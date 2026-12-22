@@ -106,14 +106,31 @@ function c2Cards(results) {
   }
   return { rows, skipped };
 }
+/* Two club lessons are held out of the library: exercises 121 to 123 and exercise 127A (Cliff, 29 Nov
+   and 1 Dec 2026; adzup-framework LEA112_LGC_Product_Info.md, "Rights"). Added 23 Dec 2026: held by
+   exercise, so every copy of a card is held, not only the rows listed in private.lesson_holds. A held
+   card is sent as "Held": lessons_sync publishes a club card only when it is "Hosted", so it leaves the
+   library and members' progress is kept. */
+const C2_HELD_EXERCISES = ['121 to 123', '127a'];
+function c2HoldLessons(rows) {
+  for (const row of rows) {
+    const ex = String(row.exercises || '').trim().toLowerCase().replace(/\s+/g, ' ');
+    if (!row.product && row.status === 'Hosted' && C2_HELD_EXERCISES.includes(ex)) row.status = 'Held';
+  }
+  return rows;
+}
 // ---- shared end ----
 
-/* The node's own lines, after the shared block:
+/* The node's own lines, after the shared block (its comments left out):
    const read = [];
    for (const it of $('Read lesson cards').all()) for (const r of (it.json.results || [])) read.push(r);
-   const { rows, skipped } = c2Cards(read);
+   const unknown = read.filter(r => String(c2One(r.Brand) || '') === 'LEA112' && c2Product(c2One(r.Course)) === undefined).map(r => r.id);
+   if (unknown.length) throw new Error('Lesson cards with a Course that is neither "' + C2_CLUB_COURSE + '" nor ' + C2_PRODUCTS.join(', ') + ' (Baserow table 876 rows ' + unknown.join(', ') + '). Fix the Course, or add the product to C2_PRODUCTS; nothing was written.');
+   const made = c2Cards(read);
+   const rows = c2HoldLessons(made.rows);
+   const products = rows.filter(r => r.product).length;
    if (rows.length < 10) throw new Error('Only ' + rows.length + ' Lean Guitarist lesson cards read from Baserow table 876 (' + read.length + ' rows). Expected 10 or more, so nothing was written.');
-   return [{ json: { p_rows: rows, cards: rows.length, read: read.length, skipped } }];
+   return [{ json: { p_rows: rows, cards: rows.length, read: read.length, products } }];
 */
 
-if (typeof module !== 'undefined') module.exports = { c2Product, c2Words, c2Downloads, c2Cards, c2Key, C2_PRODUCTS, C2_CLUB_COURSE };
+if (typeof module !== 'undefined') module.exports = { c2Product, c2Words, c2Downloads, c2Cards, c2HoldLessons, c2Key, C2_PRODUCTS, C2_CLUB_COURSE };
