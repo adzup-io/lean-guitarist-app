@@ -62,7 +62,7 @@ const evs = d => d.sent.flatMap(s => s.events);
 const named = (d, n) => evs(d).filter(e => e.event === n);
 const note = (what, d = '') => { out.push('NOTE ' + what + (d ? '  ' + d : '')); console.log(out[out.length - 1]); };
 const flush = async d => { await d.p.evaluate(() => window.posthog && posthog.flush && posthog.flush()).catch(() => {}); await sleep(3000); };
-const libTag = d => d.p.evaluate(() => [...document.scripts].filter(s => /posthog\.com\/static\/array/.test(s.src)).length);
+const libTag = d => d.p.evaluate(() => [...document.scripts].filter(s => /posthog\.com\/static\/(?:[\d.]+\/)?array/.test(s.src)).length);
 const micNo = d => d.p.evaluate(() => { try { if (typeof LGMic !== 'undefined' && document.getElementById('micTitle')) LGMic._notNow(); } catch (_) {} });
 const shut = d => d.p.evaluate(() => { try { closeSignin(); } catch (_) {} });
 const tap = async (d, sel) => { const l = d.p.locator(sel).first(); if (!(await l.count())) return false; try { await l.click({ timeout: 5000 }); return true; } catch { return false; } };
