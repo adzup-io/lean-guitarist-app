@@ -192,7 +192,7 @@ const LGMore=(()=>{
 
   /* ---------- Recommended next ---------- */
   function recLine(k,why){
-    const o=offer(k); if(!o||o.soon||owns(k)||hidden(k)||!ready(k)||!signedIn()||(k==="club"&&clubWait())||courseWait(k)) return "";
+    const o=offer(k); if(!o||o.soon||late(k)||owns(k)||hidden(k)||!ready(k)||!signedIn()||(k==="club"&&clubWait())||courseWait(k)) return "";
     return '<div class="card c5-rec" data-offer="'+esc(o.key)+'"><div class="k">Recommended next</div><h3>'+esc(o.name)+'</h3><p>'+esc(why)+'</p>'+
       '<a class="btn ghost c5-btn" href="'+esc(o.url)+'" target="_blank" rel="noopener" onclick="c5Go('+esc(JSON.stringify(o.key))+')" onauxclick="if(event.button===1)c5Go('+esc(JSON.stringify(o.key))+')">'+esc(o.button)+'</a>'+
       (o.note?'<p class="c5-note">'+esc(o.note)+'</p>':"")+'</div>';
@@ -213,14 +213,20 @@ const LGMore=(()=>{
   /* ---------- after a checkout ---------- */
   /* a wait that ended before the order arrived: "Already paid?" on that card for a day */
   function lateAll(){ let m=null; try{ m=JSON.parse(localStorage.getItem(C5_LATE)); }catch(_){} return m&&typeof m==="object"?m:{}; }
-  function late(k){ const e=lateAll()[k]; return !!e&&signedIn()&&e.user===uid()&&Date.now()-e.at<C5_LATE_MS&&!owns(k); }
-  function markLate(t){ if(!t||!t.key||owns(t.key)) return; const m=lateAll(); m[t.key]={at:Date.now(), user:t.user}; try{ localStorage.setItem(C5_LATE,JSON.stringify(m)); }catch(_){} }
+  const lateKey=(u,k)=>u+":"+k; /* per player and course: a shared phone keeps each player's own */
+  function late(k){ const at=signedIn()?Number(lateAll()[lateKey(uid(),k)]):0; return at>0&&Date.now()-at<C5_LATE_MS&&!owns(k); }
+  function markLate(t){
+    if(!t||!t.key||!t.user||(t.user===uid()&&owns(t.key))) return;
+    const m=lateAll(); Object.keys(m).forEach(x=>{ if(!(Date.now()-Number(m[x])<C5_LATE_MS)) delete m[x]; });
+    m[lateKey(t.user,t.key)]=Date.now(); try{ localStorage.setItem(C5_LATE,JSON.stringify(m)); }catch(_){}
+  }
   function trip(){ let t=null; try{ t=JSON.parse(localStorage.getItem(C5_TRIP)); }catch(_){} return t&&t.at&&t.key?t:null; }
   function clearTrip(w){ const t=trip(); if(w&&t&&(t.key!==w.key||t.at!==w.at)) return; /* a newer checkout's trip stays */ try{ localStorage.removeItem(C5_TRIP); }catch(_){} }
   function go(k){
     const c=club();
     if(k==="club"){ if(c&&c.wentToCheckout) c.wentToCheckout(); return; } /* the club has its own waiting card (js/club.js) */
     if(!isCourse(k)) return; /* a teacher check or the Coaching Room is confirmed by email: nothing to wait for here */
+    const was=trip(); if(was&&(was.key!==k||was.user!==uid())) markLate(was); /* only one wait at a time: the course before it says "Already paid?" straight away */
     try{ localStorage.setItem(C5_TRIP,JSON.stringify({key:k, at:Date.now(), user:uid()})); }catch(_){}
   }
   function stopWaiting(redraw){
@@ -251,14 +257,23 @@ const LGMore=(()=>{
     if(signedIn()&&!fresh()){ redrawAll(); load(true); } /* back to a page left open past the prices' age: old buttons go, a fresh read starts */
     const t=trip(), me=uid();
     if(!t) return;
-    if(Date.now()-t.at>=C5_TRIP_MS||(me&&t.user&&t.user!==me)){ if(Date.now()-t.at>=C5_TRIP_MS&&(!me||t.user===me)) markLate(t); clearTrip(); return; } /* too old, or another player's */
+    if(Date.now()-t.at>=C5_TRIP_MS||(me&&t.user&&t.user!==me)){
+      markLate(t); clearTrip(); redrawAll();
+      const c=course(); if(me&&c) c.load(true).then(redrawAll,()=>{}); /* it may have arrived since: then the card opens */
+      return;
+    } /* too old, or another player's */
     if(!me) return; /* sign-in not back yet: the trip waits for it */
     if(owns(t.key)){ if(waiting&&waiting.key===t.key) stopWaiting(); else clearTrip(); return; } /* it arrived another way: the wait ends too */
     if(waiting&&(waiting.key!==t.key||waiting.at!==t.at)){ if(pollTimer){ clearInterval(pollTimer); pollTimer=null; } waiting=null; } /* a newer checkout replaces the wait */
     if(!waiting){ waiting={key:t.key, since:Date.now(), slow:false, user:me, at:t.at}; redrawAll(); }
     if(!pollTimer&&!waiting.slow) pollTimer=setInterval(tick,C5_POLL_MS);
     if(endTimer) clearTimeout(endTimer);
-    endTimer=setTimeout(()=>{ endTimer=null; markLate(waiting&&{key:waiting.key, user:waiting.user}); stopWaiting(); },Math.max(0,t.at+C5_TRIP_MS-Date.now()));
+    endTimer=setTimeout(async()=>{
+      endTimer=null; const w=waiting; if(!w) return;
+      try{ await Promise.race([checkNow(),new Promise(r=>setTimeout(r,8000))]); }catch(_){} /* one last look before the wait ends */
+      if(waiting!==w) return; /* it arrived, or a newer checkout took over */
+      markLate({key:w.key, user:w.user}); stopWaiting();
+    },Math.max(0,t.at+C5_TRIP_MS-Date.now()));
     checkNow();
   }
   function waitHtml(){
