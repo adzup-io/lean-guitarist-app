@@ -79,6 +79,9 @@
   function beforeSend(ev){
     if(!ev) return ev;
     if(++outN>OUT_CAP) return null;   /* everything PostHog sends in one visit, its own tap records included */
+    /* PostHog works out a city, postcode and map position from the IP address unless told not to: the
+       privacy policy does not name a location, so every event says no (found in PostHog, 22 Dec 2026) */
+    ev.properties=Object.assign({},ev.properties,{$geoip_disable:true});
     try{
       if(ev.properties) ev.properties=clean(ev.properties);
       /* person properties too: $initial_current_url holds the sign-in link's #access_token */

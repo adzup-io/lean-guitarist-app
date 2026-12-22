@@ -203,6 +203,7 @@ const signIn = async (a, id = UID, email = "buyer@example.com") => { await a.run
   ok(last.kind === "[email]", "an email in any property is taken out", last.kind);
   const bs = a.ctx.LGActivity._beforeSend({ event: "$identify", properties: { $set: { email: "x@y.com", name: "Sam", plan: "club" } }, $set_once: { first_name: "Sam" } });
   ok(!("email" in bs.properties.$set) && !("name" in bs.properties.$set) && bs.properties.$set.plan === "club" && !("first_name" in bs.$set_once), "person properties: email and name are dropped");
+  ok(bs.properties.$geoip_disable === true && a.caps().length > 0 && a.caps().every((c) => c[2].$geoip_disable === true) && a.ctx.LGActivity._beforeSend({ event: "$pageview" }).properties.$geoip_disable === true, "every event tells PostHog not to work out a location from the IP address");
   ok(a.ctx.LGActivity._clean("Signed in as SAM.Smith+lg@Example.co.uk today") === "Signed in as [email] today", "an email inside text is taken out");
   {
     const tok = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ4In0.sig";

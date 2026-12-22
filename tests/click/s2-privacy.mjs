@@ -64,6 +64,7 @@ try {
   for (const d of [A, B]) {
     const ids = {}; d.events.forEach(e => { const id = (e.properties || {}).distinct_id || e.distinct_id; (ids[id] = ids[id] || []).push(e.event); });
     const strangers = Object.keys(ids).filter(i => i !== d.uid);
+    row(d.events.length && d.events.every(e => (e.properties || {}).$geoip_disable === true), `${d.name}: every event tells PostHog not to work out a location`, `${d.events.length} events`);
     // before identify PostHog gives a visit a random id; $identify joins that id to the account number
     const joined = d.events.filter(e => e.event === '$identify').map(e => e.properties.$anon_distinct_id);
     row(ids[d.uid] && strangers.every(i => joined.includes(i)) && !d.unread, `${d.name}: every event, PostHog's own included, belongs to the account number`, `${(ids[d.uid] || []).length} under it: ${[...new Set(ids[d.uid])].join(', ')}; ${strangers.length ? strangers.map(i => i.slice(0, 8) + '… (joined to it by $identify): ' + [...new Set(ids[i])].join(', ')).join('; ') : 'no other id'}`);
