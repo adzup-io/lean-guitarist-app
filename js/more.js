@@ -11,7 +11,9 @@
    - Recommended next, one at a time and never to an owner: on a Core Chord Formula lesson in Module 3,
      Finger Autopilot; in Module 4, Rhythm Range System; on Home once every lesson is done, the club.
    - After a course checkout: "Waiting for your purchase" on Home and More until the buyer list shows
-     it (checked every 20 seconds for 3 minutes, then on Check again), for 30 minutes at most.
+     it (checked every 20 seconds for 3 minutes, then on Check again), for 90 minutes at most: the order
+     reaches the buyer list through two n8n jobs that each run every 30 minutes. If the wait ends
+     first, the card says "Already paid?" above its button for a day, so nobody pays twice.
    - Core Chord Formula is never priced to a founder or a club member (they have it, or get it).
    Loaded after js/course.js and js/club.js; js/lessons.js, js/home.js and js/assess.js call into it
    only when it is there. */
@@ -20,8 +22,8 @@ const C5_COURSES=["core-chord-formula","finger-autopilot","rhythm-range-system"]
 /* never sold or shown in the app, whatever the Offers list says ("Remove Same day guitarist from the app", Cliff, 22 Dec 2026) */
 const C5_NEVER=["same-day-guitarist"];
 const C5_CACHE="lg_c5_offers", C5_CACHE_MS=3*86400000; /* an old copy is not shown: its prices and links may have changed */
-const C5_TRIP="lg_c5_trip";
-const C5_TRIP_MS=30*60000, C5_POLL_MS=20000, C5_POLL_FOR_MS=180000;
+const C5_TRIP="lg_c5_trip", C5_LATE="lg_c5_late";
+const C5_TRIP_MS=90*60000, C5_LATE_MS=24*3600000, C5_POLL_MS=20000, C5_POLL_FOR_MS=180000;
 const C5_HELP="info@leanguitarist.com";
 /* the module's number in "Module 3: The Unlock (Days 8-14)" -> 3; anything else -> 0 */
 function c5ModuleNo(m){ const x=String(m||"").match(/^\s*Module\s+(\d+)/i); return x?Number(x[1]):0; }
@@ -132,6 +134,7 @@ const LGMore=(()=>{
     return '<div class="card c5-card'+(own?" c5-own":"")+'" data-offer="'+esc(o.key)+'">'+picHtml(o,own)+
       '<div class="c5-body"><h3>'+esc(o.name)+'</h3>'+(extra||'<p>'+esc(o.line)+'</p>')+
       (tip===o.key&&!own?'<p class="c5-tip" role="status">Tap the button below to get it.</p>':"")+
+      (!own&&late(o.key)?'<p class="c5-tip c5-late" role="status">Already paid? Email us at '+esc(C5_HELP)+' before buying again.</p>':"")+
       (own?openBtn(o):'<a class="btn c5-btn" href="'+esc(o.url)+'" target="_blank" rel="noopener" onclick="c5Go('+esc(JSON.stringify(o.key))+')" onauxclick="if(event.button===1)c5Go('+esc(JSON.stringify(o.key))+')">'+esc(o.button)+'</a>'+
         (o.note?'<p class="c5-note">'+esc(o.note)+'</p>':""))+
       '</div></div>';
@@ -204,6 +207,10 @@ const LGMore=(()=>{
   }
 
   /* ---------- after a checkout ---------- */
+  /* a wait that ended before the order arrived: "Already paid?" on that card for a day */
+  function lateAll(){ let m=null; try{ m=JSON.parse(localStorage.getItem(C5_LATE)); }catch(_){} return m&&typeof m==="object"?m:{}; }
+  function late(k){ const e=lateAll()[k]; return !!e&&signedIn()&&e.user===uid()&&Date.now()-e.at<C5_LATE_MS&&!owns(k); }
+  function markLate(t){ if(!t||!t.key||owns(t.key)) return; const m=lateAll(); m[t.key]={at:Date.now(), user:t.user}; try{ localStorage.setItem(C5_LATE,JSON.stringify(m)); }catch(_){} }
   function trip(){ let t=null; try{ t=JSON.parse(localStorage.getItem(C5_TRIP)); }catch(_){} return t&&t.at&&t.key?t:null; }
   function clearTrip(w){ const t=trip(); if(w&&t&&(t.key!==w.key||t.at!==w.at)) return; /* a newer checkout's trip stays */ try{ localStorage.removeItem(C5_TRIP); }catch(_){} }
   function go(k){
@@ -240,14 +247,14 @@ const LGMore=(()=>{
     if(signedIn()&&!fresh()){ redrawAll(); load(true); } /* back to a page left open past the prices' age: old buttons go, a fresh read starts */
     const t=trip(), me=uid();
     if(!t) return;
-    if(Date.now()-t.at>=C5_TRIP_MS||(me&&t.user&&t.user!==me)){ clearTrip(); return; } /* too old, or another player's */
+    if(Date.now()-t.at>=C5_TRIP_MS||(me&&t.user&&t.user!==me)){ if(Date.now()-t.at>=C5_TRIP_MS&&(!me||t.user===me)) markLate(t); clearTrip(); return; } /* too old, or another player's */
     if(!me) return; /* sign-in not back yet: the trip waits for it */
     if(owns(t.key)){ if(waiting&&waiting.key===t.key) stopWaiting(); else clearTrip(); return; } /* it arrived another way: the wait ends too */
     if(waiting&&(waiting.key!==t.key||waiting.at!==t.at)){ if(pollTimer){ clearInterval(pollTimer); pollTimer=null; } waiting=null; } /* a newer checkout replaces the wait */
     if(!waiting){ waiting={key:t.key, since:Date.now(), slow:false, user:me, at:t.at}; redrawAll(); }
     if(!pollTimer&&!waiting.slow) pollTimer=setInterval(tick,C5_POLL_MS);
     if(endTimer) clearTimeout(endTimer);
-    endTimer=setTimeout(()=>{ endTimer=null; stopWaiting(); },Math.max(0,t.at+C5_TRIP_MS-Date.now()));
+    endTimer=setTimeout(()=>{ endTimer=null; markLate(waiting&&{key:waiting.key, user:waiting.user}); stopWaiting(); },Math.max(0,t.at+C5_TRIP_MS-Date.now()));
     checkNow();
   }
   function waitHtml(){

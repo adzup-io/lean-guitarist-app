@@ -2526,6 +2526,22 @@ try {
   row(yours.after && /Open/.test(yours.open) && !/\$47/.test(yours.open) && !yours.lock, 'Offers: a product you own moves to Yours, open, with no price', yours.open.slice(0, 80));
   await p.tap('#t-more .c5-card[data-offer="finger-autopilot"] .c5-btn'); await sleep(300);
   row(/Finger Autopilot/.test(await txt('#t-lesson h2')), 'Offers: Open on an owned course opens its lesson', await txt('#t-lesson h2'));
+  // the wait lasts 90 minutes (two 30-minute jobs bring the order in); when it ends first, the card says "Already paid?" for a day
+  await p.evaluate(() => switchTab('more')); await sleep(200);
+  const lateRow = async () => p.evaluate(() => { const c = document.querySelector('#t-more .c5-card[data-offer="rhythm-range-system"]'); return { late: (c && c.querySelector('.c5-late') || {}).innerText || '', btn: !!(c && c.querySelector('a.c5-btn')), wait: !!document.querySelector('#t-more .c5-wait') }; });
+  await p.evaluate(() => { localStorage.removeItem('lg_c5_late'); localStorage.setItem('lg_c5_trip', JSON.stringify({ key: 'rhythm-range-system', at: Date.now() - 89 * 60000, user: sbUser.id })); LGMore.onReturn(); }); await sleep(300);
+  const l89 = await lateRow();
+  row(l89.wait && !l89.late, 'Offers: 89 minutes after the checkout the course is still "Waiting for your purchase"', JSON.stringify(l89));
+  await p.evaluate(() => { LGMore._stop(false); localStorage.setItem('lg_c5_trip', JSON.stringify({ key: 'rhythm-range-system', at: Date.now() - 90 * 60000 + 600, user: sbUser.id })); LGMore.onReturn(); }); await sleep(1500);
+  const lEnd = await lateRow();
+  row(!lEnd.wait && /Already paid\? Email us at info@leanguitarist\.com before buying again/.test(lEnd.late) && lEnd.btn, 'Offers: the wait ends at 90 minutes with the app open, and the card says "Already paid?" above its button', JSON.stringify(lEnd));
+  await p.evaluate(() => { localStorage.removeItem('lg_c5_late'); localStorage.setItem('lg_c5_trip', JSON.stringify({ key: 'rhythm-range-system', at: Date.now() - 91 * 60000, user: sbUser.id })); LGMore.onReturn(); LGMore.redraw(); }); await sleep(300);
+  const lOld = { ...(await lateRow()), trip: await p.evaluate(() => localStorage.getItem('lg_c5_trip')) };
+  row(!lOld.wait && /Already paid\?/.test(lOld.late) && !lOld.trip, 'Offers: back after more than 90 minutes, no wait, and "Already paid?" on the card', JSON.stringify(lOld));
+  keys = ['finger-autopilot', 'rhythm-range-system']; await show('more');
+  const lOwn = await p.evaluate(() => !!document.querySelector('#t-more .c5-late'));
+  row(!lOwn, 'Offers: once the course is owned, "Already paid?" goes', String(lOwn));
+  await p.evaluate(() => localStorage.removeItem('lg_c5_late')); keys = ['finger-autopilot'];
 
   // Recommended next: Module 3 names Finger Autopilot (not to its owner), Module 4 Rhythm Range System
   keys = ['core-chord-formula']; await show('home');
