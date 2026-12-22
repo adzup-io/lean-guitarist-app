@@ -1262,7 +1262,7 @@ try {
   await p.evaluate(() => closeSignin());
   await p.evaluate(() => { LGAssess.cfg.live = true; asOpen(); }); await sleep(200);
   const links = await p.evaluate(() => [...document.querySelectorAll('#siBody a.as-btn')].map(a => a.href + ' ' + a.target));
-  row(links.length === 2 && links.every(x => / _blank$/.test(x)) && /bookings\/teacher-check _/.test(links[0]) && /payment-link/.test(links[1]) && !links.some(x => /6b0e5e3821a48a3872d2addf/.test(x)), 'Teacher check: switched on, the two teacher check buttons go to their booking page or checkout in a new tab', links.join(' | '));
+  row(links.length === 2 && links.every(x => / _blank$/.test(x)) && /bookings\/teacher-check _/.test(links[0]) && /payment-link/.test(links[1]) && !links.some(x => /6b0e5e3821a48a3872d2addf/.test(x)) && (await p.evaluate(() => [...document.querySelectorAll('#siBody button.as-btn')].some(b => b.disabled && /Opening soon/.test(b.innerText)))), 'Teacher check: switched on, each button goes to its booking page or checkout in a new tab', links.join(' | '));
   const gcrHeld = await p.evaluate(() => [...document.querySelectorAll('#siBody .as-opt')].filter(o => /Coaching Room/.test(o.innerText)).map(o => { const b = o.querySelector('.as-btn'); return b.tagName + ' ' + b.disabled + ' ' + b.innerText.trim(); }).join(' | '));
   row(gcrHeld === 'BUTTON true Opening soon', 'Teacher check: switched on, the Coaching Room reads Opening soon with no checkout (Cliff, 23 Dec 2026)', gcrHeld);
   await p.tap('#siBody button.ghost:has-text("Not now")'); await sleep(200);
