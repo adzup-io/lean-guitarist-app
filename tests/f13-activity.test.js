@@ -26,6 +26,8 @@ function makeApp(opts = {}) {
       opt_out_capturing: () => { out = true; calls.push(["opt_out"]); },
       opt_in_capturing: (o) => { out = false; calls.push(["opt_in", o]); },
       has_opted_out_capturing: () => out,
+      get_property: (k) => (k === "$user_id" ? opts.storedId : undefined),
+      rateLimiter: { isServerRateLimited: () => false },
       onSessionId: (cb) => { sidCbs.push(cb); if (sid) cb(sid); },
       startSessionRecording: () => calls.push(["rec", "start"]),
       stopSessionRecording: () => calls.push(["rec", "stop"]),
@@ -108,10 +110,10 @@ const signIn = async (a, id = UID, email = "buyer@example.com") => { await a.run
 
   // ---------- sign-in with the switch on (no row yet = on) ----------
   await signIn(a);
-  ok(a.scripts.length === 1 && /us-assets\.i\.posthog\.com\/static\/array\.js$/.test(a.scripts[0]), "a signed-in buyer with Usage data on: the library is loaded, once", JSON.stringify(a.scripts));
+  ok(a.scripts.length === 1 && /us-assets\.i\.posthog\.com\/static\/1\.467\.5\/array\.js$/.test(a.scripts[0]), "a signed-in buyer with Usage data on: the library is loaded, once", JSON.stringify(a.scripts));
   const init = a.calls.find((c) => c[0] === "init"), cfg = init && init[2];
   ok(init && /^phc_/.test(init[1]) && cfg.api_host === "https://us.i.posthog.com" && cfg.person_profiles === "identified_only" && typeof cfg.before_send === "function"
-    && cfg.session_recording.maskAllInputs === true && cfg.session_recording.maskTextSelector === "*" && cfg.mask_all_text === true && cfg.mask_all_element_attributes === true && cfg.advanced_disable_flags === true && cfg.disable_session_recording === true,
+    && cfg.session_recording.maskAllInputs === true && cfg.session_recording.maskTextSelector === "*" && cfg.mask_all_text === true && cfg.mask_all_element_attributes === true && cfg.advanced_disable_flags === true && cfg.cross_subdomain_cookie === false && cfg.disable_session_recording === true,
     "it starts with every event checked before sending, typed input and every piece of text hidden in recordings, taps recorded without their text, and the flags setting off");
   const reg = a.calls.find((c) => c[0] === "register");
   ok(reg && reg[1].brand === "LEA112" && reg[1].site === "member-toolkit", "every event carries the brand and the site", JSON.stringify(reg));
@@ -223,6 +225,8 @@ const signIn = async (a, id = UID, email = "buyer@example.com") => { await a.run
   ok(a.count("rec") === 1, "one recording decision for the session", JSON.stringify(a.calls.filter((c) => c[0] === "rec")));
   a.ctx.posthog._newSession("0194aaaa-0000-7000-8000-000000000001");
   ok(a.count("rec") === 1, "the same session: no new decision");
+  ok(Object.values(a.ctx._POSTHOG_REMOTE_CONFIG)[0].config.autocapture_opt_out === false, "the library is told to record button taps");
+  { const z = "\x1f\x8b" + "a@b.co"; ok(a.ctx.LGActivity._beforeSend({ event: "$snapshot", properties: { d: z } }).properties.d === z, "a compressed recording piece is not changed"); }
   a.ctx.posthog._newSession("0194aaaa-0000-7000-8000-000000000002");
   ok(a.count("rec") === 2, "a new session: decided again");
   ok(one("abc", 5) === one("abc", 5), "the same session id always gets the same answer (every device and tab agree)");
@@ -421,6 +425,19 @@ const signIn = async (a, id = UID, email = "buyer@example.com") => { await a.run
   const g = makeApp({ optedOut: true });
   g.fire("DOMContentLoaded"); await signIn(g);
   ok(g.count("opt_in") === 1 && g.calls.find((x) => x[0] === "opt_in")[1].captureEventName === false && g.caps().length >= 2, "PostHog stopped on this phone earlier: started again without an extra event of its own");
+
+  // ---------- the last player signed out with PostHog not loaded: their number is still stored ----------
+  const g2 = makeApp({ optedOut: true, storedId: UID });
+  g2.fire("DOMContentLoaded"); await signIn(g2, UID2, "buyer2@example.com");
+  const g2n = g2.calls.map((x) => x[0]);
+  ok(g2n.indexOf("reset") > 0 && g2n.indexOf("reset") < g2n.indexOf("opt_in") && g2n.indexOf("reset") < g2n.indexOf("identify") && g2n.indexOf("reset") < g2n.indexOf("capture"), "another player's account number still stored on this phone: dropped before PostHog starts sending again", g2n.join(","));
+  const g3 = makeApp({ storedId: UID }); g3.fire("DOMContentLoaded"); await signIn(g3);
+  ok(g3.count("reset") === 0, "the same player again: no reset, they stay one person");
+
+  // ---------- a request that failed is not sent again after the switch goes off ----------
+  const lim = () => g3.ctx.posthog.rateLimiter.isServerRateLimited("events");
+  const l0 = lim(); g3.run(`LGActivity.toggleUsage()`); await tick(); const l1 = lim(); g3.run(`LGActivity.toggleUsage()`); await tick();
+  ok(l0 === false && l1 === true && lim() === false, "switched off: the library's waiting retries are refused; on again: allowed", [l0, l1, lim()].join(","));
 
   // ---------- a stored identity from an earlier visit: reset on sign-out ----------
   const h = makeApp(); h.fire("DOMContentLoaded");

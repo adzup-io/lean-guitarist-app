@@ -55,6 +55,11 @@ try {
   }, MARK);
   await sleep(500);
   await A.p.evaluate(M => { const q = document.querySelector('#probe button'); q.setAttribute('data-k', M + '2'); q.setAttribute('aria-label', M + '3'); }, MARK);
+  // the player's own song is opened, and the marked button and link are tapped
+  const drawn = await A.p.evaluate(M => { openMy(0); const seen = document.getElementById('sbSheet').innerHTML.includes(M);
+    const l = document.querySelector('#probe a'); l.addEventListener('click', e => e.preventDefault()); document.querySelector('#probe button').click(); l.click(); return seen; }, MARK);
+  row(drawn, 'The own song with the marker word is on the page');
+  await sleep(1500); await A.p.evaluate(() => sbBack());
   await tabs(A); await sleep(3500);
   const B = await device('device B'); await tabs(B);
   for (const d of [A, B]) await d.p.evaluate(() => posthog.flush && posthog.flush()).catch(() => {});
@@ -75,6 +80,10 @@ try {
   row(at < 0, 'Recording: no marker word anywhere (text, typed box, attributes, own song)', at < 0 ? '' : raw.slice(Math.max(0, at - 120), at + 40));
   const rest = JSON.stringify(A.events.filter(e => e.event !== '$snapshot'));
   row(!rest.includes(MARK), 'Other events: no marker word');
+  const taps = [...A.events, ...B.events].filter(e => e.event === '$autocapture');
+  row(taps.length > 4 && !/"\$el_text"|"\$?text":/.test(JSON.stringify(taps)), 'Button taps are sent, without the words on the button', `${taps.length} taps`);
+  const wide = (await A.ctx.cookies()).filter(c => /posthog/.test(c.name) && c.domain.startsWith('.'));
+  row(!wide.length, 'No PostHog cookie is shared with other addresses', wide.map(c => c.domain).join(', '));
   const email = await A.p.evaluate(() => sbUser.email), all = JSON.stringify([A.events, B.events]);
   row(!all.includes(email) && !/eyJ[A-Za-z0-9_-]{20,}\./.test(all), 'No email and no sign-in token in anything sent, recordings included');
   const st = await A.p.evaluate(async () => { const r = await sb.from('player_stats').select('*').limit(1); return { status: r.status, code: r.error && r.error.code, msg: r.error && r.error.message, rows: r.data && r.data.length }; });

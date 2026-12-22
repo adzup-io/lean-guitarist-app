@@ -47,6 +47,12 @@ try {
   const n2 = got.length; await p.evaluate(() => document.querySelector('#udSw').click()); await sleep(1500);
   await p.evaluate(() => { document.querySelector('#nav-practice').click(); }); await sleep(5000);
   row(got.length > n2 && got.slice(n2).some(e => !e.startsWith('$')), 'Switched on again: events are sent again', [...new Set(got.slice(n2))].join(', '));
+  // a weak connection: requests fail, the switch goes off, the connection comes back
+  let down = true, failed = 0; await ctx.route(/us\.i\.posthog\.com/, r => down ? (failed++, r.abort()) : r.continue());
+  await p.evaluate(() => document.querySelector('#nav-home').click()); await sleep(1500);
+  await p.evaluate(() => { window.__tap = 0; window.__late = []; document.querySelector('#udSw').click(); }); down = false;
+  await sleep(40000); const late2 = await p.evaluate(() => window.__late);
+  row(failed > 0 && !late2.length, 'Weak connection, then switched off, then back online: the failed events are not sent again', `${failed} failed before the tap, ${late2.length} requests in 40 seconds after it`);
 } catch (e) { row(false, 'The test ran to its end', e.message.slice(0, 300)); }
 finally { console.log('test account left as never asked: ' + await reset().catch(e => e.message)); await browser.close(); }
 console.log(fails ? fails + ' FAILED' : 'ALL PASSED'); process.exit(fails ? 1 : 0);

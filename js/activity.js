@@ -14,7 +14,7 @@
    - the app's own events, each with a short fixed list of properties (LGActivity.EVENTS);
    - session recordings for 1 session in 5, with typed fields and the text that shows an email masked;
    - every event checked before it leaves the phone: an email address or a sign-in token in any
-     property is taken out.
+     property is taken out (recordings are compressed by then: the masking protects those).
    Other features send their events through LGActivity.track(name, props) (milestones: F14;
    the weekly board and points: F15). Most hooks wrap the app's own functions from here, so those
    files stay as they are; js/lessons.js calls lessonPaused and lessonLeft. Nothing here changes
@@ -24,7 +24,7 @@
   "use strict";
   const PH_KEY="phc_mrF97JRg6A9g3prw3YWXC8EDmxrrhwek2uZzTqQnbynm";
   const PH_HOST="https://us.i.posthog.com";
-  const PH_LIB="https://us-assets.i.posthog.com/static/array.js";
+  const PH_LIB="https://us-assets.i.posthog.com/static/1.467.5/array.js";   /* one fixed version: muteRetries() and the masking are tested against it, so it changes only with a pull request */
   const PRIVACY_URL="https://leanguitarist.com/privacy-policy";
 
   /* The events and the only properties each may carry. */
@@ -71,6 +71,7 @@
 
   /* ---- what may leave the phone ---- */
   function clean(v){
+    if(typeof v==="string" && v.charCodeAt(0)===31 && v.charCodeAt(1)===139) return v;   /* a compressed piece of a recording: hidden by the masking in config(), and changing it would only break it */
     if(typeof v==="string") return v.replace(EMAIL_RE,"[email]").replace(TOKEN_RE,"$1=[removed]");
     if(Array.isArray(v)) return v.map(clean);
     if(v && typeof v==="object"){ const o={}; Object.keys(v).forEach(k=>{ o[k]=clean(v[k]); }); return o; }
@@ -144,10 +145,11 @@
   /* With the /flags request off, PostHog's library never learns from its server that the project
      records sessions, so no recording could start (found 18 Dec 2026: 25 visits, none recorded).
      The library reads the same answer from this object when it is there, so the app hands it the
-     recording settings itself and no extra request is made. */
+     recording settings itself and no extra request is made. The same answer turns tap capture on: without
+     autocapture_opt_out:false the library sent no taps at all (found by the fresh reader, 23 Dec 2026). */
   function remoteConfig(){
     try{ const w=window; w._POSTHOG_REMOTE_CONFIG=w._POSTHOG_REMOTE_CONFIG||{};
-      w._POSTHOG_REMOTE_CONFIG[PH_KEY]={ config:{ sessionRecording:{ endpoint:"/s/", recorderVersion:"v2", scriptConfig:{script:"posthog-recorder"} }, supportedCompression:["gzip","gzip-js"] }, siteApps:[] };
+      w._POSTHOG_REMOTE_CONFIG[PH_KEY]={ config:{ autocapture_opt_out:false, sessionRecording:{ endpoint:"/s/", recorderVersion:"v2", scriptConfig:{script:"posthog-recorder"} }, supportedCompression:["gzip","gzip-js"] }, siteApps:[] };
     }catch(_){}
   }
   /* Recordings copy each element's attributes too, and some hold words (a song's title in data-k, a label
@@ -164,6 +166,7 @@
     return { api_host:PH_HOST, defaults:"2026-05-30", person_profiles:"identified_only",
       before_send:beforeSend, mask_all_element_attributes:true, mask_all_text:true,   /* taps are recorded without the text of what was tapped */
       advanced_disable_flags:true, advanced_disable_decide:true,
+      cross_subdomain_cookie:false,   /* the account number stays with the app: by default its cookie goes to every leanguitarist.com address, the website too, even with the switch off */
       request_batching:false,   /* each event goes at once: a queue would still be sent up to 3 seconds after the switch went off */
       disable_session_recording:true,   /* no visit is recorded unless sample() picks it (1 in 5) */
       enable_recording_console_log:false,   /* the project has console capture on; the app's own log lines are not for PostHog */
@@ -180,6 +183,20 @@
   }
 
   /* ---- start and stop ---- */
+  /* PostHog's library keeps a request that failed (a weak connection) and sends it again later, past
+     before_send and past its own opt-out, so events could still go out after the switch went off
+     (found by the fresh reader, 23 Dec 2026). Every request asks this limiter first; while sending is
+     stopped it says no, and the waiting request is dropped. */
+  function muteRetries(p){
+    try{ const rl=p.rateLimiter; if(!rl || rl.__lg || typeof rl.isServerRateLimited!=="function") return;
+      const f=rl.isServerRateLimited;
+      rl.isServerRateLimited=function(){ return stopped || f.apply(this,arguments); };
+      rl.__lg=1;
+    }catch(_){}
+  }
+  /* The last player signed out while PostHog was not loaded (their switch was off), so their account number
+     is still kept on this phone: dropped before anything of the new player's is sent. */
+  function dropOther(p,id){ try{ const u=typeof p.get_property==="function" ? p.get_property("$user_id") : null; if(u && u!==id) p.reset(); }catch(_){} }
   /* Starts PostHog for the signed-in player `id`, whose switch is on. */
   function begin(id){
     if(ready || starting) return starting;
@@ -190,6 +207,7 @@
       const p=window.posthog; if(!p || typeof p.init!=="function") return;
       stopped=false;
       if(!p.__loaded){ remoteConfig(); p.init(PH_KEY,config()); }
+      muteRetries(p); dropOther(p,id);
       /* a player who switched it off, or a sign-out, on this phone earlier */
       try{ if(typeof p.has_opted_out_capturing==="function" && p.has_opted_out_capturing()) p.opt_in_capturing({captureEventName:false}); }catch(_){}
       try{ p.register({brand:"LEA112", site:"member-toolkit"}); }catch(_){}
@@ -282,7 +300,8 @@
     if(usageOn===null){ decide(who); return; }
     const id=who, g=gen; checkedAt=Date.now();
     const live=()=>g===gen && who===id && !needAsk;
-    useLoad(id,live).then(on=>{ if(!live() || on==="ask" || on===usageOn) return;
+    useLoad(id,live).then(on=>{ if(!live() || on==="ask") return;
+      if(on===usageOn){ if(on===true && !ready) begin(id); return; }   /* the library did not load earlier: tried again */
       if(on===null){ if(usageOn===true){ usageOn=null; halt(false); drawSwitch(); } return; }   /* the account cannot be read: tracking pauses until it can */
       usageOn=on; if(on===true){ gen++; begin(id); } else halt(false); drawSwitch(); }).catch(()=>{});
   }
@@ -334,7 +353,8 @@
   /* ---- the question, asked once (decision 11): nothing is loaded or sent before a Yes ----
      Wording: adzup-framework Projects/LEA112_Lean_Guitarist/Brand_Core/LEA112_Privacy_Wording_App_Usage.md, Option 5.
      "Not now" is an answer too: it is saved, the switch stays off and the question does not come back.
-     The card sits under the sign-in and Account screens (z-index below .gate), so it shows once the app does. */
+     The card sits under the sign-in and Account screens (z-index below .gate), so it shows once the app does, and under every
+     pop-up and overlay (60 and up), so it never covers the player's controls. */
   const POLICY_NOTE=true;   /* Option 9's one line above the question (the wording file's table: it goes live with part S2). Set false to take it out */
   function answer(yes){ if(!who || !needAsk) return; setUsage(!!yes,false); }
   function askGone(){ try{ const el=document.getElementById("udAsk"); if(el && el.parentNode) el.parentNode.removeChild(el); }catch(_){} }
@@ -349,7 +369,7 @@
       if(!who || !needAsk || document.getElementById("udAsk") || !document.body) return;
       const el=document.createElement("div");
       el.id="udAsk"; el.className="ph-no-capture"; el.setAttribute("role","region"); el.setAttribute("aria-labelledby","udAskT");
-      el.style.cssText="position:fixed;left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:90;max-width:520px;margin:0 auto;background:var(--paper,#fff);color:var(--ink,#141414);border:1px solid var(--line,#e3ddd6);border-radius:16px;padding:14px 16px;box-shadow:0 10px 30px rgba(0,0,0,.2)";
+      el.style.cssText="position:fixed;left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:50;max-width:520px;margin:0 auto;background:var(--paper,#fff);color:var(--ink,#141414);border:1px solid var(--line,#e3ddd6);border-radius:16px;padding:14px 16px;box-shadow:0 10px 30px rgba(0,0,0,.2)";
       el.innerHTML=askHtml();
       document.body.appendChild(el);
     }catch(_){}
