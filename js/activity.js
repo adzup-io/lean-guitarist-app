@@ -154,7 +154,7 @@
   }
   /* Recordings copy each element's attributes too, and some hold words (a song's title in data-k, a label
      in aria-label, a link's address): every attribute that can is emptied. States the styles need
-     ("true", "false", a short number) and the look (class, id, style, pictures) stay. */
+     ("true", "false", a short number) and the look (class, id, style, pictures) stay, so never put a player's words in a class or an id. */
   function hideAttr(name,value,el){
     const n=String(name).toLowerCase(), v=String(value);
     if(/^(true|false|\d{1,4})$/.test(v)) return value;
@@ -196,7 +196,7 @@
   }
   /* The last player signed out while PostHog was not loaded (their switch was off), so their account number
      is still kept on this phone: dropped before anything of the new player's is sent. */
-  function dropOther(p,id){ try{ const u=typeof p.get_property==="function" ? p.get_property("$user_id") : null; if(u && u!==id) p.reset(); }catch(_){} }
+  function dropOther(p,id){ try{ const u=typeof p.get_property==="function" ? p.get_property("$user_id") : null; if(u && u!==id) p.reset(true); }catch(_){} }
   /* Starts PostHog for the signed-in player `id`, whose switch is on. */
   function begin(id){
     if(ready || starting) return starting;
@@ -230,7 +230,7 @@
     const p=ph(), was=ready; ready=false;
     if(!p || (!was && !p.__loaded)) return;
     try{ p.stopSessionRecording(); }catch(_){}
-    if(reset){ try{ p.reset(); }catch(_){} }
+    if(reset){ try{ p.reset(true); }catch(_){} }   /* true: a new device number too, so two players on one phone are not linked by it */
     try{ p.opt_out_capturing(); }catch(_){}
   }
 

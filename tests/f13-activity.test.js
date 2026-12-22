@@ -22,7 +22,7 @@ function makeApp(opts = {}) {
       capture: (e, pr, o) => { if (out) return; const ev = cfg.before_send ? cfg.before_send({ event: e, properties: Object.assign({ $current_url: ctx.__url || "https://app.leanguitarist.com/" }, pr) }) : { event: e, properties: pr }; calls.push(["capture", ev.event, ev.properties, o]); },
       identify: (id, set) => calls.push(["identify", id, set]),
       register: (r) => calls.push(["register", r]),
-      reset: () => calls.push(["reset"]),
+      reset: (dev) => calls.push(["reset", dev]),
       opt_out_capturing: () => { out = true; calls.push(["opt_out"]); },
       opt_in_capturing: (o) => { out = false; calls.push(["opt_in", o]); },
       has_opted_out_capturing: () => out,
@@ -431,6 +431,7 @@ const signIn = async (a, id = UID, email = "buyer@example.com") => { await a.run
   g2.fire("DOMContentLoaded"); await signIn(g2, UID2, "buyer2@example.com");
   const g2n = g2.calls.map((x) => x[0]);
   ok(g2n.indexOf("reset") > 0 && g2n.indexOf("reset") < g2n.indexOf("opt_in") && g2n.indexOf("reset") < g2n.indexOf("identify") && g2n.indexOf("reset") < g2n.indexOf("capture"), "another player's account number still stored on this phone: dropped before PostHog starts sending again", g2n.join(","));
+  ok([a, g2].every((x) => x.calls.filter((c) => c[0] === "reset").every((c) => c[1] === true)), "every reset gives the phone a new device number too");
   const g3 = makeApp({ storedId: UID }); g3.fire("DOMContentLoaded"); await signIn(g3);
   ok(g3.count("reset") === 0, "the same player again: no reset, they stay one person");
 
