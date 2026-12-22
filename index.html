@@ -31,6 +31,7 @@
 <link rel="stylesheet" href="css/fp.css">
 <link rel="stylesheet" href="css/fm.css">
 <link rel="stylesheet" href="css/course.css">
+<link rel="stylesheet" href="css/more.css">
 <link rel="stylesheet" href="css/onboard.css">
 <link rel="stylesheet" href="css/f14.css">
 <link rel="stylesheet" href="css/f15.css">
@@ -58,6 +59,7 @@
   <!-- LESSONS (FL, js/lessons.js) -->
   <section id="t-lessons" class="tab"></section>
   <section id="t-lesson" class="tab"></section>
+  <section id="t-more" class="tab"></section>
   <!-- ROUTINE and DRILL (F6, js/routine.js and js/drill.js) -->
   <section id="t-routine" class="tab"><div class="tabhead"><div class="k">10 minutes a day</div><h2>Today's Routine</h2></div><div id="routineBox"></div></section>
   <section id="t-drill" class="tab"><div class="tabhead"><div class="k">1 minute, 2 chords</div><h2>Chord Change Drill</h2><p>How many clean changes can you make in a minute? The app counts them by ear, or you tap once for each one. Your scores make the graph below.</p></div><div id="drillBox"></div></section>
@@ -128,11 +130,11 @@
 
   <!-- PRACTICE -->
   <section id="t-practice" class="tab">
-    <div class="tabhead"><div class="k">21 days</div><h2>Practice Tracker</h2>
+    <div class="tabhead"><div class="k">Practice plan</div><h2>Practice Tracker</h2>
       <p>One clear focus each day. Do it, check it off, move on. Your progress saves on this device, and on every device you sign in on.</p></div>
     <div class="progwrap">
       <div style="display:flex;justify-content:space-between;align-items:baseline">
-        <strong id="progText" style="font-size:15px">0 of 21 days</strong>
+        <strong id="progText" style="font-size:15px">0 of 21 practice days</strong>
         <button class="btn ghost" style="padding:7px 11px;font-size:12px" onclick="resetPractice()">Reset</button>
       </div>
       <div class="bar"><i id="progBar"></i></div>
@@ -216,6 +218,7 @@
 <script src="js/record.js"></script>
 <script src="js/fp.js"></script>
 <script src="js/course.js"></script>
+<script src="js/more.js"></script>
 <script src="js/tempoladder.js"></script>
 <script src="js/milestones.js"></script>
 <script src="js/board.js"></script>
@@ -223,6 +226,7 @@
 <script src="js/assess.js"></script>
 <script src="js/onboard.js"></script>
 <script src="js/home.js"></script>
+<script src="js/activity.js"></script>
 <script src="js/deeplink.js"></script>
 <script src="js/main.js"></script>
 </body>
