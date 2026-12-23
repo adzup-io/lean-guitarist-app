@@ -37,6 +37,8 @@ const SB_KEY = 'sb-xoyatbnihfnbovnstewu-auth-token';
 const BUYER = { id: '00000000-0000-4000-8000-00000000c7e5', email: 'click-test-buyer@example.com' };
 const rows = [];
 let failed = 0;
+// a link-style button shows as a link, not as the browser's plain grey button
+const linkLook = (p, sel) => p.evaluate(s => { const e = document.querySelector(s); if (!e) return 'not on the screen'; const c = getComputedStyle(e); return c.borderTopStyle === 'none' && c.backgroundColor === 'rgba(0, 0, 0, 0)' && c.textDecorationLine === 'underline' ? 'link' : `grey button: border ${c.borderTopWidth} ${c.borderTopStyle}, background ${c.backgroundColor}`; }, sel);
 // the $12 Level 1 practice pack's checkout; packOnSale is set from the shipped config in the teacher check block.
 // packStep: whether the cancel steps still have the pack step (Cliff, 18 Dec 2026: not at $12, so it comes out);
 // read from the shipped config, so this file passes against the app before and after the step is taken out.
@@ -1042,6 +1044,8 @@ try {
   row((await tab()) === 't-lesson' && !(await p.$('#flFrame')) && /Join the Lean Guitarist Club to watch this lesson/.test(t), 'Lessons: buyer outside the club, a club lesson shows its title and the club card, no player', t.slice(0, 100));
   const nb = await p.evaluate(() => document.querySelector('#nav-lessons').classList.contains('on'));
   row(nb, 'Lessons: the bottom bar lights Lessons on the lesson screen', String(nb));
+  const lb = await linkLook(p, '#t-lesson .fl-back');
+  row(lb === 'link', 'Lessons: All lessons shows as a link, not a grey button', lb);
   await p.tap('#t-lesson .fl-back'); await sleep(200);
   row((await tab()) === 't-lessons', 'Lessons: All lessons goes back to the library', await tab());
 
@@ -1290,6 +1294,8 @@ try {
   sh = await txt('#siBody'); await p.evaluate(() => closeSignin());
   row(/Before your teacher check/.test(sh), 'Teacher check: How to get ready opens the guide', sh.slice(0, 60));
   await p.evaluate(() => { window.__asSet = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (String(k).startsWith('lg_as_skip')) throw new Error('quota'); return window.__asSet.call(this, k, v); }; });
+  const sk = await linkLook(p, '#asCheck .as-skip');
+  row(sk === 'link', 'Level check: Not now, carry on shows as a link, not a grey button', sk);
   await p.tap('#asCheck .as-skip'); await sleep(200);
   await p.evaluate(() => { Storage.prototype.setItem = window.__asSet; });
   t = await txt('#asSlot');
@@ -1819,6 +1825,8 @@ try {
   // reset: needs a second tap, then clears the best
   await p.evaluate(() => LGLadder.load(true)); await sleep(400);
   const rs = await p.$('#fmReset');
+  const rl = await linkLook(p, '#fmReset');
+  row(rl === 'link', 'Tempo ladder: Reset best tempo shows as a link, not a grey button', rl);
   if (rs) { await p.tap('#fmReset'); await sleep(200); }
   const armed = await txt('#fmReset');
   if (rs) { await p.tap('#fmReset'); await sleep(700); }
@@ -2551,6 +2559,8 @@ try {
   await p.tap('#t-more .c5-card[data-offer="coaching-room"] .c5-pic'); await sleep(150);
   const gcrCard = await p.evaluate(() => { const c = document.querySelector('#t-more .c5-card[data-offer="coaching-room"]'), b = c && c.querySelector('.c5-btn'); return { text: c ? c.innerText.replace(/\s+/g, ' ') : '', off: !!(b && b.disabled), links: c ? c.querySelectorAll('a').length : -1 }; });
   row(gcrCard.off && gcrCard.links === 0 && /Opening soon/.test(gcrCard.text) && /isn't open yet/.test(gcrCard.text) && !/\$/.test(gcrCard.text), 'Offers: the Coaching Room card reads Opening soon, with no price and no checkout', JSON.stringify(gcrCard));
+  const mb = await linkLook(p, '#t-more .fl-back');
+  row(mb === 'link', 'Offers: Lessons (back) on More shows as a link, not a grey button', mb);
   await p.tap('#t-more .fl-back'); await sleep(200);
   row((await p.evaluate(() => document.querySelector('.tab.active').id)) === 't-lessons', 'Offers: Back on More goes to Lessons', 'Lessons');
   await p.evaluate(() => { location.hash = '#more'; }); await sleep(300);
