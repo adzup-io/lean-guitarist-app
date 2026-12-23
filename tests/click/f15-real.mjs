@@ -146,6 +146,17 @@ const took = await C.p.evaluate(async () => {
   const o = { screen: document.getElementById('loginGate').dataset.screen, draft: !!bdDraft }; closeSignin(); return o;
 });
 row(took.screen === 'account' && !took.draft, 'board settings replaced by another screen while loading do not open again by themselves', JSON.stringify(took));
+// the same once they have loaded, and when a save fails after another screen has taken their place
+const later = await C.p.evaluate(async () => {
+  const wait = ms => new Promise(r => setTimeout(r, ms)), screen = () => document.getElementById('loginGate').dataset.screen, o = {};
+  bdOpenSettings(); await bd.p; await wait(300); o.loaded = !!(bdDraft && bdDraft.ready);
+  showSignin('account'); o.open = bdSettingsOpen(); o.draft = !!bdDraft;
+  bdOpenSettings(); await bd.p; await wait(300);
+  const from = sb.from; sb.from = () => ({ upsert: async () => { await wait(300); return { error: { message: 'test: no connection' } }; } });
+  try { const s = bdSave(); showSignin('account'); await s; } finally { sb.from = from; }
+  o.afterFail = screen(); o.draftAfterFail = !!bdDraft; closeSignin(); return o;
+});
+row(later.loaded && !later.open && !later.draft && later.afterFail === 'account' && !later.draftAfterFail, 'settings replaced after loading, or during a save that fails, leave the other screen alone', JSON.stringify(later));
 
 // C's key: no other player's practice rows or emails
 const priv = await C.p.evaluate(async ([a, b]) => {

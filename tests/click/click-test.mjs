@@ -2345,6 +2345,17 @@ try {
     const o = { screen: document.getElementById('loginGate').dataset.screen, draft: !!bdDraft }; closeSignin(); return o;
   });
   row(took.screen === 'account' && !took.draft, 'Weekly board: settings replaced by another screen while loading do not open again by themselves', JSON.stringify(took));
+  // the same once they have loaded, and when a save fails after another screen has taken their place
+  const later = await p.evaluate(async () => {
+    const wait = ms => new Promise(r => setTimeout(r, ms)), screen = () => document.getElementById('loginGate').dataset.screen, o = {};
+    bdOpenSettings(); await bd.p; await wait(300); o.loaded = !!(bdDraft && bdDraft.ready);
+    showSignin('account'); o.open = bdSettingsOpen(); o.draft = !!bdDraft;
+    bdOpenSettings(); await bd.p; await wait(300);
+    const from = sb.from; sb.from = () => ({ upsert: async () => { await wait(300); return { error: { message: 'test: no connection' } }; } });
+    try { const s = bdSave(); showSignin('account'); await s; } finally { sb.from = from; }
+    o.afterFail = screen(); o.draftAfterFail = !!bdDraft; closeSignin(); return o;
+  });
+  row(later.loaded && !later.open && !later.draft && later.afterFail === 'account' && !later.draftAfterFail, 'Weekly board: settings replaced after loading, or during a save that fails, leave the other screen alone', JSON.stringify(later));
   for (const re of [/\/rest\/v1\/rpc\/practice_board/, /\/rest\/v1\/player_settings/]) await p.unroute(re);
 } catch (e) { row(false, 'Weekly board checks', String(e.message || e).split('\n')[0]); }
 

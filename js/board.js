@@ -355,7 +355,8 @@ async function bdSave(){
     if(String((e&&e.code)||"")==="23514"||/cannot be used|nickname|first name/i.test(String((e&&e.message)||""))) bdProblem="That name can't be used on the board. Please choose another.";
     else if(bdMissing(e)) bdProblem="The weekly board is not open yet. Please try again later.";
     else{ bdProblem=d.on?"We couldn't save that. Check your connection and try again.":"We couldn't take you off the board. Check your connection and try again."; bdErr("board: save",e); }
-    if(bdDraft) bdRenderSettings();
+    /* another screen has taken the settings' place: say so in a toast, and leave that screen alone */
+    const msg=bdProblem; if(bdSettingsOpen()) bdRenderSettings(); else toast(msg);
   }
 }
 if(typeof window!=="undefined" && window.addEventListener && typeof document!=="undefined" && document.getElementById){
