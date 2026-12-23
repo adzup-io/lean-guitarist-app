@@ -32,6 +32,7 @@ const arg = process.argv[2] || 'local';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const MARK = 'click-test: code refused on purpose';
 // the pretend buyer: exists only inside the test browser
+const strayLoads = []; // page loads the test did not ask for (see makeWorker)
 let cutByReload = 0; // saves cancelled by the test's own reload (see makeWorker)
 const SB_KEY = 'sb-xoyatbnihfnbovnstewu-auth-token';
 const BUYER = { id: '00000000-0000-4000-8000-00000000c7e5', email: 'click-test-buyer@example.com' };
@@ -194,6 +195,10 @@ async function makeWorker({ sw = false, signedIn = true, b = browser, keepTakes 
   });
   page.on('response', r => { const u = r.url(); if (u.startsWith(origin) && r.status() >= 400 && !/favicon\.ico$/.test(u) && !(r.request().resourceType() === 'document' && r.request().frame() === page.mainFrame())) errs.push(`HTTP ${r.status()} ${r.request().method()} ${r.request().resourceType()} ${u.replace(origin, '') || '/'}`); });
   page.on('requestfailed', r => { page.__failedAt = Date.now(); page.__lastFailed = `${r.method()} ${r.url().replace(/^https:\/\/[^/]+/, '').slice(0, 120)}: ${(r.failure() || {}).errorText || '?'} (after "${page.__last || 'the page load'}")`; });
+  // a page load the test did not ask for through fresh() (its own direct page.goto calls are listed too): printed
+  // with the failures, since one in the middle of a check ends it with "Execution context was destroyed"
+  page.on('domcontentloaded', () => { if (!page.__leaving && page.url() !== 'about:blank') strayLoads.push(`${Math.round((Date.now() - t0) / 1000)} s ${page.url()} (after "${page.__last || 'the page load'}")`); });
+  page.on('crash', () => strayLoads.push(`${Math.round((Date.now() - t0) / 1000)} s the browser tab crashed (after "${page.__last || 'the page load'}")`));
   page.on('dialog', d => { page.__dialog = d.message(); d.dismiss().catch(() => {}); });
   page.__errs = errs; page.__ctx = ctx; page.__signedIn = signedIn;
   return page;
@@ -270,7 +275,11 @@ async function fresh(page) {
     if (r && r.ok()) break;
     refused.loads++;
     if (t >= 4) throw new Error(`the host refused the page ${t} times (HTTP ${r ? r.status() : 'no answer'})`);
-    refused.retried++; await sleep(3000 * t);
+    refused.retried++;
+    // leave the refused page before waiting: one that reloads itself would start the app unseen, and what the app
+    // shows once (new milestones) would be used up before the check looks
+    await page.goto('about:blank').catch(() => {});
+    await sleep(3000 * t);
   }
   // the bottom bar is in the page, though hidden behind the gate while signed out (the head's pre-paint gate)
   await page.waitForSelector('#nav button', { state: 'attached', timeout: 20000 });
@@ -3006,7 +3015,7 @@ const heldTxt = `${held} writes held back in the browser${heldHosts.size ? ' (' 
 console.log(`\nClick test (${arg}, ${base}), ${SAMPLE ? 'long lists sampled' : 'every row'}, ${rows.length} rows, ${screens} screens, ${heldTxt}, ${secs} s\n`);
 for (const [s, c, what] of rows) console.log(`${s}  ${c.padEnd(w)}  ${what}`);
 // the failures again at the end, so they show even when a long log is cut
-if (failed) { console.log(`\n${failed} control(s) failed:`); for (const [s, c, what] of rows) if (s === 'FAIL') console.log(`FAIL  ${c}  ${what}`); }
+if (failed) { console.log(`\n${failed} control(s) failed:`); for (const [s, c, what] of rows) if (s === 'FAIL') console.log(`FAIL  ${c}  ${what}`); if (strayLoads.length) console.log(`\nPage loads outside fresh(), last 20 of ${strayLoads.length}:\n${strayLoads.slice(-20).join('\n')}`); }
 else console.log('\nEvery control works.');
 if (process.env.GITHUB_STEP_SUMMARY) {
   writeFileSync(process.env.GITHUB_STEP_SUMMARY, `### Click test (${arg}): ${failed ? failed + ' failed' : 'every control works'}\n\n${base}, ${rows.length} rows, ${screens} screens, ${heldTxt}, ${secs} s\n\n| Result | Control | What it did |\n|---|---|---|\n` + rows.map(r => `| ${r[0]} | ${r[1].replace(/\|/g, '/')} | ${r[2].replace(/\|/g, '/')} |`).join('\n') + '\n', { flag: 'a' });
