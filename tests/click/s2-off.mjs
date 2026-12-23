@@ -25,8 +25,8 @@ await ctx.addInitScript(() => {
   const o = XMLHttpRequest.prototype.open, s = XMLHttpRequest.prototype.send; XMLHttpRequest.prototype.open = function (m, u) { this.__u = u; return o.apply(this, arguments); }; XMLHttpRequest.prototype.send = function () { note(this.__u); return s.apply(this, arguments); };
 });
 await ctx.addInitScript(() => { const s = () => { const st = document.createElement('style'); st.textContent = '[data-netlify-deploy-id],iframe[title="Netlify Drawer"]{display:none!important}'; document.head.appendChild(st); }; if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', s); else s(); });
-const p = await ctx.newPage(); const got = [];
-p.on('request', q => { if (!/\.i\.posthog\.com\//.test(q.url()) || q.method() !== 'POST') return; let b = q.postDataBuffer(); if (!b) return; try { b = gunzipSync(b); } catch {} try { const j = JSON.parse(b.toString('utf8')); got.push(...[].concat(j.batch || j).map(e => e.event)); } catch { got.push('unread'); } });
+const p = await ctx.newPage(); const got = [], full = [];
+p.on('request', q => { if (!/\.i\.posthog\.com\//.test(q.url()) || q.method() !== 'POST') return; let b = q.postDataBuffer(); if (!b) return; try { b = gunzipSync(b); } catch {} try { const j = JSON.parse(b.toString('utf8')); const es = [].concat(j.batch || j); full.push(...es); got.push(...es.map(e => e.event)); } catch { got.push('unread'); } });
 const reset = () => p.evaluate(async () => { const r = await sb.from('player_settings').upsert({ user_id: sbUser.id, usage_data: null }, { onConflict: 'user_id' }); return r.error ? r.error.message : 'ok'; });
 try {
   await p.goto('https://n8n.srv895579.hstgr.cloud/webhook/lea112-test-link?k=' + encodeURIComponent(key) + '&to=' + encodeURIComponent(base));
@@ -48,11 +48,22 @@ try {
   await p.evaluate(() => { document.querySelector('#nav-practice').click(); }); await sleep(5000);
   row(got.length > n2 && got.slice(n2).some(e => !e.startsWith('$')), 'Switched on again: events are sent again', [...new Set(got.slice(n2))].join(', '));
   // a weak connection: requests fail, the switch goes off, the connection comes back
-  let down = true, failed = 0; await ctx.route(/us\.i\.posthog\.com/, r => down ? (failed++, r.abort()) : r.continue());
+  let down = true, failed = 0, hold = null; await ctx.route(/us\.i\.posthog\.com/, async r => { if (hold) { await hold; failed++; return r.abort().catch(() => {}); } if (down) { failed++; return r.abort(); } return r.continue(); });
   await p.evaluate(() => document.querySelector('#nav-home').click()); await sleep(1500);
   await p.evaluate(() => { window.__tap = 0; window.__late = []; document.querySelector('#udSw').click(); }); down = false;
   await sleep(40000); const late2 = await p.evaluate(() => window.__late);
   row(failed > 0 && !late2.length, 'Weak connection, then switched off, then back online: the failed events are not sent again', `${failed} failed before the tap, ${late2.length} requests in 40 seconds after it`);
+  // the same, but switched on again at once: one failed event waits, another is still on its way when the switch goes off
+  await p.evaluate(() => document.querySelector('#udSw').click()); await sleep(2500);
+  const mark = s => p.evaluate(s => LGActivity.track('screen_opened', { screen: s }), s), marks = () => full.filter(e => /^zz-/.test((e.properties || {}).screen || '')).map(e => e.properties.screen);
+  await mark('zz-ok'); await sleep(1500); const okBefore = marks().includes('zz-ok');
+  failed = 0; down = true; await mark('zz-waiting'); await sleep(1200); let free; hold = new Promise(r => free = r); await mark('zz-on-its-way'); await sleep(500);
+  const at = full.length; await p.evaluate(() => { document.querySelector('#udSw').click(); }); await sleep(200); hold && free(); await sleep(300);
+  await p.evaluate(() => document.querySelector('#udSw').click()); hold = null; down = false; await sleep(1500); await mark('zz-new'); await sleep(30000);
+  const after = full.slice(at).map(e => (e.properties || {}).screen).filter(x => /^zz-/.test(x || ''));
+  row(okBefore && failed >= 2 && after.join() === 'zz-new', 'Failed events, then Off and On again at once: the old ones are never sent, new ones are', `${failed} failed, sent after: ${after.join(', ')}`);
+  const place = full.filter(e => /\$(initial_)?(timezone|browser_language)/.test(JSON.stringify(e)));
+  row(full.length > 5 && !place.length, 'No event carries the time zone or the language', `${full.length} events read, ${place.length} with one`);
 } catch (e) { row(false, 'The test ran to its end', e.message.slice(0, 300)); }
 finally { console.log('test account left as never asked: ' + await reset().catch(e => e.message)); await browser.close(); }
 console.log(fails ? fails + ' FAILED' : 'ALL PASSED'); process.exit(fails ? 1 : 0);
