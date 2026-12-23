@@ -3,7 +3,7 @@
 -- function, the name check and the write grants F15 added, so nobody can read the board or
 -- change the board fields any more. It keeps every row: practice_log, milestones and the
 -- player_settings rows and columns (on_board, nickname, board_first, board_initial, time_zone)
--- stay as they are, so running 008 again later brings the board back with players' choices kept.
+-- stay as they are, so running 010 again later brings the board back with players' choices kept.
 -- Run the app's matching change (the board taken out of js/board.js or the file removed) with it:
 -- with the function gone, the app already hides the board (it treats the missing function as
 -- "not switched on").

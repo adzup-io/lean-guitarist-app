@@ -182,7 +182,7 @@ async function bdRead(uid,my,withSettings){
     if(bdMissing(e)) bd.off=true; /* the SQL has not been run yet: the board is not switched on */
     else{ bd.failed=true; bdErr("board: read",e); }
   }finally{
-    if(my===bd.seq){ bd.loading=false; bdRender(); if(bdDraft && !bdDraft.ready) bdSettingsArrived(uid); }
+    if(my===bd.seq){ bd.loading=false; bdRender(); if(bdSettingsOpen() && !bdDraft.ready) bdSettingsArrived(uid); }
   }
 }
 
@@ -242,6 +242,15 @@ function bdRender(){
 
 /* ============ SETTINGS: JOIN, NAME, LEAVE ============ */
 let bdDraft=null, bdSaving=false, bdProblem="";
+/* True while the board settings are the sheet on screen. When another screen has taken their place (signed out in
+   another tab, say), the choice being edited is dropped: it must not open the sheet again or stop the minute refresh.
+   A save on its way clears its own draft. */
+function bdSettingsOpen(){
+  if(!bdDraft) return false;
+  const g=document.getElementById("loginGate");
+  if(bdSaving || (g && g.style.display==="flex" && g.dataset.screen==="board")) return true;
+  bdDraft=null; bdProblem=""; return false;
+}
 function bdOpenSettings(){
   if(!bdSignedIn()){ toast("Sign in to join the weekly board"); if(typeof showSignin==="function") showSignin("signin"); return; }
   const uid=sbUser.id; if(bd.who!==uid) bdReset(uid);
@@ -353,5 +362,5 @@ if(typeof window!=="undefined" && window.addEventListener && typeof document!=="
   document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="visible" && bdSignedIn() && bdIsReady()) bdLoad(true); });
   /* while the board is on screen it is read again every minute (one call), so a player who left
      on another phone drops off here too */
-  setInterval(()=>{ if(document.visibilityState==="visible" && bdSignedIn() && bdIsReady() && !bdDraft && !bd.loading && Date.now()-bd.at>=50000){ bd.at=0; bdLoad(false); } },60000);
+  setInterval(()=>{ if(document.visibilityState==="visible" && bdSignedIn() && bdIsReady() && !bdSettingsOpen() && !bd.loading && Date.now()-bd.at>=50000){ bd.at=0; bdLoad(false); } },60000);
 }

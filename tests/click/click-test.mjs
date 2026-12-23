@@ -2339,6 +2339,12 @@ try {
   const sw2 = await p.getAttribute('#bdJoinSw', 'aria-checked');
   await p.click('.gate button:has-text("Back to the app")'); await sleep(300);
   row(sw2 === 'false', 'Weekly board: the account screen opens the board settings, showing the player off the board', `switch ${sw2}`);
+  // another screen takes the place of the settings while they are still loading: they stay closed, and nothing is left over
+  const took = await p.evaluate(async () => {
+    bdOpenSettings(); showSignin('account'); await bd.p; await new Promise(r => setTimeout(r, 300));
+    const o = { screen: document.getElementById('loginGate').dataset.screen, draft: !!bdDraft }; closeSignin(); return o;
+  });
+  row(took.screen === 'account' && !took.draft, 'Weekly board: settings replaced by another screen while loading do not open again by themselves', JSON.stringify(took));
   for (const re of [/\/rest\/v1\/rpc\/practice_board/, /\/rest\/v1\/player_settings/]) await p.unroute(re);
 } catch (e) { row(false, 'Weekly board checks', String(e.message || e).split('\n')[0]); }
 

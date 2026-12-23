@@ -1,6 +1,7 @@
 // F15 real check (not part of CI): the weekly board's "done means" on a Netlify preview, against the live database,
 // with three real test accounts signed in through the app test link (docs/app-test-link.md).
 //   BASE=https://deploy-preview-<PR>--leanguitar.netlify.app/ node tests/click/f15-real.mjs [screenshot folder]
+// After a merge, the same check on the live app: BASE=https://app.leanguitarist.com/
 // Player A (club test buyer) joins under the first name on record; player B (as=buyer) joins under a nickname;
 // player C (as=founder) does not join. A logs 3 hours today (only 2 may count). Then B leaves, and C's key is used to try
 // to read the others' practice rows and emails. At the end A leaves too, so the shared test accounts are off the board.
@@ -10,7 +11,7 @@ import { chromium } from 'playwright';
 import { readFileSync } from 'node:fs';
 const shots = process.argv[2] || '';
 const base = process.env.BASE || '';
-if (!/^https:\/\/deploy-preview-\d+--leanguitar\.netlify\.app\/$/.test(base)) { console.error('BASE must be a leanguitar deploy preview address ending in /'); process.exit(2); }
+if (!/^https:\/\/(deploy-preview-\d+--leanguitar\.netlify\.app|app\.leanguitarist\.com)\/$/.test(base)) { console.error('BASE must be a leanguitar deploy preview or https://app.leanguitarist.com, ending in /'); process.exit(2); }
 const key = (process.env.LEA112_TEST_LINK_KEY || readFileSync(process.env.HOME + '/.adzup_lea112_test_link_key', 'utf8')).trim();
 const out = []; let fails = 0; const row = (ok, what, d = '') => { if (!ok) fails++; out.push((ok ? 'PASS ' : 'FAIL ') + what + (d ? '  ' + d : '')); };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -62,11 +63,11 @@ async function leave(P) {
   const here = readFileSync(new URL('../../js/board.js', import.meta.url)); const there = Buffer.from(await (await fetch(base + 'js/board.js', { cache: 'no-store' })).arrayBuffer());
   const h = b => createHash('sha256').update(b).digest('hex').slice(0, 12);
   const head = execSync('git rev-parse --short HEAD', { cwd: new URL('../..', import.meta.url) }).toString().trim();
-  row(h(here) === h(there), 'the preview serves this checkout\'s js/board.js (commit ' + head + ')', 'here ' + h(here) + ', preview ' + h(there)); }
+  row(h(here) === h(there), 'the site serves this checkout\'s js/board.js (commit ' + head + ')', 'here ' + h(here) + ', preview ' + h(there)); }
 const A = await signIn('club'), B = await signIn('buyer'), C = await signIn('founder');
 const ids = {};
 for (const P of [A, B, C]) ids[P.as] = await P.p.evaluate(() => ({ id: sbUser.id, email: sbUser.email }));
-row(ids.club.id !== ids.buyer.id && ids.buyer.id !== ids.founder.id, 'three different test players signed in on the preview (live database)', Object.values(ids).map(x => x.email).join(', '));
+row(ids.club.id !== ids.buyer.id && ids.buyer.id !== ids.founder.id, 'three different test players signed in on the site (live database)', Object.values(ids).map(x => x.email).join(', '));
 
 // each player's board choice before the run, put back at the end
 const prior = {};
@@ -138,6 +139,13 @@ await shot(B, 'f15-B-left');
 await C.p.waitForFunction(() => ![...document.querySelectorAll('#bdBox .bd-row .bd-nm')].some(n => n.childNodes[0].textContent.trim() === 'Strum Tester'), null, { timeout: 130000 }).catch(() => {});
 const openAfter = await C.p.evaluate(() => [...document.querySelectorAll('#bdBox .bd-row .bd-nm')].map(n => n.childNodes[0].textContent.trim()));
 row(openBefore.some(x => x.startsWith('Strum Tester|')) && !openAfter.includes('Strum Tester'), "a board already open on another player's screen drops the player who left by itself, at the app's minute refresh", 'before: ' + openBefore.join(', ') + '; after: ' + openAfter.join(', '));
+
+// another screen takes the place of the board settings while they load: they stay closed and leave nothing behind
+const took = await C.p.evaluate(async () => {
+  bdOpenSettings(); showSignin('account'); await bd.p; await new Promise(r => setTimeout(r, 300));
+  const o = { screen: document.getElementById('loginGate').dataset.screen, draft: !!bdDraft }; closeSignin(); return o;
+});
+row(took.screen === 'account' && !took.draft, 'board settings replaced by another screen while loading do not open again by themselves', JSON.stringify(took));
 
 // C's key: no other player's practice rows or emails
 const priv = await C.p.evaluate(async ([a, b]) => {

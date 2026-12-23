@@ -25,7 +25,7 @@ Put it under the heading about the Lean Guitarist app, after the paragraph on pr
 
 | Sentence | Where it is true |
 |---|---|
-| Off unless you join | `player_settings.on_board` defaults to false (006); `practice_board()` returns only `on_board` rows (008) |
+| Off unless you join | `player_settings.on_board` defaults to false (006); `practice_board()` returns only `on_board` rows (010) |
 | Who can see it ("customers signed in") | `practice_board()` is granted to signed-in users only and returns rows only to a caller on the buyer list (`public.access`) |
 | "as the board counts them, up to 2 hours a day" | `practice_board()` adds each day's logged seconds capped at 7,200 |
 | What they see | `practice_board()` returns place, name, minutes, days, a flag for the caller's own row and the player count, nothing else |
