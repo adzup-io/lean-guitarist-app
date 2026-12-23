@@ -562,6 +562,7 @@
       if(curScreen && !screenAt){ screenAt=Date.now(); track("screen_opened",{screen:curScreen}); }
     }
   });
+  window.addEventListener("resize",()=>{ const el=document.getElementById("udAsk"); if(el) askRoom(el.offsetHeight||0); });   /* a turned phone: the card's height changes with its width */
   window.addEventListener("pagehide",()=>{ leaving=true; try{ const id=lessonOpen(); if(id!=null) lessonLeft(id); screenLeave(); } finally{ leaving=false; } });
   if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",boot); else setTimeout(boot,0);
 
