@@ -39,15 +39,16 @@ function makeApp(opts = {}) {
     };
     return p;
   };
+  const mainEl = { style: {} };   // the page the question card sits over
   const ctx = {
-    console, setTimeout: (f) => f(), setInterval: () => 0, clearInterval() {}, Date, Math, String, Number, Array, Object, JSON, RegExp, Promise, Error,
+    __main: mainEl, console, setTimeout: (f) => f(), setInterval: () => 0, clearInterval() {}, Date, Math, String, Number, Array, Object, JSON, RegExp, Promise, Error,
     navigator: { standalone: false },
     document: {
       readyState: "loading", visibilityState: "visible",
       addEventListener: (n, f) => { (listeners[n] = listeners[n] || []).push(f); },
-      querySelector: (q) => (q === ".tab.active" ? { id: "t-" + (ctx.__tab || "home") } : null),
+      querySelector: (q) => (q === ".tab.active" ? { id: "t-" + (ctx.__tab || "home") } : q === "main" ? mainEl : null),
       getElementById: (id) => (id === "smNow" ? { textContent: ctx.__part || "" } : (els[id] || null)),
-      createElement: () => ({ style: {}, setAttribute() {} }),
+      createElement: () => ({ style: {}, offsetHeight: 172, setAttribute() {} }),
       body: { appendChild(el) { els[el.id] = el; el.parentNode = this; }, removeChild(el) { delete els[el.id]; el.parentNode = null; } },
       head: { appendChild: (s) => { scripts.push(s.src);
         if (opts.lib === "blocked") s.onerror(); else { if (!ctx.__real) ctx.__real = fake(); ctx.posthog = ctx.__real; s.onload(); } } },
@@ -200,6 +201,9 @@ const signIn = async (a, id = UID, email = "buyer@example.com") => { await a.run
   const ss = lastOf("song_stopped");
   ok(ss.song === "Knockin' on Heaven's Door" && ss.part === "Chorus 1" && ss.tempo === 68 && ss.seconds >= 41 && ss.seconds <= 43, "a play-along stopped: the song, the part of the song map reached and the tempo", JSON.stringify(ss));
 
+  a.run(`var SB_SONGS=[{title:"Amazing Grace"}]; songKey=function(x){ return x.title+"|"+x.artist+"|"+x.style; }; pa={playing:true, tune:{}, song:{title:"Amazing Grace", artist:"Traditional (1779)"}, bpm:80, started:Date.now()-9000}; paStop()`);
+  ok(lastOf("song_stopped").song === "Amazing Grace|Traditional (1779)", "a Songbook song has no style: its name is sent without |undefined", lastOf("song_stopped").song);
+
   // ---------- nothing personal leaves the phone ----------
   a.ctx.__url = "https://app.leanguitarist.com/#access_token=eyJhbGciOi.abc.def&refresh_token=r3fr3sh&type=magiclink";
   a.run(`LGActivity.track("practice_logged",{kind:"me@mail.com", seconds:5})`);
@@ -308,9 +312,13 @@ const signIn = async (a, id = UID, email = "buyer@example.com") => { await a.run
   ok(!!q.els.udAsk && /Help us make the app better\?<\/b> We'll see how you use it, never your name, email or what you type\./.test(q.els.udAsk.innerHTML) && />Yes<\/button>/.test(q.els.udAsk.innerHTML) && />Not now<\/button>/.test(q.els.udAsk.innerHTML), "the question is on screen with the approved words and its two buttons");
   ok(/ph-no-capture/.test(q.els.udAsk.className) && /We've updated our privacy policy\. <a href="https:\/\/leanguitarist\.com\/privacy-policy"[^>]*>Read it<\/a>/.test(q.els.udAsk.innerHTML), "it is kept out of PostHog's own tap recording, and the one-line policy notice shows above the question with its link");
   ok(q.ctx.LGActivity._state().queued === 0, "what the player did before answering is not kept for later");
+  ok(q.ctx.__main.style.paddingBottom === "200px", "the page gets room under it, so the card hides no button", q.ctx.__main.style.paddingBottom);
+  q.els.udAsk.offsetHeight = 192; q.fireWin("resize");
+  ok(q.ctx.__main.style.paddingBottom === "220px", "the card grows on a narrower screen: the room grows with it", q.ctx.__main.style.paddingBottom);
   q.run(`switchTab("practice")`); q.run(`plAdd({k:"timer", s:62})`); await tick();
   ok(q.scripts.length === 0 && q.calls.length === 0 && q.ctx.LGActivity._state().queued === 0 && q.srv.saved.length === 0, "the app used with the question unanswered: still nothing loaded, sent, kept or saved");
   q.run(`LGActivity.answer(true)`); await tick();
+  ok(q.ctx.__main.style.paddingBottom === "", "answered: the extra room goes with the card");
   ok(!q.els.udAsk && q.scripts.length === 1 && q.count("identify") === 1 && q.ctx.LGActivity.usageOn() === true, "Yes: the question goes, PostHog loads and the player is identified by the account number");
   ok(q.srv.saved.length === 1 && q.srv.saved[0].usage_data === true && q.caps().every((c) => c[1] !== "practice_logged"), "Yes is saved to the account, and nothing from before the Yes is sent", JSON.stringify(q.caps().map((c) => c[1])));
   q.run(`LGActivity.answer(false)`); await tick();

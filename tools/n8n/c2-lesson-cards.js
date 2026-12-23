@@ -119,6 +119,18 @@ function c2HoldLessons(rows) {
   }
   return rows;
 }
+/* One of each club lesson. Many club lessons have two cards. When two or more club cards are "Hosted" with
+   the same title, exercises and order, the lowest row number is shown and the others are sent as "Held", so
+   each lesson shows once. If the first stops being "Hosted", the next one shows; if the database holds the
+   first (private.lesson_holds), the lesson is not shown at all. Added 23 Dec 2026, after members' progress on
+   the second cards was joined to the first. */
+function c2OneOfEach(rows) {
+  const first = new Set();
+  const key = r => [r.title, r.exercises, r.order].map(x => String(x ?? '').trim().toLowerCase().replace(/\s+/g, ' ')).join('|');
+  const club = rows.filter(r => !r.product && r.status === 'Hosted').sort((a, b) => a.id - b.id);
+  for (const r of club) { const k = key(r); if (first.has(k)) r.status = 'Held'; else first.add(k); }
+  return rows;
+}
 // ---- shared end ----
 
 /* The node's own lines, after the shared block (its comments left out):
@@ -127,10 +139,10 @@ function c2HoldLessons(rows) {
    const unknown = read.filter(r => String(c2One(r.Brand) || '') === 'LEA112' && c2Product(c2One(r.Course)) === undefined).map(r => r.id);
    if (unknown.length) throw new Error('Lesson cards with a Course that is neither "' + C2_CLUB_COURSE + '" nor ' + C2_PRODUCTS.join(', ') + ' (Baserow table 876 rows ' + unknown.join(', ') + '). Fix the Course, or add the product to C2_PRODUCTS; nothing was written.');
    const made = c2Cards(read);
-   const rows = c2HoldLessons(made.rows);
+   const rows = c2OneOfEach(c2HoldLessons(made.rows));
    const products = rows.filter(r => r.product).length;
    if (rows.length < 10) throw new Error('Only ' + rows.length + ' Lean Guitarist lesson cards read from Baserow table 876 (' + read.length + ' rows). Expected 10 or more, so nothing was written.');
    return [{ json: { p_rows: rows, cards: rows.length, read: read.length, products } }];
 */
 
-if (typeof module !== 'undefined') module.exports = { c2Product, c2Words, c2Downloads, c2Cards, c2HoldLessons, c2Key, C2_PRODUCTS, C2_CLUB_COURSE };
+if (typeof module !== 'undefined') module.exports = { c2Product, c2Words, c2Downloads, c2Cards, c2HoldLessons, c2OneOfEach, c2Key, C2_PRODUCTS, C2_CLUB_COURSE };

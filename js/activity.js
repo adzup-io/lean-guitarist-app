@@ -210,7 +210,7 @@
       if(!q || q.__lg || typeof p._send_request!=="function") return;
       const old=o=>!!o && o.lgRun!==undefined && o.lgRun!==runN, f=q.retriableRequest, s=p._send_request;
       q.retriableRequest=function(o){ if(old(o)) return; if(o && o.lgRun===undefined) o.lgRun=runN; return f.apply(this,arguments); };
-      p._send_request=function(o){ if(old(o)) return; return s.apply(this,arguments); };   /* the page going away sends what waits through here */
+      p._send_request=function(o){ if(old(o)) return; return s.apply(this,arguments); };   /* a spare guard: the library's own unload path, not used while request_batching is off */
       q.__lg=1;
     }catch(_){}
   }
@@ -377,7 +377,9 @@
      pop-up and overlay (60 and up), so it never covers the player's controls. */
   const POLICY_NOTE=true;   /* Option 9's one line above the question (the wording file's table: it goes live with part S2). Set false to take it out */
   function answer(yes){ if(!who || !needAsk) return; setUsage(!!yes,false); }
-  function askGone(){ try{ const el=document.getElementById("udAsk"); if(el && el.parentNode) el.parentNode.removeChild(el); }catch(_){} }
+  function askGone(){ try{ const el=document.getElementById("udAsk"); if(el && el.parentNode) el.parentNode.removeChild(el); askRoom(0); }catch(_){} }
+  /* room under every screen while the card is up, so the last button on a page can be scrolled clear of it */
+  function askRoom(h){ try{ const m=document.querySelector("main"); if(m && m.style) m.style.paddingBottom=h?(h+28)+"px":""; }catch(_){} }
   function askHtml(){
     return (POLICY_NOTE?'<p class="sismall" id="udAskNote" style="margin:0 0 8px">We\'ve updated our privacy policy. <a href="'+PRIVACY_URL+'" target="_blank" rel="noopener">Read it</a></p>':'')+
       '<p id="udAskT" style="margin:0 0 12px;font-size:15px;line-height:1.45"><b>Help us make the app better?</b> We\'ll see how you use it, never your name, email or what you type.</p>'+
@@ -392,6 +394,7 @@
       el.style.cssText="position:fixed;left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:50;max-width:520px;margin:0 auto;background:var(--paper,#fff);color:var(--ink,#141414);border:1px solid var(--line,#e3ddd6);border-radius:16px;padding:14px 16px;box-shadow:0 10px 30px rgba(0,0,0,.2)";
       el.innerHTML=askHtml();
       document.body.appendChild(el);
+      askRoom(el.offsetHeight||0);
     }catch(_){}
   }
 
@@ -530,7 +533,7 @@
     let song="other"; try{
       const own=typeof SONGS!=="undefined" && SONGS.indexOf(pa.song)>=0;   /* the play-along's own song list */
       const pd=pa.tune && typeof SB_SONGS!=="undefined" && SB_SONGS.some(x=>x && x.title===pa.song.title);   /* a Songbook public-domain song with its tune */
-      if(pa.song && (own || pd) && typeof songKey==="function") song=songKey(pa.song)||"other"; }catch(_){}
+      if(pa.song && (own || pd) && typeof songKey==="function") song=String(songKey(pa.song)||"other").replace(/\|undefined$/,""); }catch(_){}   /* a Songbook song has no style */
     if(song==="other") part="";   /* the part of a song that is not named is not sent either */
     return {song, part, tempo:Number(pa.bpm)||0,
       seconds:pa.started?Math.max(0,Math.round((Date.now()-pa.started)/1000)):0};
@@ -559,6 +562,7 @@
       if(curScreen && !screenAt){ screenAt=Date.now(); track("screen_opened",{screen:curScreen}); }
     }
   });
+  window.addEventListener("resize",()=>{ const el=document.getElementById("udAsk"); if(el) askRoom(el.offsetHeight||0); });   /* a turned phone: the card's height changes with its width */
   window.addEventListener("pagehide",()=>{ leaving=true; try{ const id=lessonOpen(); if(id!=null) lessonLeft(id); screenLeave(); } finally{ leaving=false; } });
   if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",boot); else setTimeout(boot,0);
 
