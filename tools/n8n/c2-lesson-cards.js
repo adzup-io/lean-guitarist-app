@@ -121,8 +121,9 @@ function c2HoldLessons(rows) {
 }
 /* One of each club lesson. Many club lessons have two cards. When two or more club cards are "Hosted" with
    the same title, exercises and order, the lowest row number is shown and the others are sent as "Held", so
-   each lesson shows once. If the first stops being "Hosted", the next one shows. Added 23 Dec 2026, after
-   members' progress on the second cards was joined to the first. */
+   each lesson shows once. If the first stops being "Hosted", the next one shows; if the database holds the
+   first (private.lesson_holds), the lesson is not shown at all. Added 23 Dec 2026, after members' progress on
+   the second cards was joined to the first. */
 function c2OneOfEach(rows) {
   const first = new Set();
   const key = r => [r.title, r.exercises, r.order].map(x => String(x ?? '').trim().toLowerCase().replace(/\s+/g, ' ')).join('|');
