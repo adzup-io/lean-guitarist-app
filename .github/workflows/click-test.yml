@@ -26,12 +26,15 @@ on:
 permissions:
   contents: read
 
+env:
+  CT_PROGRESS: '1'   # a line per screen and section, so a run that is stopped shows how far it got
+
 jobs:
   local:
     name: Click test (local copy)
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 45   # the test takes about 19; on 23 Dec 2026 Ubuntu's font packages took 10 and a 25 minute limit stopped it
     defaults:
       run:
         working-directory: tests/click
@@ -53,7 +56,7 @@ jobs:
     # Netlify reports each finished preview to GitHub as this commit status
     if: github.event_name == 'status' && github.event.context == 'netlify/leanguitar/deploy-preview' && github.event.state == 'success'
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 45
     concurrency:
       group: preview-${{ github.event.sha }}
       cancel-in-progress: true
@@ -98,7 +101,7 @@ jobs:
     name: Click test (app.leanguitarist.com)
     if: github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 60   # up to 15 of it waiting for Netlify
     concurrency:
       group: live
       cancel-in-progress: false
