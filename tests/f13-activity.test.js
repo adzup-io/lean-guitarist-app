@@ -28,6 +28,9 @@ function makeApp(opts = {}) {
       has_opted_out_capturing: () => out,
       get_property: (k) => (k === "$user_id" ? opts.storedId : undefined),
       rateLimiter: { isServerRateLimited: () => false },
+      sentReq: [],
+      _send_request: (o) => { p.sentReq.push(o.id); },
+      Hf: { retriableRequest: (o) => { p._send_request(Object.assign({}, o)); } },   /* the library's own queue of failed requests */
       onSessionId: (cb) => { sidCbs.push(cb); if (sid) cb(sid); },
       startSessionRecording: () => calls.push(["rec", "start"]),
       stopSessionRecording: () => calls.push(["rec", "stop"]),
@@ -206,6 +209,11 @@ const signIn = async (a, id = UID, email = "buyer@example.com") => { await a.run
   const bs = a.ctx.LGActivity._beforeSend({ event: "$identify", properties: { $set: { email: "x@y.com", name: "Sam", plan: "club" } }, $set_once: { first_name: "Sam" } });
   ok(!("email" in bs.properties.$set) && !("name" in bs.properties.$set) && bs.properties.$set.plan === "club" && !("first_name" in bs.$set_once), "person properties: email and name are dropped");
   ok(bs.properties.$geoip_disable === true && a.caps().length > 0 && a.caps().every((c) => c[2].$geoip_disable === true) && a.ctx.LGActivity._beforeSend({ event: "$pageview" }).properties.$geoip_disable === true, "every event tells PostHog not to work out a location from the IP address");
+  {
+    const place = { $timezone: "Australia/Brisbane", $timezone_offset: -600, $browser_language: "en-AU", $browser_language_prefix: "en" }, init = { $initial_timezone: "Australia/Brisbane", $initial_browser_language: "en-AU" };
+    const e = a.ctx.LGActivity._beforeSend({ event: "$pageview", properties: Object.assign({ $os: "iOS", $set: Object.assign({ plan: "club" }, place) }, place), $set: Object.assign({}, place), $set_once: Object.assign({ $initial_os: "iOS" }, init) });
+    ok(!/timezone|language|Brisbane/.test(JSON.stringify(e)) && e.properties.$os === "iOS" && e.properties.$set.plan === "club" && e.$set_once.$initial_os === "iOS", "the phone's time zone and language are taken off every event, the rest stays", JSON.stringify(e));
+  }
   ok(a.ctx.LGActivity._config().request_batching === false, "no event waits in a queue that could be sent after the switch goes off");
   ok(a.ctx.LGActivity._clean("Signed in as SAM.Smith+lg@Example.co.uk today") === "Signed in as [email] today", "an email inside text is taken out");
   {
@@ -439,6 +447,14 @@ const signIn = async (a, id = UID, email = "buyer@example.com") => { await a.run
   const lim = () => g3.ctx.posthog.rateLimiter.isServerRateLimited("events");
   const l0 = lim(); g3.run(`LGActivity.toggleUsage()`); await tick(); const l1 = lim(); g3.run(`LGActivity.toggleUsage()`); await tick();
   ok(l0 === false && l1 === true && lim() === false, "switched off: the library's waiting retries are refused; on again: allowed", [l0, l1, lim()].join(","));
+
+  {
+    const P = g3.ctx.posthog, first = { id: "before" }; P.Hf.retriableRequest(first); P.sentReq.length = 0;
+    P.Hf.retriableRequest(first); ok(P.sentReq.join() === "before", "a failed request is tried again while the switch stays on");
+    P.sentReq.length = 0; g3.run(`LGActivity.toggleUsage()`); await tick(); g3.run(`LGActivity.toggleUsage()`); await tick();
+    P.Hf.retriableRequest(first); P._send_request(Object.assign({}, first)); P.Hf.retriableRequest({ id: "after" });
+    ok(P.sentReq.join() === "after", "off then on again: a request that failed before is dropped, by the queue and as the page closes; new ones go", P.sentReq.join());
+  }
 
   // ---------- a stored identity from an earlier visit: reset on sign-out ----------
   const h = makeApp(); h.fire("DOMContentLoaded");

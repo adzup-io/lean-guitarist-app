@@ -77,6 +77,9 @@
     if(v && typeof v==="object"){ const o={}; Object.keys(v).forEach(k=>{ o[k]=clean(v[k]); }); return o; }
     return v;
   }
+  /* The library puts the phone's time zone (a city's name, "Australia/Brisbane") and language on every event: the
+     privacy policy names neither, so both are taken off (found by the fresh reader, 23 Dec 2026). */
+  const PLACE_KEYS=/^\$(initial_)?(timezone|timezone_offset|browser_language|browser_language_prefix)$/;
   const PERSON_KEYS=/^(email|\$email|name|\$name|first_name|last_name|phone)$/i;
   function beforeSend(ev){
     if(!ev) return ev;
@@ -85,6 +88,8 @@
     /* PostHog works out a city, postcode and map position from the IP address unless told not to: the
        privacy policy does not name a location, so every event says no (found in PostHog, 22 Dec 2026) */
     ev.properties=Object.assign({},ev.properties,{$geoip_disable:true});
+    [ev.properties,ev.$set,ev.$set_once,ev.properties.$set,ev.properties.$set_once].forEach(o=>{
+      if(o && typeof o==="object") Object.keys(o).forEach(k=>{ if(PLACE_KEYS.test(k)) delete o[k]; }); });
     try{
       if(ev.properties) ev.properties=clean(ev.properties);
       /* person properties too: $initial_current_url holds the sign-in link's #access_token */
@@ -195,6 +200,20 @@
       rl.__lg=1;
     }catch(_){}
   }
+  /* A request that failed before a stop must not go out after the next start either (player A's under A's number once
+     player B has signed in, or after Off then On). Each request is marked with the run it was made in; one from
+     an earlier run is dropped, waiting or already on its way when the stop came (found by the fresh reader, 23 Dec 2026).
+     tests/click/s2-off.mjs checks this against the real library. */
+  let runN=0;
+  function dropOldRetries(p){
+    try{ const k=Object.keys(p).find(x=>p[x] && typeof p[x].retriableRequest==="function"), q=k&&p[k];
+      if(!q || q.__lg || typeof p._send_request!=="function") return;
+      const old=o=>!!o && o.lgRun!==undefined && o.lgRun!==runN, f=q.retriableRequest, s=p._send_request;
+      q.retriableRequest=function(o){ if(old(o)) return; if(o && o.lgRun===undefined) o.lgRun=runN; return f.apply(this,arguments); };
+      p._send_request=function(o){ if(old(o)) return; return s.apply(this,arguments); };   /* the page going away sends what waits through here */
+      q.__lg=1;
+    }catch(_){}
+  }
   /* The last player signed out while PostHog was not loaded (their switch was off), so their account number
      is still kept on this phone: dropped before anything of the new player's is sent. */
   function dropOther(p,id){ try{ const u=typeof p.get_property==="function" ? p.get_property("$user_id") : null; if(u && u!==id) p.reset(true); }catch(_){} }
@@ -208,7 +227,7 @@
       const p=window.posthog; if(!p || typeof p.init!=="function") return;
       stopped=false;
       if(!p.__loaded){ remoteConfig(); p.init(PH_KEY,config()); }
-      muteRetries(p); dropOther(p,id);
+      muteRetries(p); dropOldRetries(p); dropOther(p,id);
       /* a player who switched it off, or a sign-out, on this phone earlier */
       try{ if(typeof p.has_opted_out_capturing==="function" && p.has_opted_out_capturing()) p.opt_in_capturing({captureEventName:false}); }catch(_){}
       try{ p.register({brand:"LEA112", site:"member-toolkit"}); }catch(_){}
@@ -226,7 +245,7 @@
   function halt(reset){
     /* first of all: PostHog's library hands over the recording it still holds when it is stopped or opted
        out, so a recorded visit sent one more piece after the switch went off (found 22 Dec 2026) */
-    stopped=true;
+    stopped=true; runN++;
     gen++; queue=[]; sampledFor="";
     const p=ph(), was=ready; ready=false;
     if(!p || (!was && !p.__loaded)) return;
