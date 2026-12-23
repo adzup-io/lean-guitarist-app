@@ -176,6 +176,8 @@ async function makeWorker({ sw = false, signedIn = true, b = browser, keepTakes 
     return route.fulfill({ status: 201, contentType: 'application/json', body: '[]' });
   });
   const page = await ctx.newPage();
+  // CT_SLOW=8 runs the app 8 times slower, as on a busy machine: for finding checks that only race the clock
+  if (process.env.CT_SLOW) await (await ctx.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: Number(process.env.CT_SLOW) });
   const errs = [];
   page.on('pageerror', e => errs.push('script error: ' + String(e.message || e).split('\n')[0]));
   page.on('console', m => {
@@ -291,6 +293,15 @@ async function locate(page, step) {
   }, { idx });
   return { c, loc: page.locator('[data-ct="1"]') };
 }
+// A control that is not there yet: a slow machine draws a screen later than the short pauses allow for
+async function locateSoon(page, step, ms = 10000) {
+  for (const end = Date.now() + ms; ;) { const f = await locate(page, step); if (f || Date.now() > end) return f; await sleep(250); }
+}
+// The longest a tap may take. GitHub's machines stall for some seconds now and then: with 4 s, taps the app had
+// already answered were called failures (23 Dec 2026, seen again here with the browser slowed 7 to 16 times).
+// A control that is covered or does not answer still fails, only later, and the row then says what lies over it.
+const TAP_MS = 15000;
+const onTop = loc => loc.evaluate(e => { const r = e.getBoundingClientRect(), t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !t ? 'nothing (off the screen)' : e === t || e.contains(t) || t.contains(e) ? 'the control itself' : (t.closest('[id]') ? '#' + t.closest('[id]').id + ' ' : '') + t.tagName.toLowerCase() + ' "' + (t.textContent || '').trim().slice(0, 40) + '"'; }, null, { timeout: 2000 }).catch(() => 'the control is gone');
 // Use one control the way a player would
 async function use(c, loc) {
   if (c.tag === 'input' && c.type === 'range') {
@@ -304,7 +315,7 @@ async function use(c, loc) {
     await loc.fill(v); await loc.dispatchEvent('input', {}, { timeout: 2000 }).catch(() => {});
   } else {
     await loc.scrollIntoViewIfNeeded().catch(() => {});
-    await loc.tap({ timeout: 4000 });
+    await loc.tap({ timeout: TAP_MS });
   }
 }
 // Fill the code and email boxes on a screen first, so its buttons do their real job
@@ -351,21 +362,32 @@ try {
 // list (song rows, practice days) are used at the first, middle and last row; the count is shown.
 async function reach(p, path) {
   await fresh(p);
-  for (const s of path) { const f = await locate(p, s); if (!f) throw new Error('could not reach this screen again'); await fillBoxes(p); await use(f.c, f.loc); await sleep(600); }
+  for (const s of path) { const f = await locateSoon(p, s); if (!f) throw new Error('could not reach this screen again'); await fillBoxes(p); await use(f.c, f.loc); await sleep(600); }
 }
 async function tryControl(p, scr, sname, c) {
   await reach(p, scr.path);
   await fillBoxes(p);
-  const f = await locate(p, { key: c.key, n: c.n });
+  const f = await locateSoon(p, { key: c.key, n: c.n });
   if (!f) throw new Error('control not found after a reload');
   await f.loc.scrollIntoViewIfNeeded().catch(() => {}); await sleep(100);
   const e0 = p.__errs.length; p.__dialog = ''; p.__last = sname + ': ' + (c.label || c.tag) + (c.of > 1 ? ` (${c.n + 1} of ${c.of})` : '');
   const a = await snap(p); const sa = await state(p);
-  // a screen that redraws itself (the tuner while it listens) can replace the control mid-tap: find it again once
-  try { await use(f.c, f.loc); } catch (e) { if (!/Timeout|detached/.test(String(e))) throw e; const f2 = await locate(p, { key: c.key, n: c.n }); if (!f2) throw e; await use(f2.c, f2.loc); }
+  const now = async () => { b = await snap(p); sb = await state(p); return effect(a, b, sa, sb, p.__dialog); };
+  let b, sb;
+  // a screen that redraws itself (the tuner while it listens) can replace the control mid-tap: find it again once,
+  // but only when the first tap did nothing (a second tap would undo a tick box the slow first one had ticked)
+  try { await use(f.c, f.loc); } catch (e) {
+    if (!/Timeout|detached/.test(String(e))) throw e;
+    if (!(await now()).some(w => w !== 'scrolls')) {
+      const f2 = await locate(p, { key: c.key, n: c.n }), said = String(e.message || e).split('\n')[0];
+      if (!f2) throw new Error(said + ' On top of it: ' + await onTop(f.loc));
+      try { await use(f2.c, f2.loc); } catch (e2) { throw new Error(String(e2.message || e2).split('\n')[0] + ' On top of it: ' + await onTop(f2.loc)); }
+    }
+  }
   await sleep(400);
-  const b = await snap(p); const sb = await state(p);
-  let what = effect(a, b, sa, sb, p.__dialog), primed = '';
+  let what = await now(), primed = '';
+  // nothing yet: a slow machine gets a little longer
+  for (let i = 0; i < 4 && !what.length; i++) { await sleep(400); what = await now(); }
   // a slider or a list the test moved itself proves nothing by its own new value: the app must react
   // a slider, a list, a tick box or a round option changes its own value even when the app ignores it,
   // so for these only what the app does about it counts (a saved choice, a changed screen, a sound)
@@ -374,17 +396,17 @@ async function tryControl(p, scr, sname, c) {
     // nothing changed: the control may already be at its setting (a filter already selected, a timer
     // already on 15 min, the capo already at 0). Use a neighbour in the same row first, then the control again.
     await reach(p, scr.path); await fillBoxes(p);
-    const g = await locate(p, { key: c.key, n: c.n });
+    const g = await locateSoon(p, { key: c.key, n: c.n });
     const nb = g && await g.loc.evaluate(e => {
       const list = window.__ctControls().filter(x => x !== e && x.tagName === e.tagName); const sib = list.find(x => x.parentElement === e.parentElement) || list.find(x => x.parentElement && x.parentElement.parentElement === e.parentElement.parentElement);
       if (!sib) return null; sib.setAttribute('data-nb', '1'); return (sib.getAttribute('aria-label') || sib.innerText || '').trim().slice(0, 30);
     });
     if (nb) {
-      await p.locator('[data-nb="1"]').scrollIntoViewIfNeeded().catch(() => {}); await p.locator('[data-nb="1"]').tap({ timeout: 4000 }); await sleep(300);
+      await p.locator('[data-nb="1"]').scrollIntoViewIfNeeded().catch(() => {}); await p.locator('[data-nb="1"]').tap({ timeout: TAP_MS }); await sleep(300);
       // the neighbour may have redrawn the row, so find the control again
-      const g2 = await locate(p, { key: c.key, n: c.n }); if (!g2) throw new Error('control gone after using "' + nb + '"');
+      const g2 = await locateSoon(p, { key: c.key, n: c.n }); if (!g2) throw new Error('control gone after using "' + nb + '"');
       const a2 = await snap(p); const s2 = await state(p);
-      await g2.loc.scrollIntoViewIfNeeded().catch(() => {}); await sleep(100); await g2.loc.tap({ timeout: 4000 }); await sleep(400);
+      await g2.loc.scrollIntoViewIfNeeded().catch(() => {}); await sleep(100); await g2.loc.tap({ timeout: TAP_MS }); await sleep(400);
       what = effect(a2, await snap(p), s2, await state(p), p.__dialog);
       if (what.length) primed = ` (after "${nb}", since it was already at its setting)`;
     }
