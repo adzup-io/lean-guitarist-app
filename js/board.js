@@ -182,7 +182,7 @@ async function bdRead(uid,my,withSettings){
     if(bdMissing(e)) bd.off=true; /* the SQL has not been run yet: the board is not switched on */
     else{ bd.failed=true; bdErr("board: read",e); }
   }finally{
-    if(my===bd.seq){ bd.loading=false; bdRender(); if(bdDraft && !bdDraft.ready) bdSettingsArrived(uid); }
+    if(my===bd.seq){ bd.loading=false; bdRender(); if(bdSettingsOpen() && !bdDraft.ready) bdSettingsArrived(uid); }
   }
 }
 
@@ -242,6 +242,15 @@ function bdRender(){
 
 /* ============ SETTINGS: JOIN, NAME, LEAVE ============ */
 let bdDraft=null, bdSaving=false, bdProblem="";
+/* True while the board settings are the sheet on screen. When another screen has taken their place (signed out in
+   another tab, say), the choice being edited is dropped: it must not open the sheet again or stop the minute refresh.
+   A save on its way clears its own draft. */
+function bdSettingsOpen(){
+  if(!bdDraft) return false;
+  const g=document.getElementById("loginGate");
+  if(bdSaving || (g && g.style.display==="flex" && g.dataset.screen==="board")) return true;
+  bdDraft=null; bdProblem=""; return false;
+}
 function bdOpenSettings(){
   if(!bdSignedIn()){ toast("Sign in to join the weekly board"); if(typeof showSignin==="function") showSignin("signin"); return; }
   const uid=sbUser.id; if(bd.who!==uid) bdReset(uid);
@@ -346,12 +355,13 @@ async function bdSave(){
     if(String((e&&e.code)||"")==="23514"||/cannot be used|nickname|first name/i.test(String((e&&e.message)||""))) bdProblem="That name can't be used on the board. Please choose another.";
     else if(bdMissing(e)) bdProblem="The weekly board is not open yet. Please try again later.";
     else{ bdProblem=d.on?"We couldn't save that. Check your connection and try again.":"We couldn't take you off the board. Check your connection and try again."; bdErr("board: save",e); }
-    if(bdDraft) bdRenderSettings();
+    /* another screen has taken the settings' place: say so in a toast, and leave that screen alone */
+    const msg=bdProblem; if(bdSettingsOpen()) bdRenderSettings(); else toast(msg);
   }
 }
 if(typeof window!=="undefined" && window.addEventListener && typeof document!=="undefined" && document.getElementById){
   document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="visible" && bdSignedIn() && bdIsReady()) bdLoad(true); });
   /* while the board is on screen it is read again every minute (one call), so a player who left
      on another phone drops off here too */
-  setInterval(()=>{ if(document.visibilityState==="visible" && bdSignedIn() && bdIsReady() && !bdDraft && !bd.loading && Date.now()-bd.at>=50000){ bd.at=0; bdLoad(false); } },60000);
+  setInterval(()=>{ if(document.visibilityState==="visible" && bdSignedIn() && bdIsReady() && !bdSettingsOpen() && !bd.loading && Date.now()-bd.at>=50000){ bd.at=0; bdLoad(false); } },60000);
 }

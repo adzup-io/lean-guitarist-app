@@ -32,6 +32,7 @@ const arg = process.argv[2] || 'local';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const MARK = 'click-test: code refused on purpose';
 // the pretend buyer: exists only inside the test browser
+const strayLoads = []; // page loads the test did not ask for (see makeWorker)
 let cutByReload = 0; // saves cancelled by the test's own reload (see makeWorker)
 const SB_KEY = 'sb-xoyatbnihfnbovnstewu-auth-token';
 const BUYER = { id: '00000000-0000-4000-8000-00000000c7e5', email: 'click-test-buyer@example.com' };
@@ -135,6 +136,8 @@ async function makeWorker({ sw = false, signedIn = true, b = browser, keepTakes 
       localStorage.setItem(key, JSON.stringify({ access_token: b64({ alg: 'HS256', typ: 'JWT' }) + '.' + b64({ sub: buyer.id, email: buyer.email, role: 'authenticated', aud: 'authenticated', exp }) + '.click-test', token_type: 'bearer', expires_in: 30 * 86400, expires_at: exp, refresh_token: 'click-test-refresh', user }));
     } catch (_) {}
     window.__ct = { sounds: 0, opened: [], media: 0 };
+    // whether the control being tried got the tap itself: seen before the app's own handlers, so a redraw cannot hide it
+    for (const ev of ['pointerdown', 'click']) window.addEventListener(ev, e => { if (e.isTrusted && e.target.closest && e.target.closest('[data-ct="1"]')) window.__ctGot = true; }, true);
     // remove Netlify's preview toolbar (an iframe over the bottom bar on preview addresses)
     new MutationObserver(() => document.querySelectorAll('iframe[src*="netlify.com"]').forEach(f => { const box = f.closest('body > *') || f; box.remove(); })).observe(document, { childList: true, subtree: true });
     const s = AudioScheduledSourceNode.prototype.start; AudioScheduledSourceNode.prototype.start = function (...a) { window.__ct.sounds++; return s.apply(this, a); };
@@ -176,6 +179,8 @@ async function makeWorker({ sw = false, signedIn = true, b = browser, keepTakes 
     return route.fulfill({ status: 201, contentType: 'application/json', body: '[]' });
   });
   const page = await ctx.newPage();
+  // CT_SLOW=8 runs the app 8 times slower, as on a busy machine: for finding checks that only race the clock
+  if (process.env.CT_SLOW) await (await ctx.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: Number(process.env.CT_SLOW) });
   const errs = [];
   page.on('pageerror', e => errs.push('script error: ' + String(e.message || e).split('\n')[0]));
   page.on('console', m => {
@@ -192,6 +197,10 @@ async function makeWorker({ sw = false, signedIn = true, b = browser, keepTakes 
   });
   page.on('response', r => { const u = r.url(); if (u.startsWith(origin) && r.status() >= 400 && !/favicon\.ico$/.test(u) && !(r.request().resourceType() === 'document' && r.request().frame() === page.mainFrame())) errs.push(`HTTP ${r.status()} ${r.request().method()} ${r.request().resourceType()} ${u.replace(origin, '') || '/'}`); });
   page.on('requestfailed', r => { page.__failedAt = Date.now(); page.__lastFailed = `${r.method()} ${r.url().replace(/^https:\/\/[^/]+/, '').slice(0, 120)}: ${(r.failure() || {}).errorText || '?'} (after "${page.__last || 'the page load'}")`; });
+  // a page load the test did not ask for through fresh() (its own direct page.goto calls are listed too): printed
+  // with the failures, since one in the middle of a check ends it with "Execution context was destroyed"
+  page.on('domcontentloaded', () => { if (!page.__leaving && page.url() !== 'about:blank') strayLoads.push(`${Math.round((Date.now() - t0) / 1000)} s ${page.url()} (after "${page.__last || 'the page load'}")`); });
+  page.on('crash', () => strayLoads.push(`${Math.round((Date.now() - t0) / 1000)} s the browser tab crashed (after "${page.__last || 'the page load'}")`));
   page.on('dialog', d => { page.__dialog = d.message(); d.dismiss().catch(() => {}); });
   page.__errs = errs; page.__ctx = ctx; page.__signedIn = signedIn;
   return page;
@@ -268,7 +277,11 @@ async function fresh(page) {
     if (r && r.ok()) break;
     refused.loads++;
     if (t >= 4) throw new Error(`the host refused the page ${t} times (HTTP ${r ? r.status() : 'no answer'})`);
-    refused.retried++; await sleep(3000 * t);
+    refused.retried++;
+    // leave the refused page before waiting: one that reloads itself would start the app unseen, and what the app
+    // shows once (new milestones) would be used up before the check looks
+    await page.goto('about:blank').catch(() => {});
+    await sleep(3000 * t);
   }
   // the bottom bar is in the page, though hidden behind the gate while signed out (the head's pre-paint gate)
   await page.waitForSelector('#nav button', { state: 'attached', timeout: 20000 });
@@ -291,6 +304,15 @@ async function locate(page, step) {
   }, { idx });
   return { c, loc: page.locator('[data-ct="1"]') };
 }
+// A control that is not there yet: a slow machine draws a screen later than the short pauses allow for
+async function locateSoon(page, step, ms = 10000) {
+  for (const end = Date.now() + ms; ;) { const f = await locate(page, step); if (f || Date.now() > end) return f; await sleep(250); }
+}
+// The longest a tap may take. GitHub's machines stall for some seconds now and then: with 4 s, taps the app had
+// already answered were called failures (23 Dec 2026, seen again here with the browser slowed 7 to 16 times).
+// A control that is covered or does not answer still fails, only later, and the row then says what lies over it.
+const TAP_MS = 15000;
+const onTop = loc => loc.evaluate(e => { const r = e.getBoundingClientRect(), t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !t ? 'nothing (off the screen)' : e === t || e.contains(t) ? 'the control itself' : (t.closest('[id]') ? '#' + t.closest('[id]').id + ' ' : '') + t.tagName.toLowerCase() + ' "' + (t.textContent || '').trim().slice(0, 40) + '"'; }, null, { timeout: 2000 }).catch(() => 'the control is gone');
 // Use one control the way a player would
 async function use(c, loc) {
   if (c.tag === 'input' && c.type === 'range') {
@@ -304,7 +326,7 @@ async function use(c, loc) {
     await loc.fill(v); await loc.dispatchEvent('input', {}, { timeout: 2000 }).catch(() => {});
   } else {
     await loc.scrollIntoViewIfNeeded().catch(() => {});
-    await loc.tap({ timeout: 4000 });
+    await loc.tap({ timeout: TAP_MS });
   }
 }
 // Fill the code and email boxes on a screen first, so its buttons do their real job
@@ -351,21 +373,35 @@ try {
 // list (song rows, practice days) are used at the first, middle and last row; the count is shown.
 async function reach(p, path) {
   await fresh(p);
-  for (const s of path) { const f = await locate(p, s); if (!f) throw new Error('could not reach this screen again'); await fillBoxes(p); await use(f.c, f.loc); await sleep(600); }
+  for (const s of path) { const f = await locateSoon(p, s); if (!f) throw new Error('could not reach this screen again'); await fillBoxes(p); await use(f.c, f.loc); await sleep(600); }
 }
 async function tryControl(p, scr, sname, c) {
   await reach(p, scr.path);
   await fillBoxes(p);
-  const f = await locate(p, { key: c.key, n: c.n });
+  const f = await locateSoon(p, { key: c.key, n: c.n });
   if (!f) throw new Error('control not found after a reload');
   await f.loc.scrollIntoViewIfNeeded().catch(() => {}); await sleep(100);
   const e0 = p.__errs.length; p.__dialog = ''; p.__last = sname + ': ' + (c.label || c.tag) + (c.of > 1 ? ` (${c.n + 1} of ${c.of})` : '');
   const a = await snap(p); const sa = await state(p);
-  // a screen that redraws itself (the tuner while it listens) can replace the control mid-tap: find it again once
-  try { await use(f.c, f.loc); } catch (e) { if (!/Timeout|detached/.test(String(e))) throw e; const f2 = await locate(p, { key: c.key, n: c.n }); if (!f2) throw e; await use(f2.c, f2.loc); }
+  const now = async () => { b = await snap(p); sb = await state(p); return effect(a, b, sa, sb, p.__dialog); };
+  let b, sb; const began = Date.now();
+  await p.evaluate(() => { window.__ctGot = false; });
+  // a screen that redraws itself (the tuner while it listens) can replace the control mid-tap: find it again once,
+  // but only when the control never got the first tap (a second one would undo a tick box the slow first one had
+  // ticked). A change on the screen is no proof of that: a pop-up over the control changes the screen too
+  try { await use(f.c, f.loc); } catch (e) {
+    if (!/Timeout|detached/.test(String(e))) throw e;
+    await sleep(400);
+    if (!(await p.evaluate(() => window.__ctGot))) {
+      const f2 = await locate(p, { key: c.key, n: c.n }), said = String(e.message || e).split('\n')[0];
+      if (!f2) throw new Error(said + ' On top of it: ' + await onTop(f.loc));
+      try { await use(f2.c, f2.loc); } catch (e2) { throw new Error(String(e2.message || e2).split('\n')[0] + ' On top of it: ' + await onTop(f2.loc)); }
+    }
+  }
   await sleep(400);
-  const b = await snap(p); const sb = await state(p);
-  let what = effect(a, b, sa, sb, p.__dialog), primed = '';
+  let what = await now(), primed = '';
+  // nothing yet, and the page is answering slowly (this takes about half a second normally): a little longer
+  for (let i = 0; i < 4 && !what.length && Date.now() - began > 2500; i++) { await sleep(400); what = await now(); }
   // a slider or a list the test moved itself proves nothing by its own new value: the app must react
   // a slider, a list, a tick box or a round option changes its own value even when the app ignores it,
   // so for these only what the app does about it counts (a saved choice, a changed screen, a sound)
@@ -374,17 +410,17 @@ async function tryControl(p, scr, sname, c) {
     // nothing changed: the control may already be at its setting (a filter already selected, a timer
     // already on 15 min, the capo already at 0). Use a neighbour in the same row first, then the control again.
     await reach(p, scr.path); await fillBoxes(p);
-    const g = await locate(p, { key: c.key, n: c.n });
+    const g = await locateSoon(p, { key: c.key, n: c.n });
     const nb = g && await g.loc.evaluate(e => {
       const list = window.__ctControls().filter(x => x !== e && x.tagName === e.tagName); const sib = list.find(x => x.parentElement === e.parentElement) || list.find(x => x.parentElement && x.parentElement.parentElement === e.parentElement.parentElement);
       if (!sib) return null; sib.setAttribute('data-nb', '1'); return (sib.getAttribute('aria-label') || sib.innerText || '').trim().slice(0, 30);
     });
     if (nb) {
-      await p.locator('[data-nb="1"]').scrollIntoViewIfNeeded().catch(() => {}); await p.locator('[data-nb="1"]').tap({ timeout: 4000 }); await sleep(300);
+      await p.locator('[data-nb="1"]').scrollIntoViewIfNeeded().catch(() => {}); await p.locator('[data-nb="1"]').tap({ timeout: TAP_MS }); await sleep(300);
       // the neighbour may have redrawn the row, so find the control again
-      const g2 = await locate(p, { key: c.key, n: c.n }); if (!g2) throw new Error('control gone after using "' + nb + '"');
+      const g2 = await locateSoon(p, { key: c.key, n: c.n }); if (!g2) throw new Error('control gone after using "' + nb + '"');
       const a2 = await snap(p); const s2 = await state(p);
-      await g2.loc.scrollIntoViewIfNeeded().catch(() => {}); await sleep(100); await g2.loc.tap({ timeout: 4000 }); await sleep(400);
+      await g2.loc.scrollIntoViewIfNeeded().catch(() => {}); await sleep(100); await g2.loc.tap({ timeout: TAP_MS }); await sleep(400);
       what = effect(a2, await snap(p), s2, await state(p), p.__dialog);
       if (what.length) primed = ` (after "${nb}", since it was already at its setting)`;
     }
@@ -2339,6 +2375,24 @@ try {
   const sw2 = await p.getAttribute('#bdJoinSw', 'aria-checked');
   await p.click('.gate button:has-text("Back to the app")'); await sleep(300);
   row(sw2 === 'false', 'Weekly board: the account screen opens the board settings, showing the player off the board', `switch ${sw2}`);
+  // another screen takes the place of the settings while they are still loading: they stay closed, and nothing is left over
+  const took = await p.evaluate(async () => {
+    bdOpenSettings(); showSignin('account'); await bd.p; await new Promise(r => setTimeout(r, 300));
+    const o = { screen: document.getElementById('loginGate').dataset.screen, draft: !!bdDraft }; closeSignin(); return o;
+  });
+  row(took.screen === 'account' && !took.draft, 'Weekly board: settings replaced by another screen while loading do not open again by themselves', JSON.stringify(took));
+  // the same once they have loaded, and when a save fails after another screen has taken their place
+  const later = await p.evaluate(async () => {
+    const wait = ms => new Promise(r => setTimeout(r, ms)), screen = () => document.getElementById('loginGate').dataset.screen, o = {};
+    bdOpenSettings(); await bd.p; await wait(300); o.loaded = !!(bdDraft && bdDraft.ready);
+    showSignin('account'); o.open = bdSettingsOpen(); o.draft = !!bdDraft;
+    bdOpenSettings(); await bd.p; await wait(300);
+    const from = sb.from, log = LGOps.logError; o.logged = 0; LGOps.logError = () => { o.logged++; };   // the made-up failure stays out of the app's error log
+    sb.from = () => ({ upsert: async () => { await wait(300); return { error: { message: 'test: no connection' } }; } });
+    try { const s = bdSave(); showSignin('account'); await s; } finally { sb.from = from; LGOps.logError = log; }
+    o.afterFail = screen(); o.draftAfterFail = !!bdDraft; closeSignin(); return o;
+  });
+  row(later.loaded && !later.open && !later.draft && later.afterFail === 'account' && !later.draftAfterFail && later.logged === 1, 'Weekly board: settings replaced after loading, or during a save that fails, leave the other screen alone', JSON.stringify(later));
   for (const re of [/\/rest\/v1\/rpc\/practice_board/, /\/rest\/v1\/player_settings/]) await p.unroute(re);
 } catch (e) { row(false, 'Weekly board checks', String(e.message || e).split('\n')[0]); }
 
@@ -2966,7 +3020,7 @@ const heldTxt = `${held} writes held back in the browser${heldHosts.size ? ' (' 
 console.log(`\nClick test (${arg}, ${base}), ${SAMPLE ? 'long lists sampled' : 'every row'}, ${rows.length} rows, ${screens} screens, ${heldTxt}, ${secs} s\n`);
 for (const [s, c, what] of rows) console.log(`${s}  ${c.padEnd(w)}  ${what}`);
 // the failures again at the end, so they show even when a long log is cut
-if (failed) { console.log(`\n${failed} control(s) failed:`); for (const [s, c, what] of rows) if (s === 'FAIL') console.log(`FAIL  ${c}  ${what}`); }
+if (failed) { console.log(`\n${failed} control(s) failed:`); for (const [s, c, what] of rows) if (s === 'FAIL') console.log(`FAIL  ${c}  ${what}`); if (strayLoads.length) console.log(`\nPage loads outside fresh(), last 20 of ${strayLoads.length}:\n${strayLoads.slice(-20).join('\n')}`); }
 else console.log('\nEvery control works.');
 if (process.env.GITHUB_STEP_SUMMARY) {
   writeFileSync(process.env.GITHUB_STEP_SUMMARY, `### Click test (${arg}): ${failed ? failed + ' failed' : 'every control works'}\n\n${base}, ${rows.length} rows, ${screens} screens, ${heldTxt}, ${secs} s\n\n| Result | Control | What it did |\n|---|---|---|\n` + rows.map(r => `| ${r[0]} | ${r[1].replace(/\|/g, '/')} | ${r[2].replace(/\|/g, '/')} |`).join('\n') + '\n', { flag: 'a' });
