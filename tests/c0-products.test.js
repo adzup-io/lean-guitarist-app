@@ -12,7 +12,8 @@ eq("4. one bump", L.c0ProductKeys("Core Chord Formula + Finger Autopilot $47"), 
 eq("5. the other bump", L.c0ProductKeys("Core Chord Formula + Rhythm Range System @ $12"), ["core-chord-formula", "rhythm-range-system"]);
 eq("6. no prices", L.c0ProductKeys("Core Chord Formula + Finger Autopilot + Rhythm Range System"), ["core-chord-formula", "finger-autopilot", "rhythm-range-system"]);
 eq("7. coaching, price without $", L.c0ProductKeys("1 on 1 Coaching @ 47"), ["1-on-1-coaching"]);
-eq("8. Same Day Guitarist also gives the course", L.c0ProductKeys("Same Day Guitarist"), ["same-day-guitarist", "core-chord-formula"]);
+eq("8. Same Day Guitarist is not in the app: its order gives the course only", L.c0ProductKeys("Same Day Guitarist"), ["core-chord-formula"]);
+eq("8b. with the course in the same order, the course is listed once", L.c0ProductKeys("Core Chord Formula + Same Day Guitarist @ $47"), ["core-chord-formula"]);
 eq("9. the refund's product name", L.c0ProductKeys("CCF - Core Chord Formula ($9FE)"), ["core-chord-formula"]);
 eq("10. a new product gets its own key", L.c0ProductKeys("Song-a-Week Club Starter Pack $19"), ["song-a-week-club-starter-pack"]);
 eq("11. the club is not a product", L.c0ProductKeys("Lean Guitarist Club"), []);

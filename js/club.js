@@ -26,11 +26,12 @@ const CLUB_PRICE="$1 for 7 days, then $19 a month. Cancel any time. Included whi
 const CLUB_CHECKOUT_KEY="lg_club_checkout"; /* when the player last left for the club page */
 
 const LGClub=(()=>{
-  /* until: ms since 1970 or null; forUser: the user id the read was for */
-  let until=null, status=null, forUser="", reading=null, readingFor="", timer=null;
+  /* until: ms since 1970 or null; forUser: the user id the read was for; okFor: the user id whose
+     read last came back (a failed first read leaves "not a member", which is not known to be true) */
+  let until=null, status=null, forUser="", okFor="", reading=null, readingFor="", timer=null;
   let founder=false, granted=false; /* FD */
   /* shown: what the screen last drew, so a lapse is redrawn even when the row is unchanged */
-  let shown={member:false, until:null, status:null, user:"", founder:false, granted:false};
+  let shown={member:false, until:null, status:null, user:"", founder:false, granted:false, known:false};
   let pollTimer=null, endTimer=null, waiting=null; /* waiting: {since, slow, user, at} while access is on its way */
   const TRIP_MS=30*60000; /* the waiting card ends 30 minutes after the trip to the club page */
   const subs=[];
@@ -40,6 +41,7 @@ const LGClub=(()=>{
   function signedIn(){ return !!(typeof sb!=="undefined" && sb && sbUser && accessOk); }
   function uidNow(){ return signedIn()?sbUser.id:""; }
   function mine(){ return signedIn() && forUser===sbUser.id; }
+  function known(){ return mine() && okFor===forUser; } /* C5: no buy button for the club or the course before this */
   function isMember(){ return mine() && until!=null && until>Date.now(); }
   /* FD: a founder; the library opened by hand; the library open for any reason */
   function isFounder(){ return mine() && founder; }
@@ -49,10 +51,10 @@ const LGClub=(()=>{
      cancelled. A member (trial, active, or cancelled but still inside the time paid for) is never one. */
   function isFormer(){ return mine() && !isMember() && status==="cancelled"; }
   function emit(){
-    shown={member:isMember(), until, status, user:uidNow(), founder:isFounder(), granted:isGranted()};
+    shown={member:isMember(), until, status, user:uidNow(), founder:isFounder(), granted:isGranted(), known:known()};
     subs.forEach(fn=>{ try{ fn(); }catch(e){ opsErr("club: redraw",e); } });
   }
-  function changed(){ return shown.member!==isMember() || shown.until!==until || shown.status!==status || shown.user!==uidNow() || shown.founder!==isFounder() || shown.granted!==isGranted(); }
+  function changed(){ return shown.member!==isMember() || shown.until!==until || shown.status!==status || shown.user!==uidNow() || shown.founder!==isFounder() || shown.granted!==isGranted() || shown.known!==known(); }
   /* Locks again on the dot when club_until passes while the app stays open. Long
      waits are split into steps of a day at most (browsers cap a timer near 24.8 days). */
   function arm(){
@@ -93,15 +95,16 @@ const LGClub=(()=>{
       }
       if(res.error){
         /* 42703: the club columns are not on the table yet. That is "not in the club", not an error. */
-        if(String(res.error.code||"")==="42703"){ set(null,null,uid); return false; }
+        if(String(res.error.code||"")==="42703"){ okFor=uid; set(null,null,uid); return false; }
         opsErr("club: read access",res.error);
         /* keep what we knew; isMember() still stops at club_until */
-        if(forUser!==uid) set(null,null,uid); else if(changed()) emit();
+        if(forUser!==uid){ okFor=""; set(null,null,uid); } else if(changed()) emit();
         return isMember();
       }
       const row=res.data||{};
       const t=row.club_until?Date.parse(row.club_until):NaN;
       const st=["trial","active","cancelled","past_due"].includes(row.club_status)?row.club_status:null;
+      okFor=uid;
       set(isNaN(t)?null:t, st, uid, row.founder===true, row.library_granted===true);
       return isMember();
     })();
@@ -173,7 +176,7 @@ const LGClub=(()=>{
     rejoining:()=>!!api.REJOIN_URL && isFormer(),
     /* where every Join button goes: the rejoin checkout for a former member once it is set, else JOIN_URL */
     joinUrl:()=>api.rejoining()?api.REJOIN_URL:api.JOIN_URL,
-    isMember, isFounder, isGranted, hasLibrary, isFormer, refresh, onReturn, wentToCheckout, stopWaiting, expire, cfg,
+    known, isMember, isFounder, isGranted, hasLibrary, isFormer, refresh, onReturn, wentToCheckout, stopWaiting, expire, cfg,
     until:()=>isMember()&&until!=null?new Date(until):null,
     /* the end date even after it passed, for the account screen */
     endDate:()=>mine()&&until!=null?new Date(until):null,
