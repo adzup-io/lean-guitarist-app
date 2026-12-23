@@ -2351,11 +2351,12 @@ try {
     bdOpenSettings(); await bd.p; await wait(300); o.loaded = !!(bdDraft && bdDraft.ready);
     showSignin('account'); o.open = bdSettingsOpen(); o.draft = !!bdDraft;
     bdOpenSettings(); await bd.p; await wait(300);
-    const from = sb.from; sb.from = () => ({ upsert: async () => { await wait(300); return { error: { message: 'test: no connection' } }; } });
-    try { const s = bdSave(); showSignin('account'); await s; } finally { sb.from = from; }
+    const from = sb.from, log = LGOps.logError; o.logged = 0; LGOps.logError = () => { o.logged++; };   // the made-up failure stays out of the app's error log
+    sb.from = () => ({ upsert: async () => { await wait(300); return { error: { message: 'test: no connection' } }; } });
+    try { const s = bdSave(); showSignin('account'); await s; } finally { sb.from = from; LGOps.logError = log; }
     o.afterFail = screen(); o.draftAfterFail = !!bdDraft; closeSignin(); return o;
   });
-  row(later.loaded && !later.open && !later.draft && later.afterFail === 'account' && !later.draftAfterFail, 'Weekly board: settings replaced after loading, or during a save that fails, leave the other screen alone', JSON.stringify(later));
+  row(later.loaded && !later.open && !later.draft && later.afterFail === 'account' && !later.draftAfterFail && later.logged === 1, 'Weekly board: settings replaced after loading, or during a save that fails, leave the other screen alone', JSON.stringify(later));
   for (const re of [/\/rest\/v1\/rpc\/practice_board/, /\/rest\/v1\/player_settings/]) await p.unroute(re);
 } catch (e) { row(false, 'Weekly board checks', String(e.message || e).split('\n')[0]); }
 
