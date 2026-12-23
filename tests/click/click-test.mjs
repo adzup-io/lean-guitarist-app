@@ -136,6 +136,8 @@ async function makeWorker({ sw = false, signedIn = true, b = browser, keepTakes 
       localStorage.setItem(key, JSON.stringify({ access_token: b64({ alg: 'HS256', typ: 'JWT' }) + '.' + b64({ sub: buyer.id, email: buyer.email, role: 'authenticated', aud: 'authenticated', exp }) + '.click-test', token_type: 'bearer', expires_in: 30 * 86400, expires_at: exp, refresh_token: 'click-test-refresh', user }));
     } catch (_) {}
     window.__ct = { sounds: 0, opened: [], media: 0 };
+    // whether the control being tried got the tap itself: seen before the app's own handlers, so a redraw cannot hide it
+    for (const ev of ['pointerdown', 'click']) window.addEventListener(ev, e => { if (e.isTrusted && e.target.closest && e.target.closest('[data-ct="1"]')) window.__ctGot = true; }, true);
     // remove Netlify's preview toolbar (an iframe over the bottom bar on preview addresses)
     new MutationObserver(() => document.querySelectorAll('iframe[src*="netlify.com"]').forEach(f => { const box = f.closest('body > *') || f; box.remove(); })).observe(document, { childList: true, subtree: true });
     const s = AudioScheduledSourceNode.prototype.start; AudioScheduledSourceNode.prototype.start = function (...a) { window.__ct.sounds++; return s.apply(this, a); };
@@ -310,7 +312,7 @@ async function locateSoon(page, step, ms = 10000) {
 // already answered were called failures (23 Dec 2026, seen again here with the browser slowed 7 to 16 times).
 // A control that is covered or does not answer still fails, only later, and the row then says what lies over it.
 const TAP_MS = 15000;
-const onTop = loc => loc.evaluate(e => { const r = e.getBoundingClientRect(), t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !t ? 'nothing (off the screen)' : e === t || e.contains(t) || t.contains(e) ? 'the control itself' : (t.closest('[id]') ? '#' + t.closest('[id]').id + ' ' : '') + t.tagName.toLowerCase() + ' "' + (t.textContent || '').trim().slice(0, 40) + '"'; }, null, { timeout: 2000 }).catch(() => 'the control is gone');
+const onTop = loc => loc.evaluate(e => { const r = e.getBoundingClientRect(), t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !t ? 'nothing (off the screen)' : e === t || e.contains(t) ? 'the control itself' : (t.closest('[id]') ? '#' + t.closest('[id]').id + ' ' : '') + t.tagName.toLowerCase() + ' "' + (t.textContent || '').trim().slice(0, 40) + '"'; }, null, { timeout: 2000 }).catch(() => 'the control is gone');
 // Use one control the way a player would
 async function use(c, loc) {
   if (c.tag === 'input' && c.type === 'range') {
@@ -382,12 +384,15 @@ async function tryControl(p, scr, sname, c) {
   const e0 = p.__errs.length; p.__dialog = ''; p.__last = sname + ': ' + (c.label || c.tag) + (c.of > 1 ? ` (${c.n + 1} of ${c.of})` : '');
   const a = await snap(p); const sa = await state(p);
   const now = async () => { b = await snap(p); sb = await state(p); return effect(a, b, sa, sb, p.__dialog); };
-  let b, sb;
+  let b, sb; const began = Date.now();
+  await p.evaluate(() => { window.__ctGot = false; });
   // a screen that redraws itself (the tuner while it listens) can replace the control mid-tap: find it again once,
-  // but only when the first tap did nothing (a second tap would undo a tick box the slow first one had ticked)
+  // but only when the control never got the first tap (a second one would undo a tick box the slow first one had
+  // ticked). A change on the screen is no proof of that: a pop-up over the control changes the screen too
   try { await use(f.c, f.loc); } catch (e) {
     if (!/Timeout|detached/.test(String(e))) throw e;
-    if (!(await now()).some(w => w !== 'scrolls')) {
+    await sleep(400);
+    if (!(await p.evaluate(() => window.__ctGot))) {
       const f2 = await locate(p, { key: c.key, n: c.n }), said = String(e.message || e).split('\n')[0];
       if (!f2) throw new Error(said + ' On top of it: ' + await onTop(f.loc));
       try { await use(f2.c, f2.loc); } catch (e2) { throw new Error(String(e2.message || e2).split('\n')[0] + ' On top of it: ' + await onTop(f2.loc)); }
@@ -395,8 +400,8 @@ async function tryControl(p, scr, sname, c) {
   }
   await sleep(400);
   let what = await now(), primed = '';
-  // nothing yet: a slow machine gets a little longer
-  for (let i = 0; i < 4 && !what.length; i++) { await sleep(400); what = await now(); }
+  // nothing yet, and the page is answering slowly (this takes about half a second normally): a little longer
+  for (let i = 0; i < 4 && !what.length && Date.now() - began > 2500; i++) { await sleep(400); what = await now(); }
   // a slider or a list the test moved itself proves nothing by its own new value: the app must react
   // a slider, a list, a tick box or a round option changes its own value even when the app ignores it,
   // so for these only what the app does about it counts (a saved choice, a changed screen, a sound)
