@@ -181,6 +181,12 @@ yes("94. n8n: every way out that can follow a failure ends at the alarm, and no 
 
 /* ---------- a lower score is never called progress ---------- */
 const facts = (k, l, f) => ({ v: 1, id: ID(9), k, l, f });
+/* numbers written as words are checked like digits (25 Dec 2026: Kie wrote "five of six strings" and good notes were thrown away) */
+const g5 = facts("chordcheck", "G", { strings: 6, rings: 5, muted: 1, weak: 2, n: 3, prev: 5, best: 6 });
+eq("95. number words: right ones pass, wrong ones are refused, and one or two in plain speech is left alone",
+  [E.f9NoteOk("Five of six strings rang on G today. Give the A string a little more care next time.", g5), E.f9NoteOk("Four of six strings rang on G today, and the A string needs care.", facts("chordcheck", "G", { strings: 6, rings: 5, n: 3, prev: 5, best: 6 })).slice(0, 34),
+    E.f9NoteOk("Twenty-five changes this minute, and the two chords are settling. Pick one small thing to work on.", P), E.f9NoteOk("Thirty changes this minute, a lovely steady run between the chords.", P), E.f9NoteOk("You made a hundred changes this minute, with 25 clean ones.", P)],
+  ["", "a number that is not in the facts: ", "", "a number that is not in the facts: 30", "a number that is not in the facts: 100"].map((x, i) => i === 1 ? x.slice(0, 34) : x));
 const dDown = facts("drill", "G-C", { v: 20, n: 3, prev: 22, best: 25, avg: 21 }), dUp = facts("drill", "G-C", { v: 25, n: 3, prev: 22, best: 22, avg: 18 }), dLevel = facts("drill", "G-C", { v: 22, n: 3, prev: 22, best: 25 });
 const cDown = facts("chordcheck", "G", { strings: 6, rings: 5, muted: 1, weak: 2, n: 3, prev: 6, best: 6 }), cUp = facts("chordcheck", "G", { strings: 6, rings: 6, n: 3, prev: 5, best: 6 }), cLevel = facts("chordcheck", "G", { strings: 6, rings: 5, n: 3, prev: 5, best: 6 });
 const sDown = facts("strum", "", { on: 30, of: 48, pct: 63, n: 2, prev: 81, best: 81 }), sUp = facts("strum", "", { on: 39, of: 48, pct: 81, n: 2, prev: 63, best: 63 }), sLevel = facts("strum", "", { on: 39, of: 48, pct: 81, n: 2, prev: 81, best: 81 });

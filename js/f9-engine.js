@@ -83,6 +83,15 @@ function f9Down(p) {
   const f = (p && p.f) || {}, today = p.k === 'drill' ? f.v : p.k === 'chordcheck' ? f.rings : p.k === 'strum' ? f.pct : null;
   return typeof today === 'number' && typeof f.prev === 'number' && today < f.prev;
 }
+/* Numbers written as words, from three up, read as digits, so they are checked like the others.
+   "one" and "two" stay words: "one small thing", "the two chords". */
+const F9_ONES = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(' ');
+const F9_TENS = 'twenty thirty forty fifty sixty seventy eighty ninety'.split(' ');
+const F9_NUMWORD = new RegExp('\\b(?:(' + F9_TENS.join('|') + ')(?:[- ](' + F9_ONES.slice(1, 10).join('|') + '))?|(' + F9_ONES.slice(3).join('|') + ')|(hundred))\\b', 'gi');
+function f9Digits(t) {
+  return t.replace(F9_NUMWORD, (m, ten, one, small, hundred) => String(hundred ? 100 : small ? F9_ONES.indexOf(small.toLowerCase())
+    : (F9_TENS.indexOf(ten.toLowerCase()) + 2) * 10 + (one ? F9_ONES.indexOf(one.toLowerCase()) : 0)));
+}
 /* The wording rules for a note written by the AI model. Returns '' when it may be
    shown, else the rule it broke. */
 function f9NoteOk(text, p) {
@@ -98,7 +107,7 @@ function f9NoteOk(text, p) {
   if (F9_BANNED.test(t)) return 'a banned word';
   const sentences = t.split(/[.!]+(?:\s|$)/).filter(s => s.trim()).length;
   if (sentences < 1 || sentences > 3) return sentences + ' sentences';
-  const ok = f9Allowed(p), nums = t.match(/\d+(?:\.\d+)?/g) || [];
+  const ok = f9Allowed(p), nums = f9Digits(t).match(/\d+(?:\.\d+)?/g) || [];
   for (const n of nums) if (!ok[String(Math.round(Number(n)))]) return 'a number that is not in the facts: ' + n;
   if (!nums.length) return 'no number from the facts';
   if (f9Down(p) && F9_UPWORDS.test(t.replace(F9_UPSAFE, ''))) return 'says better when today is below last time';

@@ -43,7 +43,7 @@ const PROMPT = [
   'Write ONE short coach note about it from the facts below. The facts are numbers the app counted; you did not hear the player.',
   'Rules:',
   '- 1 to 3 short sentences, 280 characters at most, plain text, no line breaks, no lists, no emoji.',
-  '- Use at least one number from the facts, and no number that is not in the facts or the gap between two of them.',
+  '- Use at least one number from the facts, and no number that is not in the facts or the gap between two of them. Write numbers as digits: 5, not five.',
   '- Say what went well or what moved, then one small thing to do next. Warm and plain, never gushing.',
   '- Compare today with prev and best honestly. When today is lower than prev, say so kindly and plainly; never call a lower or equal score progress or an improvement.',
   '- When today is lower than prev (drill: v under prev; chordcheck: rings under prev; strum: pct under prev), the note must not contain any of these words: progress, improve, improved, improving, improvement, better, up, gain, higher, climb, rise, jump, "new best". A note with one of them is thrown away. Name the number and one thing to work on.',
