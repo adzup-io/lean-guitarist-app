@@ -12,10 +12,10 @@
       ],
       "parameters": {
         "httpMethod": "POST",
-        "path": "lea112-coach-note-SET-A-RANDOM-ENDING",
+        "path": "lea112-coach-note-4cb4bed0e782326d",
         "responseMode": "responseNode",
         "options": {
-          "allowedOrigins": "https://app.leanguitarist.com,https://leanguitar.netlify.app"
+          "allowedOrigins": "https://app.leanguitarist.com,https://leanguitar.netlify.app,https://deploy-preview-27--leanguitar.netlify.app"
         }
       }
     },
@@ -257,7 +257,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1760,
+        2860,
         0
       ],
       "parameters": {
@@ -270,7 +270,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1980,
+        3080,
         0
       ],
       "parameters": {
@@ -316,11 +316,11 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2200,
+        3300,
         0
       ],
       "parameters": {
-        "jsCode": "// ---- shared (pasted into n8n) ----\nconst F9_V = 1;\nconst F9_PAIRS = ['G-C', 'G-D', 'C-D', 'G-Em', 'C-Em', 'D-Em'];\nconst F9_CHORD = /^[A-G][#b]?(?:m|maj|min|sus|dim|aug|add|[0-9]|[#b]){0,5}$/;\nconst F9_STRINGS = ['low E', 'A', 'D', 'G', 'B', 'high E'];\n/* per kind: key -> [lowest, highest] (whole numbers), or a list of allowed codes */\nconst F9_KEYS = {\n  drill: { v: [0, 400], ear: [0, 1], n: [0, 5000], prev: [0, 400], best: [0, 400], avg: [0, 400], days7: [0, 7] },\n  chordcheck: { strings: [1, 6], rings: [0, 6], muted: [0, 6], wrong: [0, 6], missed: [0, 6], weak: [1, 6],\n    n: [0, 5000], prev: [0, 6], best: [0, 6], clean5: [0, 5], of5: [0, 5], days7: [0, 7] },\n  strum: { on: [0, 5000], of: [1, 5000], early: [0, 5000], late: [0, 5000], missed: [0, 5000], bpm: [20, 300],\n    n: [0, 5000], prev: [0, 100], best: [0, 100], pct: [0, 100], days7: [0, 7] },\n};\nconst F9_NEEDS = { drill: ['v', 'n'], chordcheck: ['strings', 'rings', 'n'], strum: ['on', 'of', 'pct', 'n'] };\nfunction f9Int(x, lo, hi) { return typeof x === 'number' && isFinite(x) && Math.floor(x) === x && x >= lo && x <= hi; }\nfunction f9LabelOk(kind, l) {\n  if (kind === 'drill') return F9_PAIRS.indexOf(l) >= 0;\n  if (kind === 'chordcheck') return typeof l === 'string' && l.length <= 7 && F9_CHORD.test(l);\n  if (kind === 'strum') return l === '';\n  return false;\n}\n/* The gate. payload: { v, id, k, l, f }. Returns '' when it may be sent, else the reason. */\nfunction f9PayloadOk(p) {\n  if (!p || typeof p !== 'object' || Array.isArray(p)) return 'not an object';\n  const top = Object.keys(p).sort().join(',');\n  if (top !== 'f,id,k,l,v') return 'keys: ' + top;\n  if (p.v !== F9_V) return 'version';\n  if (typeof p.id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(p.id)) return 'id';\n  const keys = F9_KEYS[p.k];\n  if (!keys) return 'kind';\n  if (!f9LabelOk(p.k, p.l)) return 'label';\n  if (!p.f || typeof p.f !== 'object' || Array.isArray(p.f)) return 'facts';\n  for (const key of Object.keys(p.f)) {\n    const r = keys[key];\n    if (!r) return 'unknown key ' + String(key).slice(0, 20);\n    if (!f9Int(p.f[key], r[0], r[1])) return 'value of ' + key;\n  }\n  for (const key of F9_NEEDS[p.k]) if (!(key in p.f)) return 'missing ' + key;\n  if (p.k === 'chordcheck' && p.f.rings > p.f.strings) return 'rings above strings';\n  if (p.k === 'strum' && p.f.on > p.f.of) return 'on above of';\n  if (JSON.stringify(p).length > 600) return 'too long';\n  return '';\n}\n/* Every number a note may mention: the facts, and the gaps between today and before. */\nfunction f9Allowed(p) {\n  const f = p.f, out = {};\n  const add = x => { if (typeof x === 'number' && isFinite(x)) out[String(Math.abs(Math.round(x)))] = 1; };\n  Object.keys(f).forEach(k => add(f[k]));\n  if (p.k === 'drill') { add(f.v - (f.best == null ? f.v : f.best)); add(f.v - (f.prev == null ? f.v : f.prev)); add(f.v - (f.avg == null ? f.v : f.avg)); add(60); }\n  if (p.k === 'chordcheck') { add(f.strings - f.rings); add(f.rings - (f.prev == null ? f.rings : f.prev)); }\n  if (p.k === 'strum') { add(f.of - f.on); add(f.pct - (f.best == null ? f.pct : f.best)); add(f.pct - (f.prev == null ? f.pct : f.prev)); }\n  add(1); add(7);\n  return out;\n}\nconst F9_BANNED = /\\b(guarantee[ds]?|promise[ds]?|cure[ds]?|injur\\w*|pain\\w*|doctor|medical|therap\\w*|refund\\w*|buy|price[ds]?|subscri\\w*|upgrade[ds]?|discount\\w*|club|artificial|language model|chatbot|as an ai|i heard|i listened|recording)\\b/i;\n/* Words that say today went better than last time. A note may not use one when the facts show\n   today's figure below the last one (drill: v under prev; chord check: rings under prev; strum:\n   pct under prev). A level score is not \"below\", so the words are allowed there. */\nconst F9_UPWORDS = /\\b(progress\\w*|improv\\w*|better|up|gain\\w*|climb\\w*|higher|rose|risen|ris(?:e|es|ing)|increas\\w*|jump\\w*|new (?:best|high|mark)|best yet|more than (?:last time|before|your last))\\b/i;\nconst F9_UPSAFE = /\\b(keep (?:it |that |this )?up|warm(?:ed|ing)? up|give up|up[- ]?(?:strum|stroke)s?|down[- ](?:and[- ])?up|up[- ]and[- ]down)\\b/gi; /* \"up\" that says nothing about the score */\nfunction f9Down(p) {\n  const f = (p && p.f) || {}, today = p.k === 'drill' ? f.v : p.k === 'chordcheck' ? f.rings : p.k === 'strum' ? f.pct : null;\n  return typeof today === 'number' && typeof f.prev === 'number' && today < f.prev;\n}\n/* The wording rules for a note written by the AI model. Returns '' when it may be\n   shown, else the rule it broke. */\nfunction f9NoteOk(text, p) {\n  if (typeof text !== 'string') return 'not text';\n  const t = text.trim();\n  if (t.length < 20 || t.length > 280) return 'length ' + t.length;\n  if (/[\\r\\n\\t]/.test(t)) return 'line break';\n  if (/[<>{}\\[\\]*_#`|\\\\~^]/.test(t)) return 'markup';\n  if (/https?:|www\\.|\\.com\\b|@/i.test(t)) return 'link or address';\n  if (/[$€£]|\\bUS\\b|\\bAUD\\b|\\bUSD\\b/.test(t)) return 'money';\n  if (/[?]/.test(t)) return 'a question';\n  if (/[^\\x20-\\x7E\\u2019\\u2014\\u2013\\u2194]/.test(t)) return 'a character outside plain text';\n  if (F9_BANNED.test(t)) return 'a banned word';\n  const sentences = t.split(/[.!]+(?:\\s|$)/).filter(s => s.trim()).length;\n  if (sentences < 1 || sentences > 3) return sentences + ' sentences';\n  const ok = f9Allowed(p), nums = t.match(/\\d+(?:\\.\\d+)?/g) || [];\n  for (const n of nums) if (!ok[String(Math.round(Number(n)))]) return 'a number that is not in the facts: ' + n;\n  if (!nums.length) return 'no number from the facts';\n  if (f9Down(p) && F9_UPWORDS.test(t.replace(F9_UPSAFE, ''))) return 'says better when today is below last time';\n  return '';\n}\n// ---- shared (end) ----\nconst p = $('Check the numbers').first().json.payload;\nconst who = $('May this player have a note?').first().json.who || {};\nlet r = $input.first().json || {};\ntry { if (typeof r.data === 'string') r = JSON.parse(r.data); } catch (e) {}\nlet text = '';\ntry { text = (r.content || []).map(c => c.text || '').join('').trim().replace(/^[\"\\u201c]+|[\"\\u201d]+$/g, ''); } catch (e) { text = ''; }\nconst why = text ? f9NoteOk(text, p) : String((r.error && (r.error.message || r.error)) || r.msg || 'no answer').slice(0, 120);\nconst usage = r.usage || {};\nreturn [{ json: { ok: !why, why, note: why ? null : text,\n  row: why ? null : { id: p.id, user_id: who.id, day: new Date().toISOString().slice(0, 10), kind: p.k, label: p.l, note: text, source: 'ai', model: 'claude-haiku-4-5 (Kie)' },\n  tokens_in: usage.input_tokens || 0, tokens_out: usage.output_tokens || 0 } }];"
+        "jsCode": "// ---- shared (pasted into n8n) ----\nconst F9_V = 1;\nconst F9_PAIRS = ['G-C', 'G-D', 'C-D', 'G-Em', 'C-Em', 'D-Em'];\nconst F9_CHORD = /^[A-G][#b]?(?:m|maj|min|sus|dim|aug|add|[0-9]|[#b]){0,5}$/;\nconst F9_STRINGS = ['low E', 'A', 'D', 'G', 'B', 'high E'];\n/* per kind: key -> [lowest, highest] (whole numbers), or a list of allowed codes */\nconst F9_KEYS = {\n  drill: { v: [0, 400], ear: [0, 1], n: [0, 5000], prev: [0, 400], best: [0, 400], avg: [0, 400], days7: [0, 7] },\n  chordcheck: { strings: [1, 6], rings: [0, 6], muted: [0, 6], wrong: [0, 6], missed: [0, 6], weak: [1, 6],\n    n: [0, 5000], prev: [0, 6], best: [0, 6], clean5: [0, 5], of5: [0, 5], days7: [0, 7] },\n  strum: { on: [0, 5000], of: [1, 5000], early: [0, 5000], late: [0, 5000], missed: [0, 5000], bpm: [20, 300],\n    n: [0, 5000], prev: [0, 100], best: [0, 100], pct: [0, 100], days7: [0, 7] },\n};\nconst F9_NEEDS = { drill: ['v', 'n'], chordcheck: ['strings', 'rings', 'n'], strum: ['on', 'of', 'pct', 'n'] };\nfunction f9Int(x, lo, hi) { return typeof x === 'number' && isFinite(x) && Math.floor(x) === x && x >= lo && x <= hi; }\nfunction f9LabelOk(kind, l) {\n  if (kind === 'drill') return F9_PAIRS.indexOf(l) >= 0;\n  if (kind === 'chordcheck') return typeof l === 'string' && l.length <= 7 && F9_CHORD.test(l);\n  if (kind === 'strum') return l === '';\n  return false;\n}\n/* The gate. payload: { v, id, k, l, f }. Returns '' when it may be sent, else the reason. */\nfunction f9PayloadOk(p) {\n  if (!p || typeof p !== 'object' || Array.isArray(p)) return 'not an object';\n  const top = Object.keys(p).sort().join(',');\n  if (top !== 'f,id,k,l,v') return 'keys: ' + top;\n  if (p.v !== F9_V) return 'version';\n  if (typeof p.id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(p.id)) return 'id';\n  const keys = F9_KEYS[p.k];\n  if (!keys) return 'kind';\n  if (!f9LabelOk(p.k, p.l)) return 'label';\n  if (!p.f || typeof p.f !== 'object' || Array.isArray(p.f)) return 'facts';\n  for (const key of Object.keys(p.f)) {\n    const r = keys[key];\n    if (!r) return 'unknown key ' + String(key).slice(0, 20);\n    if (!f9Int(p.f[key], r[0], r[1])) return 'value of ' + key;\n  }\n  for (const key of F9_NEEDS[p.k]) if (!(key in p.f)) return 'missing ' + key;\n  if (p.k === 'chordcheck' && p.f.rings > p.f.strings) return 'rings above strings';\n  if (p.k === 'strum' && p.f.on > p.f.of) return 'on above of';\n  if (JSON.stringify(p).length > 600) return 'too long';\n  return '';\n}\n/* Every number a note may mention: the facts, and the gaps between today and before. */\nfunction f9Allowed(p) {\n  const f = p.f, out = {};\n  const add = x => { if (typeof x === 'number' && isFinite(x)) out[String(Math.abs(Math.round(x)))] = 1; };\n  Object.keys(f).forEach(k => add(f[k]));\n  if (p.k === 'drill') { add(f.v - (f.best == null ? f.v : f.best)); add(f.v - (f.prev == null ? f.v : f.prev)); add(f.v - (f.avg == null ? f.v : f.avg)); add(60); }\n  if (p.k === 'chordcheck') { add(f.strings - f.rings); add(f.rings - (f.prev == null ? f.rings : f.prev)); }\n  if (p.k === 'strum') { add(f.of - f.on); add(f.pct - (f.best == null ? f.pct : f.best)); add(f.pct - (f.prev == null ? f.pct : f.prev)); }\n  add(1); add(7);\n  return out;\n}\nconst F9_BANNED = /\\b(guarantee[ds]?|promise[ds]?|cure[ds]?|injur\\w*|pain\\w*|doctor|medical|therap\\w*|refund\\w*|buy|price[ds]?|subscri\\w*|upgrade[ds]?|discount\\w*|club|artificial|language model|chatbot|as an ai|i heard|i listened|recording)\\b/i;\n/* Words that say today went better than last time. A note may not use one when the facts show\n   today's figure below the last one (drill: v under prev; chord check: rings under prev; strum:\n   pct under prev). A level score is not \"below\", so the words are allowed there. */\nconst F9_UPWORDS = /\\b(progress\\w*|improv\\w*|better|up|gain\\w*|climb\\w*|higher|rose|risen|ris(?:e|es|ing)|increas\\w*|jump\\w*|new (?:best|high|mark)|best yet|more than (?:last time|before|your last))\\b/i;\nconst F9_UPSAFE = /\\b(keep (?:it |that |this )?up|warm(?:ed|ing)? up|give up|up[- ]?(?:strum|stroke)s?|down[- ](?:and[- ])?up|up[- ]and[- ]down)\\b/gi; /* \"up\" that says nothing about the score */\nfunction f9Down(p) {\n  const f = (p && p.f) || {}, today = p.k === 'drill' ? f.v : p.k === 'chordcheck' ? f.rings : p.k === 'strum' ? f.pct : null;\n  return typeof today === 'number' && typeof f.prev === 'number' && today < f.prev;\n}\n/* The wording rules for a note written by the AI model. Returns '' when it may be\n   shown, else the rule it broke. */\nfunction f9NoteOk(text, p) {\n  if (typeof text !== 'string') return 'not text';\n  const t = text.trim();\n  if (t.length < 20 || t.length > 280) return 'length ' + t.length;\n  if (/[\\r\\n\\t]/.test(t)) return 'line break';\n  if (/[<>{}\\[\\]*_#`|\\\\~^]/.test(t)) return 'markup';\n  if (/https?:|www\\.|\\.com\\b|@/i.test(t)) return 'link or address';\n  if (/[$€£]|\\bUS\\b|\\bAUD\\b|\\bUSD\\b/.test(t)) return 'money';\n  if (/[?]/.test(t)) return 'a question';\n  if (/[^\\x20-\\x7E\\u2019\\u2014\\u2013\\u2194]/.test(t)) return 'a character outside plain text';\n  if (F9_BANNED.test(t)) return 'a banned word';\n  const sentences = t.split(/[.!]+(?:\\s|$)/).filter(s => s.trim()).length;\n  if (sentences < 1 || sentences > 3) return sentences + ' sentences';\n  const ok = f9Allowed(p), nums = t.match(/\\d+(?:\\.\\d+)?/g) || [];\n  for (const n of nums) if (!ok[String(Math.round(Number(n)))]) return 'a number that is not in the facts: ' + n;\n  if (!nums.length) return 'no number from the facts';\n  if (f9Down(p) && F9_UPWORDS.test(t.replace(F9_UPSAFE, ''))) return 'says better when today is below last time';\n  return '';\n}\n// ---- shared (end) ----\nconst p = $('Check the numbers').first().json.payload;\nconst who = $('May this player have a note?').first().json.who || {};\nlet r = $input.first().json || {};\ntry { if (typeof r.data === 'string') r = JSON.parse(r.data); } catch (e) {}\nlet text = '';\ntry { text = (r.content || []).map(c => c.text || '').join('').trim().replace(/^[\"\\u201c]+|[\"\\u201d]+$/g, ''); } catch (e) { text = ''; }\nconst why = text ? f9NoteOk(text, p) : String((r.error && (r.error.message || r.error)) || r.msg || 'no answer').slice(0, 120);\nconst usage = r.usage || {};\nconst credits = r.credits_consumed;\nconst told = typeof credits === 'number' && isFinite(credits) && credits >= 0;\nreturn [{ json: { ok: !why, why, note: why ? null : text,\n  row: why ? null : { id: p.id, user_id: who.id, day: new Date().toISOString().slice(0, 10), kind: p.k, label: p.l, note: text, source: 'ai', model: 'claude-haiku-4-5 (Kie)' },\n  rowId: $('Under the monthly cap?').first().json.rowId,\n  usd: told ? Math.round(credits * 0.005 * 1e6) / 1e6 : 0.005, state: (why ? 'refused: ' + why : 'sent').slice(0, 120) + (told ? '' : ' (cost not reported)'),\n  tokens_in: usage.input_tokens || 0, tokens_out: usage.output_tokens || 0 } }];"
       }
     },
     {
@@ -329,7 +329,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        2420,
+        3520,
         0
       ],
       "parameters": {
@@ -362,7 +362,7 @@
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
       "position": [
-        2640,
+        3740,
         200
       ],
       "parameters": {
@@ -379,7 +379,7 @@
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
       "position": [
-        2640,
+        3740,
         0
       ],
       "parameters": {
@@ -396,7 +396,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        2860,
+        3960,
         0
       ],
       "parameters": {
@@ -424,12 +424,244 @@
           "timeout": 5000
         }
       },
-      "onError": "continueRegularOutput",
+      "onError": "stopWorkflow",
       "alwaysOutputData": true,
       "credentials": {
         "httpHeaderAuth": {
           "id": "j15CfxEN8NMd4qW6",
           "name": "LEA112 | Supabase | app accounts"
+        }
+      }
+    },
+    {
+      "id": "f9-19",
+      "name": "This month",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        0
+      ],
+      "parameters": {
+        "jsCode": "/* the month in Brisbane (UTC+10, no daylight saving) */\nreturn [{ json: { month: new Date(Date.now() + 36000000).toISOString().slice(0, 7), usd: 0.005, state: 'set aside' } }];"
+      }
+    },
+    {
+      "id": "f9-20",
+      "name": "Set aside the cost",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1980,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "IPn259UZ1FBeiqaO",
+          "cachedResultName": "LEA112 | App - coach note AI spend"
+        },
+        "operation": "insert",
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "month": "={{ $json.month }}",
+            "usd": "={{ $json.usd }}",
+            "state": "={{ $json.state }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "month",
+              "displayName": "month",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "usd",
+              "displayName": "usd",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "state",
+              "displayName": "state",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        }
+      },
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "id": "f9-21",
+      "name": "Read the month",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2200,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "IPn259UZ1FBeiqaO",
+          "cachedResultName": "LEA112 | App - coach note AI spend"
+        },
+        "operation": "get",
+        "matchType": "allConditions",
+        "returnAll": true,
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "month",
+              "condition": "eq",
+              "keyValue": "={{ $('This month').first().json.month }}"
+            },
+            {
+              "keyName": "usd",
+              "condition": "gt",
+              "keyValue": "={{ 0 }}"
+            }
+          ]
+        }
+      },
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "id": "f9-22",
+      "name": "Under the monthly cap?",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2420,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const mine = $('Set aside the cost').first().json || {};\nconst month = $('This month').first().json.month;\nconst rows = $input.all().map(i => i.json || {});\nconst id = Number.isInteger(mine.id) ? mine.id : -1;\nconst sound = id > 0 && rows.some(r => r.id === id) && rows.every(r => r.month === month && typeof r.usd === 'number' && isFinite(r.usd) && r.usd >= 0);\nconst total = sound ? Math.round(rows.reduce((a, r) => a + r.usd, 0) * 1e6) / 1e6 : null;\nconst why = !sound ? 'could not count the spend' : total > 10 ? 'monthly cap' : '';\nreturn [{ json: { ok: !why, why, total, rowId: id, usd: 0, state: why || 'set aside' } }];"
+      }
+    },
+    {
+      "id": "f9-23",
+      "name": "Ask the AI?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2640,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "f9-23-c",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "f9-24",
+      "name": "No note (monthly cap)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        2860,
+        200
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { note: null, why: $json.why } }}",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    },
+    {
+      "id": "f9-25",
+      "name": "Write down the cost",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        3960,
+        200
+      ],
+      "parameters": {
+        "resource": "row",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "IPn259UZ1FBeiqaO",
+          "cachedResultName": "LEA112 | App - coach note AI spend"
+        },
+        "operation": "update",
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.rowId }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "usd": "={{ $json.usd }}",
+            "state": "={{ $json.state }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "usd",
+              "displayName": "usd",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "state",
+              "displayName": "state",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
         }
       }
     }
@@ -537,7 +769,80 @@
         ],
         [
           {
+            "node": "This month",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "This month": {
+      "main": [
+        [
+          {
+            "node": "Set aside the cost",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set aside the cost": {
+      "main": [
+        [
+          {
+            "node": "Read the month",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read the month": {
+      "main": [
+        [
+          {
+            "node": "Under the monthly cap?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Under the monthly cap?": {
+      "main": [
+        [
+          {
+            "node": "Ask the AI?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask the AI?": {
+      "main": [
+        [
+          {
             "node": "Ask",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No note (monthly cap)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "No note (monthly cap)": {
+      "main": [
+        [
+          {
+            "node": "Write down the cost",
             "type": "main",
             "index": 0
           }
@@ -599,7 +904,23 @@
       "main": [
         [
           {
+            "node": "Write down the cost",
+            "type": "main",
+            "index": 0
+          },
+          {
             "node": "Save the note",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "No note (rules write it)": {
+      "main": [
+        [
+          {
+            "node": "Write down the cost",
             "type": "main",
             "index": 0
           }
@@ -611,7 +932,10 @@
     "executionOrder": "v1",
     "saveDataSuccessExecution": "none",
     "saveDataErrorExecution": "all",
-    "executionTimeout": 20
+    "executionTimeout": 20,
+    "timezone": "Australia/Brisbane",
+    "errorWorkflow": "fj3dnh1Et1QkJus1",
+    "availableInMCP": true
   },
   "tags": [
     {

@@ -115,7 +115,7 @@ yes("60. the n8n nodes that check the numbers and the note hold the shared rules
 /* run the n8n code as n8n would, with stand-ins for its helpers */
 function runAll(name, input, others) {
   const $ = n => ({ first: () => ({ json: others[n] }), all: () => (Array.isArray(others[n]) ? others[n] : [others[n]]).map(j => ({ json: j })) });
-  return new Function("$input", "$", code(name))({ first: () => ({ json: input }) }, $).map(i => i.json);
+  return new Function("$input", "$", code(name))({ first: () => ({ json: Array.isArray(input) ? input[0] : input }), all: () => (Array.isArray(input) ? input : [input]).map(j => ({ json: j })) }, $).map(i => i.json);
 }
 const runNode = (name, input, others) => runAll(name, input, others)[0];
 const tok = "Bearer " + "a".repeat(40);
@@ -126,7 +126,7 @@ const asked = JSON.parse(runNode("Ask", {}, { "Check the numbers": { payload: P 
 const sent = asked.messages[0].content[0].text;
 yes("64. n8n: what goes to the AI model is the fixed instructions and the facts, and nothing else", sent === M.PROMPT + "\nFacts: " + JSON.stringify({ k: P.k, l: P.l, f: P.f }) && sent.indexOf(P.id) < 0 && asked.model === M.MODEL);
 const kie = text => ({ content: [{ type: "text", text }], usage: { input_tokens: 400, output_tokens: 40 } });
-const ctx = { "Check the numbers": { payload: P }, "May this player have a note?": { who: { id: ID(77) } } };
+const ctx = { "Check the numbers": { payload: P }, "May this player have a note?": { who: { id: ID(77) } }, "Under the monthly cap?": { rowId: 41 } };
 const good = runNode("Check the note", kie("25 changes between G and C, up 3 on your best. Keep each change clean tomorrow."), ctx);
 eq("65. n8n: a good answer becomes the note and a row for coach_notes with no email in it", [good.ok, good.note, Object.keys(good.row).sort().join(","), good.row.user_id, good.row.source, JSON.stringify(good.row).indexOf("buyer@") < 0],
   [true, "25 changes between G and C, up 3 on your best. Keep each change clean tomorrow.", "day,id,kind,label,model,note,source,user_id", ID(77), "ai", true]);
@@ -161,8 +161,8 @@ eq("74. n8n: reads made for one player count for nobody else, and a read that fa
     gate(me, reads(real, [{ buyer: "b@x.com" }], []).slice(0, 3)).why], ["not signed in", "not signed in", "could not check", "could not check"]);
 const order = wf.connections;
 yes("75. n8n: the app is answered before the row is saved, and a saved note skips the AI model",
-  order["Note passes the wording rules?"].main[0][0].node === "Send the note" && order["Send the note"].main[0][0].node === "Save the note" && !order["Save the note"] &&
-  order["Note already saved?"].main[0][0].node === "Send the saved note" && order["Note already saved?"].main[1][0].node === "Ask");
+  order["Note passes the wording rules?"].main[0][0].node === "Send the note" && order["Send the note"].main[0].map(x => x.node).join() === "Write down the cost,Save the note" && !order["Save the note"] &&
+  order["Note already saved?"].main[0][0].node === "Send the saved note" && order["Note already saved?"].main[1][0].node === "This month");
 eq("76. n8n: the AI service gets 5 seconds to answer", [wf.nodes.find(n => n.name === "Write the note (Kie)").parameters.options.timeout, M.KIE_LIMIT_MS], [5000, 5000]);
 
 /* ---------- a lower score is never called progress ---------- */
@@ -187,6 +187,23 @@ eq("80. a lower score said plainly passes; 'keep it up' is not a claim about the
 eq("80a. strumming words are not claims about the score: 'up strums', 'down-up' and 'ahead of the beat' pass at 63 percent after 81",
   [E.f9NoteOk("63 percent of strums on the beat today, under last time. Watch the up strums and keep the tempo steady.", sDown), E.f9NoteOk("63 percent on the beat today. Keep the down-up motion even and do not rush ahead of the beat.", sDown)], ["", ""]);
 eq("81. a first score has no last time, so nothing is refused for it", E.f9NoteOk("9 changes on G-C today, a good start and already getting better. Keep each change clean.", facts("drill", "G-C", { v: 9, n: 0, days7: 1 })), "");
+
+/* ---------- paid AI stops at US$10 a month, counted by the job ---------- */
+const MON = runNode("This month", {}, {});
+yes("84. the row set aside holds the Brisbane month and US$0.005, no player and no score", Object.keys(MON).sort().join() === "month,state,usd" && MON.month === new Date(Date.now() + 10 * 3600000).toISOString().slice(0, 7) && MON.usd === 0.005, JSON.stringify(MON));
+const spend = (rows, mine) => runAll("Under the monthly cap?", rows, { "Set aside the cost": mine === undefined ? { id: 9 } : mine, "This month": MON })[0];
+const rw = (id, usd, month) => ({ id, usd, month: month || MON.month });
+eq("85. US$9.994 spent and US$0.005 set aside: the AI is asked", (r => [r.ok, r.total])(spend([rw(1, 9.994), rw(9, 0.005)])), [true, 9.999]);
+eq("86. exactly US$10 with this request: asked; a hundredth of a cent more: not asked, and its row goes to 0", [spend([rw(1, 9.995), rw(9, 0.005)]).ok, (r => [r.ok, r.why, r.rowId, r.usd])(spend([rw(1, 9.9951), rw(9, 0.005)]))], [true, [false, "monthly cap", 9, 0]]);
+eq("87. the count fails closed: no row of its own, an unreadable table, an amount that is not a number, or another month's row", [spend([rw(1, 1)]), spend([{ error: "down" }]), spend([rw(9, 0.005), rw(1, null)]), spend([rw(9, 0.005), rw(1, 1, "2020-01")]), spend([rw(9, 0.005)], { error: "down" }), spend([{}], {})].map(r => [r.ok, r.why]), Array(6).fill([false, "could not count the spend"]));
+eq("88. Kie's own charge is what is written down: 0.32 credits is US$0.0016, for a note that was refused too; with no charge given the US$0.005 stays",
+  [Object.assign(kie("25 changes between G and C, up 3 on your best. Keep each change clean."), { credits_consumed: 0.32 }), Object.assign(kie("You made 99 changes, wonderful. Keep going and stay clean."), { credits_consumed: 0.32 }), { error: { message: "overloaded" } }].map(x => (r => [r.ok, r.usd, r.rowId])(runNode("Check the note", x, ctx))),
+  [[true, 0.0016, 41], [false, 0.0016, 41], [false, 0.005, 41]]);
+const before = (to, seen = []) => { Object.keys(order).forEach(f => order[f].main.forEach(o => o.forEach(x => { if (x.node === to && !seen.includes(f)) { seen.push(f); before(f, seen); } }))); return seen; };
+yes("89. the only way to Kie is through the monthly cap, and every end after it writes the cost down",
+  ["Set aside the cost", "Read the month", "Under the monthly cap?", "Ask the AI?"].every(n => before("Write the note (Kie)").includes(n)) && Object.keys(order).filter(f => order[f].main.some(o => o.some(x => x.node === "Ask"))).join() === "Ask the AI?" &&
+  order["Ask the AI?"].main[1][0].node === "No note (monthly cap)" && ["No note (monthly cap)", "Send the note", "No note (rules write it)"].every(n => order[n].main[0].some(x => x.node === "Write down the cost")));
+yes("90. the app calls the job's own address", fs.readFileSync(path.join(__dirname, "..", "js", "f9.js"), "utf8").includes("/webhook/" + M.WEBHOOK_PATH + '"'));
 
 console.log(fails ? fails + " FAILED" : "all passed");
 process.exit(fails ? 1 : 0);

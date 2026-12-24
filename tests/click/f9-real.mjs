@@ -1,6 +1,5 @@
-// F9 click test (not part of CI until F9 is wired into index.html): serves this branch on this machine, adds
-// F9's three files to the page exactly as the wiring will (docs/004-f9-coach-notes-plan.md, "What waits"), and
-// plays a signed-in club member through the chord drill with real taps. Supabase and the n8n job are answered
+// F9 click test: serves this branch on this machine and plays a signed-in club member through the chord drill
+// with real taps, the AI notes question and its switch. Supabase and the n8n job are answered
 // by the test itself, so nothing is sent anywhere and no AI model is called.
 //   cd tests/click && npm ci && node f9-real.mjs [folder for screenshots]
 import { chromium } from 'playwright';
@@ -11,11 +10,10 @@ import { fileURLToPath } from 'node:url';
 const ROOT = normalize(join(dirname(fileURLToPath(import.meta.url)), '..', '..'));
 const shots = process.argv[2] || '';
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.svg': 'image/svg+xml' };
-const WIRED = html => html.replace('</head>', '<link rel="stylesheet" href="css/f9.css">\n</head>').replace('<script src="js/main.js"></script>', '<script src="js/f9-engine.js"></script>\n<script src="js/f9.js"></script>\n<script src="js/main.js"></script>');
 const server = createServer(async (req, res) => {
   let p = decodeURIComponent(new URL(req.url, 'http://x').pathname); if (p.endsWith('/')) p += 'index.html';
   const f = normalize(join(ROOT, p)); if (!f.startsWith(ROOT) || /node_modules|\/\.git/.test(f)) { res.writeHead(404); return res.end(); }
-  try { let body = await readFile(f); if (p === '/index.html') body = Buffer.from(WIRED(body.toString('utf8'))); res.writeHead(200, { 'content-type': types[extname(f)] || 'application/octet-stream', 'cache-control': 'no-store' }); res.end(body); }
+  try { const body = await readFile(f); res.writeHead(200, { 'content-type': types[extname(f)] || 'application/octet-stream', 'cache-control': 'no-store' }); res.end(body); }
   catch { res.writeHead(404); res.end('not found'); }
 });
 await new Promise(r => server.listen(0, '127.0.0.1', r));
@@ -80,7 +78,7 @@ await p.goto(base);
 await p.waitForFunction(() => typeof sbUser !== 'undefined' && sbUser && typeof accessOk !== 'undefined' && accessOk, null, { timeout: 30000 });
 await p.evaluate(async () => { try { await LGClub.refresh(); } catch (_) {} try { closeSignin(); } catch (_) {} }); await sleep(600);
 const loaded = await p.evaluate(() => ({ coach: typeof LGCoach === 'object', wrapped: !!(window.msAdd && window.msAdd.f9), css: [...document.styleSheets].some(s => /css\/f9\.css/.test(s.href || '')), url: LGCoach.cfg.url }));
-row(loaded.coach && loaded.wrapped && loaded.css && loaded.url === '', "F9's three files load in the app with no error, and no n8n address is set", JSON.stringify(loaded));
+row(loaded.coach && loaded.wrapped && loaded.css && /^https:\/\/n8n\.srv895579\.hstgr\.cloud\/webhook\/lea112-coach-note-[0-9a-f]{16}$/.test(loaded.url), "F9's three files load in the app with no error, with the n8n job's address", JSON.stringify(loaded));
 
 const txt = s => p.evaluate(s => (document.querySelector(s) || {}).innerText || '', s);
 const noteText = () => txt('#drResult .f9-note .f9-text');
@@ -103,6 +101,7 @@ await tool.tap(); await sleep(400);
 row(await p.evaluate(() => document.getElementById('t-drill').classList.contains('active')), 'Tapping it opens the Chord Change Drill');
 if (await p.locator('#drTapMode').count()) { await p.tap('#drTapMode'); await sleep(150); }
 await p.clock.install();
+await p.evaluate(() => { LGCoach.cfg.url = ''; });
 row(await p.evaluate(() => plSignedIn() && msView('drill').length === 3), 'The player is signed in, with 3 earlier scores for another pair on this phone');
 
 // ---------- 1. no n8n address: the rules write the note, nothing is sent ----------
@@ -117,11 +116,29 @@ row(await noteText() === t, 'The note stays when the drill screen redraws itself
 
 // ---------- 2. the n8n job answers: its note shows, and only numbers went out ----------
 await p.evaluate(() => { LGCoach.cfg.url = 'https://n8n.srv895579.hstgr.cloud/webhook/lea112-coach-note-click-test'; sb.auth.getSession = async () => ({ data: { session: { access_token: 'f9-click-test-token' } } }); });
+// the question comes first: nothing leaves before a yes
+await p.waitForSelector('#udAsk', { timeout: 5000 });
+await p.evaluate(() => renderDrill()); await sleep(150);
+row(await p.locator('.f9-ask').count() === 0, 'While the usage data question is on the screen, the AI notes question waits');
+await p.tap('#udNo'); await sleep(150);
+const check = (l, n) => p.evaluate(([l, n]) => { msAdd('chordcheck', l, { strings: 5, rings: n, muted: [], wrong: [], missed: [] }, null); }, [l, n]);
+await p.evaluate(() => renderDrill()); await sleep(150);
+row(/Want AI to write your coach notes\?/.test(await txt('#drResult .f9-ask')), 'With no answer yet, the question shows under the note', (await txt('#drResult .f9-ask')).replace(/\s+/g, ' '));
+if (shots) await p.screenshot({ path: shots + '/f9-question.png', fullPage: true });
+await check('C', 4); await sleep(200);
+row(calls.length === 0, 'Before an answer, an exercise sends nothing');
+await p.locator('#drResult .f9-ask button', { hasText: 'Not now' }).tap(); await sleep(150);
+await check('C', 3); await sleep(200);
+row(await p.locator('.f9-ask').count() === 0 && calls.length === 0 && /3 of 5 strings/.test(await p.evaluate(() => LGCoach.notes()[0].text)), 'Not now: the question goes, nothing is sent and the rules still write the note');
+await p.evaluate(() => { localStorage.removeItem('lg_f9_ai'); renderDrill(); }); await sleep(150);
+await p.locator('#drResult .f9-ask button', { hasText: 'Yes' }).tap(); await sleep(150);
+row(await p.locator('.f9-ask').count() === 0 && calls.length === 0, 'Yes: the question goes; the next exercise is the first one sent');
 const AI = '16 changes between G and C, up 2 on your best of 14. Keep each change clean tomorrow.';
 answer = () => ({ status: 200, body: { note: AI } });
 await drillMinute(16); await sleep(300);
 t = await noteText();
 row(t === AI, 'Drill, 16 taps, the n8n job answers: its note shows under the result', t);
+row(/written by AI/i.test(await txt('#drResult .f9-note .k')), 'and it is labelled as written by AI', await txt('#drResult .f9-note .k'));
 const sent = calls.length ? JSON.parse(calls[0].body) : {};
 row(calls.length === 1 && calls[0].auth === 'Bearer f9-click-test-token', 'One request went to n8n, with the sign-in token in the header', calls.length + ' ' + (calls[0] || {}).auth);
 row(JSON.stringify(Object.keys(sent).sort()) === '["f","id","k","l","v"]' && sent.k === 'drill' && sent.l === 'G-C' && JSON.stringify(sent.f) === JSON.stringify({ days7: 4, v: 16, ear: 0, n: 1, prev: 14, best: 14, avg: 14 }),
@@ -153,7 +170,7 @@ row(t === '12 changes between G and C today, and your best is 17. A slower minut
 row(calls.length === 4, 'One request for each of the 4 drills played with the address set, none repeated', String(calls.length));
 
 // ---------- 6. the other kinds, saved the way their features save them (no microphone here, so no taps) ----------
-await p.evaluate(() => { LGCoach.cfg.url = ''; });
+await p.evaluate(() => { window.__u = LGCoach.cfg.url; LGCoach.cfg.url = ''; });
 const others = await p.evaluate(() => {
   msAdd('chordcheck', 'G', { strings: 6, rings: 5, muted: ['A'], wrong: [], missed: [] }, null);
   msAdd('strum', 'Basic', { c: 1, on: 39, of: 48, e: 5, l: 3, m: 1, r: 2, x: 0, p: 'basic', md: 's' }, 90);
@@ -170,8 +187,14 @@ await p.locator('.hm-stat').first().tap(); await sleep(400);
 const imp = await txt('#f9Improve');
 row(await p.evaluate(() => document.getElementById('t-ready').classList.contains('active')) && /What your coach has seen improve/.test(imp), 'Home, tap the day streak: the Campfire Ready screen shows "What your coach has seen improve"', imp.replace(/\s+/g, ' ').slice(0, 90));
 row(/G \u2194 D changes: 8 to 15 a minute since \d+ (November|December|January)\./.test(imp) && /G \u2194 C changes: 14 to 12|G \u2194 C/.test(imp) === false, 'It lists G \u2194 D (8 to 15 a minute, from the earlier days) and not G \u2194 C, played on one day only', imp.replace(/\s+/g, ' ').slice(0, 200));
-row(/Your latest coach note/.test(imp) && /never records or sends sound/.test(imp), 'with the latest coach note and the line that no sound is recorded or sent');
+row(/Your latest coach note/.test(imp) && /never record or send sound/.test(imp), 'with the latest coach note and the line that no sound is recorded or sent');
 if (shots) await p.screenshot({ path: shots + '/f9-improve.png', fullPage: true });
+
+await p.evaluate(() => { LGCoach.cfg.url = window.__u; LGCoach.renderImprove(); });
+row(await p.getAttribute('#f9AiSw', 'aria-checked') === 'true', 'The "AI coach notes" switch shows on after the yes');
+if (shots) await p.locator('#f9Improve').screenshot({ path: shots + '/f9-switch.png' });
+await p.tap('#f9AiSw'); await sleep(150); await check('C', 5); await sleep(200);
+row(await p.getAttribute('#f9AiSw', 'aria-checked') === 'false' && calls.length === 4, 'Switched off: the next exercise sends nothing', String(calls.length));
 
 row(errs.length === 0, 'No script error on any screen', errs.slice(0, 3).join(' | '));
 row(outside.length === 0, 'Nothing went to any address other than the app, Supabase and the n8n job (all answered by the test)', outside.slice(0, 3).join(' | '));

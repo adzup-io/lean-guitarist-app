@@ -136,7 +136,7 @@ function ccRender(){
   const sh=ccShape(), listening=!!cc.lis;
   const more=(typeof CHORD_LIB_NEXT!=="undefined"?CHORD_LIB_NEXT:[]).filter(c=>CC_MAIN.indexOf(c)<0);
   let main;
-  if(cc.phase==="nomic") main=`<div class="card cc-card"><p>The chord check needs the microphone to hear each string. Nothing is recorded or sent: your phone works out the notes itself.</p>
+  if(cc.phase==="nomic") main=`<div class="card cc-card"><p>The chord check needs the microphone to hear each string. No sound is recorded or sent: your phone works out the notes itself.</p>
       <div class="f6-row"><button class="btn" id="ccTry" onclick="ccStart()">Allow the microphone</button>${typeof hearChord==="function"?`<button class="btn ghost" id="ccHear" onclick="hearChord('${cc.chord}')">Hear how ${cc.chord} sounds</button>`:""}</div></div>`;
   else if(cc.phase==="done"){
     const tips=ccTips(), played=sh.frets.filter(f=>f!=null).length, ok=sh.frets.filter((f,s)=>f!=null&&cc.res[s]&&cc.res[s].result==="rings").length;
@@ -155,7 +155,7 @@ function ccRender(){
     <div class="cc-head">${typeof chordDiagram==="function"?`<div class="f6-dia">${chordDiagram(cc.chord)}<b>${cc.chord}</b></div>`:""}
       <ul class="cc-rows" id="ccRows" aria-live="polite">${ccRows()}</ul></div>
     ${main}
-    <p class="f6-note">Beta. It works best in a quiet room with the phone close to the guitar. Sound stays on this device; nothing is recorded.</p>`;
+    <p class="f6-note">Beta. It works best in a quiet room with the phone close to the guitar. Sound stays on this device and is never recorded.</p>`;
 }
 
 /* Leaving the tab, or the app, stops listening. */

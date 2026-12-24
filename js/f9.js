@@ -12,14 +12,15 @@
    themselves, so an observer puts the card back while the result it belongs to is
    still showing.
 
-   F9_CFG.url is the n8n job's address. While it is empty (the job is not built yet),
-   every note is written by the rules on the phone and nothing is sent. */
+   F9_CFG.url is the n8n job's address. Empty (the way to switch AI notes off for everyone),
+   or for a player who has not said yes to AI notes, every note is written by the rules on the
+   phone and nothing is sent. */
 (function () {
   if (typeof window === "undefined" || typeof document === "undefined") return;
   if (typeof f9Payload !== "function") return; /* js/f9-engine.js did not load */
 
   const F9_CFG = window.F9_CFG = Object.assign({
-    url: "",          /* the n8n webhook; empty = notes by the rules only */
+    url: "https://n8n.srv895579.hstgr.cloud/webhook/lea112-coach-note-4cb4bed0e782326d", /* the n8n webhook; empty = notes by the rules only */
     waitMs: 6000,     /* "a note appears within a few seconds": after this the rules write it. 18 Dec 2026: 6 test notes took 3.3 to 4.5 seconds; 6 covers the job's own 5 second limit for the AI service */
     keep: 60          /* notes kept on this device */
   }, window.F9_CFG || {});
@@ -28,19 +29,31 @@
   const F9_PLACES = { drill: ["drResult"], chordcheck: ["ccResult"], strum: ["f8Trend", "f8Result"] };
   const F9_WATCH = ["drillBox", "checkBox", "f8Result"];
   const NOTES_KEY = "lg_f9_notes";
+  const AI_KEY = "lg_f9_ai"; /* this device's answers about AI notes: {account number: "yes" | "no"} */
   const current = {}; /* kind -> {id, text, src: "wait" | "ai" | "rules"} */
 
   const store = () => (typeof LS !== "undefined" ? LS : { get: (k, d) => d, set() {} });
   const h = t => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
   const signedIn = () => typeof plSignedIn === "function" && plSignedIn();
   const who = () => (signedIn() && typeof sbUser !== "undefined" && sbUser ? sbUser.id : "");
+  /* ---------- AI notes only after a yes ----------
+     Until the player taps Yes, nothing is sent and the rules on the phone write every note. The
+     answer is kept per account on this device; the switch is on the "seen improve" card. */
+  const aiAnswer = () => { const a = store().get(AI_KEY, {}), u = who(); return u && a && typeof a === "object" && (a[u] === "yes" || a[u] === "no") ? a[u] : ""; };
+  const aiReady = () => !!F9_CFG.url && signedIn() && typeof sb !== "undefined" && !!sb;
+  function aiSet(yes) {
+    const u = who(); if (!u) return;
+    const old = store().get(AI_KEY, {}), a = old && typeof old === "object" && !Array.isArray(old) ? old : {};
+    a[u] = yes ? "yes" : "no"; store().set(AI_KEY, a);
+    showAll(); renderImprove();
+  }
   function ops(kind, task, x) { try { if (window.LGOps) { if (kind === "err") LGOps.logError(task, x); else LGOps.logCost(task, "n8n:call", 1); } } catch (_) {} }
 
   /* ---------- notes kept on this device ---------- */
   function notesLoad() { const a = store().get(NOTES_KEY, []); return Array.isArray(a) ? a : []; }
-  function notesAdd(entry, text, src) {
+  function notesAdd(entry, text, src, u) {
     const a = notesLoad().filter(n => n.id !== entry.id);
-    a.push({ id: entry.id, u: who(), d: entry.d, k: entry.k, l: entry.l, text, src });
+    a.push({ id: entry.id, u, d: entry.d, k: entry.k, l: entry.l, text, src });
     store().set(NOTES_KEY, a.slice(-F9_CFG.keep));
   }
   /* this account's notes, newest first; signed out, only notes made signed out */
@@ -53,8 +66,16 @@
     return null;
   }
   function cardHtml(c) {
-    return '<div class="k">Coach note</div><p class="f9-text' + (c.src === "wait" ? " f9-wait" : "") + '">' +
+    return '<div class="k">Coach note' + (c.src === "ai" ? " &middot; written by AI" : "") + '</div><p class="f9-text' + (c.src === "wait" ? " f9-wait" : "") + '">' +
       (c.src === "wait" ? "Your coach is writing a note..." : h(c.text)) + "</p>";
+  }
+  /* the question, under the first notes until it is answered. ph-no-capture: the analytics tool does not record it */
+  const ASK_HTML = '<p><b>Want AI to write your coach notes?</b> We\'d send the chords and your scores from the chord drill and chord check to an AI service, never your name, email or any sound. We keep the notes with your account. You can switch it off under "What your coach has seen improve".</p>' +
+    '<div class="f9-btns"><button type="button" class="btn" onclick="LGCoach.answer(true)">Yes</button><button type="button" class="btn ghost" onclick="LGCoach.answer(false)">Not now</button></div>';
+  function showAsk(at) {
+    const need = aiReady() && !aiAnswer() && !document.getElementById("udAsk"); /* one question at a time: the usage data one (js/activity.js) goes first */ let el = at.querySelector(".f9-ask");
+    if (!need) { if (el) el.remove(); return; }
+    if (!el) { el = document.createElement("div"); el.className = "f9-ask ph-no-capture"; el.innerHTML = ASK_HTML; at.appendChild(el); }
   }
   function show(kind) {
     const c = current[kind]; if (!c) return;
@@ -62,11 +83,12 @@
     let card = at.querySelector(".f9-note");
     if (!card) { card = document.createElement("div"); card.className = "f9-note"; card.setAttribute("role", "status"); card.setAttribute("aria-live", "polite"); at.appendChild(card); }
     if (card.dataset.id !== c.id || card.dataset.src !== c.src) { card.dataset.id = c.id; card.dataset.src = c.src; card.innerHTML = cardHtml(c); }
+    showAsk(at);
   }
   function showAll() { Object.keys(current).forEach(show); }
-  function settle(entry, text, src) {
+  function settle(entry, text, src, u) {
     const c = current[entry.k];
-    notesAdd(entry, text, src);
+    notesAdd(entry, text, src, u);
     if (c && c.id === entry.id) { c.text = text; c.src = src; show(entry.k); }
     renderImprove();
   }
@@ -93,11 +115,11 @@
     const payload = f9Payload(entry, all, entry.d);
     if (!payload) return;
     const rules = f9RuleNote(payload); if (!rules) return;
-    const canAsk = !!F9_CFG.url && signedIn() && typeof sb !== "undefined" && sb && navigator.onLine !== false;
+    const u = who(), canAsk = aiReady() && aiAnswer() === "yes" && navigator.onLine !== false;
     current[entry.k] = { id: entry.id, text: rules, src: canAsk ? "wait" : "rules" };
     show(entry.k);
-    if (!canAsk) { settle(entry, rules, "rules"); return; }
-    ask(payload).then(text => settle(entry, text, "ai"), e => { if (!(e && e.name === "AbortError")) ops("err", "coach note", e); settle(entry, rules, "rules"); });
+    if (!canAsk) { settle(entry, rules, "rules", u); return; }
+    ask(payload).then(text => settle(entry, text, "ai", u), e => { if (!(e && e.name === "AbortError")) ops("err", "coach note", e); settle(entry, rules, "rules", u); });
   }
 
   /* ---------- what your coach has seen improve ---------- */
@@ -111,7 +133,9 @@
       (items.length ? '<ul class="f9-list">' + items.map(x => "<li>" + h(f9ImprovedLine(x)) + "</li>").join("") + "</ul>"
         : '<p class="f9-empty">Nothing to show yet. Play the chord drill or the chord check on two different days and your improvements show here.</p>') +
       (last ? '<p class="f9-last"><b>Your latest coach note</b> ' + h(last.text) + "</p>" : "") +
-      '<p class="f9-small">Worked out from your scores only. The app never records or sends sound.</p>';
+      (aiReady() ? '<div class="f9-switch ph-no-capture"><span id="f9AiLbl">AI coach notes</span><button type="button" class="f9-sw ph-no-capture" id="f9AiSw" role="switch" aria-checked="' + (aiAnswer() === "yes") + '" aria-labelledby="f9AiLbl" onclick="LGCoach.toggle()"></button></div>' +
+        '<p class="f9-small">On: the chords and your scores from the chord drill and chord check go to an AI service that writes your note, never your name, email or any sound. Off: the app writes your notes on this device.</p>' : "") +
+      '<p class="f9-small">Worked out from your scores only. Coach notes never record or send sound.</p>';
   }
 
   /* ---------- joining the app ---------- */
@@ -134,5 +158,5 @@
   }
   renderImprove();
 
-  window.LGCoach = { onMeasurement, notes: notesView, renderImprove, cfg: F9_CFG };
+  window.LGCoach = { onMeasurement, notes: notesView, renderImprove, cfg: F9_CFG, answer: aiSet, toggle: () => aiSet(aiAnswer() !== "yes") };
 })();
