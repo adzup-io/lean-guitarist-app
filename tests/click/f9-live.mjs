@@ -33,17 +33,18 @@ row(/changes? between/.test(await txt('#drResult .f9-text')) && sent.length === 
 row(/Want AI to write your coach notes/.test(await txt('#drResult .f9-ask')), 'The question shows under it');
 await p.evaluate(() => document.querySelector('#drResult').scrollIntoView()); await shot('question');
 await p.locator('#drResult .f9-ask button', { hasText: 'Yes' }).tap(); await sleep(300);
-const t0 = await minute(14, '#drAgain');
-await p.waitForFunction(() => { const c = document.querySelector('#drResult .f9-note'); return c && c.dataset.src !== 'wait'; }, null, { timeout: 9000 });
+const t0 = await minute(14, '#drAgain'), atOnce = await p.evaluate(() => { const c = document.querySelector('#drResult .f9-note'); return c.dataset.src + ': ' + c.innerText.replace(/\s+/g, ' '); });
+row(/^wait: .*14 changes.*AI is writing your note/.test(atOnce), 'After a yes, the note the app writes still shows at once, with "AI is writing your note..."', atOnce); await p.evaluate(() => document.querySelector('#drResult').scrollIntoView()); await shot('writing');
+await p.waitForFunction(() => { const c = document.querySelector('#drResult .f9-note'); return c && c.dataset.src !== 'wait'; }, null, { timeout: 18000 });
 const took = ((Date.now() - t0) / 1000).toFixed(1);
 let src = await p.evaluate(() => document.querySelector('#drResult .f9-note').dataset.src);
-row(src === 'ai' && Number(took) <= 6.5, 'After a yes, the next real drill minute gets a note written by AI', took + ' s: ' + await txt('#drResult .f9-note'));
+row(src === 'ai' && Number(took) <= 15.5, 'and the note written by AI takes its place', took + ' s: ' + await txt('#drResult .f9-note'));
 row(sent.length === 1 && facts(sent[0].body), 'What the app sent: whole numbers, the chord pair and a random id only', (sent[0] || {}).body);
 await p.evaluate(() => document.querySelector('#drResult').scrollIntoView()); await shot('ai-note');
 // the chord check's numbers saved straight in (no microphone here)
 const cc = (l, n, weak) => p.evaluate(([l, n, weak]) => { const e = msAdd('chordcheck', l, { strings: 6, rings: n, muted: weak ? [weak] : [], wrong: [], missed: [] }, null); return e && e.id; }, [l, n, weak]);
-const settled = async id => { await p.waitForFunction(id => LGCoach.notes().some(n => n.id === id), id, { timeout: 9000 }); return p.evaluate(id => LGCoach.notes().find(n => n.id === id), id); };
-for (const [n, w] of [[6, 0], [5, 1]]) { const s = Date.now(), x = await settled(await cc('G', n, w)); row(!!x.text, `Chord check, ${n} of 6 on G: a note comes`, `${((Date.now() - s) / 1000).toFixed(1)} s, by ${x.src}: ${x.text}`); }
+const settled = async (id, src) => { await p.waitForFunction(([id, src]) => LGCoach.notes().some(n => n.id === id && (!src || n.src === src)), [id, src || ''], { timeout: 17000 }).catch(() => {}); return p.evaluate(id => LGCoach.notes().find(n => n.id === id), id); };
+for (const [n, w] of [[6, 0], [5, 1]]) { const s = Date.now(), x = await settled(await cc('G', n, w), 'ai'); row(x.src === 'ai', `Chord check, ${n} of 6 on G: an AI note comes`, `${((Date.now() - s) / 1000).toFixed(1)} s, by ${x.src}: ${x.text}`); }
 // the same exercise asked again: the saved note, not a second paid one
 const post = (b, tok) => p.evaluate(async ([b, tok]) => { const s = (await sb.auth.getSession()).data.session; const r = await fetch(LGCoach.cfg.url, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + (tok || s.access_token) }, body: b }); return { s: r.status, j: await r.json().catch(() => null) }; }, [b, tok || '']);
 const again = await post(sent[0].body); let first = null; try { first = JSON.parse(back[0].body).note; } catch (_) {}
@@ -56,7 +57,7 @@ const mine = await p.evaluate(async () => { const { data, error } = await sb.fro
 row(mine.n > 0 && mine.own && !mine.e, 'The player reads their own saved notes only', JSON.stringify(mine));
 // the job not answering: the app's own note
 await ctx.route('**/lea112-coach-note-*', r => r.abort());
-const down = await settled(await cc('G', 4, 2)); row(down.src === 'rules' && /4 of 6 strings/.test(down.text), 'The job unreachable: the app writes the note itself', down.text);
+const down = await settled(await cc('G', 4, 2)); await sleep(1000); row(down.src === 'rules' && /4 of 6 strings/.test(down.text), 'The job unreachable: the app writes the note itself', down.text);
 await ctx.unroute('**/lea112-coach-note-*');
 // the card and the switch, by the app's own screen
 await p.evaluate(() => switchTab('ready')); await sleep(500);

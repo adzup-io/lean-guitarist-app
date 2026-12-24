@@ -26,7 +26,16 @@ strumming has no notes yet: its rules are here and stay asleep until F8 saves st
   the month (Brisbane). Over US$10, or when it cannot count, it does not call the AI and the app's own
   note shows. After the call the row is set to what Kie charged; a refused note is counted too.
   Writing the row first means calls at the same moment are all counted.
-- **The job** is `bdoae0NyCvpwhMln`, 25 steps, written by `tools/n8n/f9-coach-note.make.js`. It replaces the
+- **The app's note shows at once; the AI note takes its place.** The first real run on the preview showed
+  why: Kie took 6.5 to 10 seconds on all 12 timed calls that morning (2.2 to 3.5 on 18 December), so a
+  5 second limit left almost every player who said yes without an AI note, after a 6 second wait. Now the
+  note the app writes shows straight away with "AI is writing your note..." under it. An AI note that
+  comes within 15 seconds (`waitMs`) takes its place; Kie gets 12 seconds, the whole run 25. If none
+  comes, or the player switches AI notes off meanwhile, the app's own note simply stays.
+- **When a service of ours fails, the run ends as failed** after the player has an answer, so the error
+  handler records it. A bad sign-in, a non-buyer, a cap or a refused wording ends quietly. No run is kept.
+- **Practice days in the last 7 are no longer sent.**
+- **The job** is `bdoae0NyCvpwhMln`, 26 steps, written by `tools/n8n/f9-coach-note.make.js`. It replaces the
   unpublished draft `KCqh1kWcFWG4IjPd`. Its address is in `js/f9.js`, so it is public; the lock is the
   player's sign-in, the buyer list, 40 AI notes a day each and the monthly stop.
 - **Ways to undo it:** empty `F9_CFG.url` in `js/f9.js` (or unpublish the job) and every note is the app's own

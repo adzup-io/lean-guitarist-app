@@ -21,7 +21,7 @@
 
   const F9_CFG = window.F9_CFG = Object.assign({
     url: "https://n8n.srv895579.hstgr.cloud/webhook/lea112-coach-note-4cb4bed0e782326d", /* the n8n webhook; empty = notes by the rules only */
-    waitMs: 6000,     /* "a note appears within a few seconds": after this the rules write it. 18 Dec 2026: 6 test notes took 3.3 to 4.5 seconds; 6 covers the job's own 5 second limit for the AI service */
+    waitMs: 15000,    /* the rules note shows at once; an AI note that comes within this takes its place. 25 Dec 2026: the AI service took 6.5 to 10 seconds on 12 calls; 15 covers the job's own 12 second limit for it */
     keep: 60          /* notes kept on this device */
   }, window.F9_CFG || {});
 
@@ -30,7 +30,7 @@
   const F9_WATCH = ["drillBox", "checkBox", "f8Result"];
   const NOTES_KEY = "lg_f9_notes";
   const AI_KEY = "lg_f9_ai"; /* this device's answers about AI notes: {account number: "yes" | "no"} */
-  const current = {}; /* kind -> {id, text, src: "wait" | "ai" | "rules"} */
+  const current = {}; /* kind -> {id, text, src: "ai" | "rules", wait: true while an AI note may still come} */
 
   const store = () => (typeof LS !== "undefined" ? LS : { get: (k, d) => d, set() {} });
   const h = t => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
@@ -66,8 +66,7 @@
     return null;
   }
   function cardHtml(c) {
-    return '<div class="k">Coach note' + (c.src === "ai" ? " &middot; written by AI" : "") + '</div><p class="f9-text' + (c.src === "wait" ? " f9-wait" : "") + '">' +
-      (c.src === "wait" ? "Your coach is writing a note..." : h(c.text)) + "</p>";
+    return '<div class="k">Coach note' + (c.src === "ai" ? " &middot; written by AI" : "") + '</div><p class="f9-text">' + h(c.text) + "</p>" + (c.wait ? '<p class="f9-small f9-wait">AI is writing your note...</p>' : "");
   }
   /* the question, under the first notes until it is answered. ph-no-capture: the analytics tool does not record it */
   const ASK_HTML = '<p><b>Want AI to write your coach notes?</b> We\'d send the chords and your scores from the chord drill and chord check to an AI service, never your name, email or any sound. We keep the notes with your account. You can switch it off under "What your coach has seen improve". <a href="https://leanguitarist.com/privacy-policy" target="_blank" rel="noopener">Privacy policy</a></p>' +
@@ -82,14 +81,15 @@
     const at = place(kind); if (!at) return;
     let card = at.querySelector(".f9-note");
     if (!card) { card = document.createElement("div"); card.className = "f9-note"; card.setAttribute("role", "status"); card.setAttribute("aria-live", "polite"); at.appendChild(card); }
-    if (card.dataset.id !== c.id || card.dataset.src !== c.src) { card.dataset.id = c.id; card.dataset.src = c.src; card.innerHTML = cardHtml(c); }
+    const state = c.wait ? "wait" : c.src;
+    if (card.dataset.id !== c.id || card.dataset.src !== state) { card.dataset.id = c.id; card.dataset.src = state; card.innerHTML = cardHtml(c); }
     showAsk(at);
   }
   function showAll() { Object.keys(current).forEach(show); }
   function settle(entry, text, src, u) {
     const c = current[entry.k];
     notesAdd(entry, text, src, u);
-    if (c && c.id === entry.id) { c.text = text; c.src = src; show(entry.k); }
+    if (c && c.id === entry.id) { c.text = text; c.src = src; c.wait = false; show(entry.k); }
     renderImprove();
   }
 
@@ -116,10 +116,14 @@
     if (!payload) return;
     const rules = f9RuleNote(payload); if (!rules) return;
     const u = who(), canAsk = aiReady() && aiAnswer() === "yes" && navigator.onLine !== false;
-    current[entry.k] = { id: entry.id, text: rules, src: canAsk ? "wait" : "rules" };
-    show(entry.k);
-    if (!canAsk) { settle(entry, rules, "rules", u); return; }
-    ask(payload).then(text => settle(entry, text, "ai", u), e => { if (!(e && e.name === "AbortError")) ops("err", "coach note", e); settle(entry, rules, "rules", u); });
+    current[entry.k] = { id: entry.id, text: rules, src: "rules", wait: false };
+    settle(entry, rules, "rules", u);
+    if (!canAsk) return;
+    current[entry.k].wait = true; show(entry.k);
+    const done = () => { const c = current[entry.k]; if (c && c.id === entry.id) { c.wait = false; show(entry.k); } };
+    /* switched off or signed out while it was being written: the rules note stays */
+    ask(payload).then(text => { if (who() === u && aiAnswer() === "yes") settle(entry, text, "ai", u); else done(); },
+      e => { if (!(e && e.name === "AbortError")) ops("err", "coach note", e); done(); });
   }
 
   /* ---------- what your coach has seen improve ---------- */

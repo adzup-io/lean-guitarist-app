@@ -28,7 +28,7 @@ const KIE_CRED = { httpBearerAuth: { id: 'WBryz9tUETyY7MFG', name: 'ADZ | Kie | 
 /* 18 Dec 2026: Kie answered "Internal error, please try again later" to claude-haiku-5-5 on 4 test calls of 4
    (3 request shapes); claude-haiku-4-5 answered. Go back to 5-5 only after a test call shows it answering. */
 const MODEL = 'claude-haiku-4-5';
-const KIE_LIMIT_MS = 5000; /* 18 Dec 2026: Kie took 2.2 to 3.3 seconds on the test calls; the app's own wait is in js/f9.js */
+const KIE_LIMIT_MS = 12000; /* 25 Dec 2026: Kie took 6.5 to 10 seconds on 12 calls (2.2 to 3.5 on 18 Dec); the player already reads the app's own note, and the app's own wait is in js/f9.js */
 const DAILY_CAP = 40; /* notes written by the AI model for one player in 24 hours; over it the app's own rules write the note */
 
 const MONTH_CAP_USD = 10;
@@ -215,7 +215,7 @@ links.forEach(l => { const c = (connections[l.from] = connections[l.from] || { m
 
 const workflow = { name: 'LEA112 | App - coach note (on each exercise)', nodes, connections,
   /* no run is kept, a failed one included: it would hold the player's sign-in. The error handler keeps the reason. */
-  settings: { executionOrder: 'v1', saveDataSuccessExecution: 'none', saveDataErrorExecution: 'none', executionTimeout: 20, timezone: 'Australia/Brisbane', errorWorkflow: ERROR_JOB, availableInMCP: true }, tags: [{ name: 'LEA112' }] };
+  settings: { executionOrder: 'v1', saveDataSuccessExecution: 'none', saveDataErrorExecution: 'none', executionTimeout: 25, timezone: 'Australia/Brisbane', errorWorkflow: ERROR_JOB, availableInMCP: true }, tags: [{ name: 'LEA112' }] };
 const out = JSON.stringify(workflow, null, 2) + '\n';
 if (require.main === module) { fs.writeFileSync(path.join(__dirname, 'f9-coach-note.json'), out); console.log('wrote tools/n8n/f9-coach-note.json: ' + nodes.length + ' nodes'); }
 module.exports = { out, workflow, SHARED, PROMPT, DAILY_CAP, MONTH_CAP_USD, RESERVE_USD, CREDIT_USD, WEBHOOK_PATH, MODEL, KIE_LIMIT_MS };

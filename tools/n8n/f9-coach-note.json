@@ -291,7 +291,7 @@
         "specifyBody": "json",
         "jsonBody": "={{ $json.body }}",
         "options": {
-          "timeout": 5000,
+          "timeout": 12000,
           "response": {
             "response": {
               "neverError": true,
@@ -968,7 +968,7 @@
     "executionOrder": "v1",
     "saveDataSuccessExecution": "none",
     "saveDataErrorExecution": "none",
-    "executionTimeout": 20,
+    "executionTimeout": 25,
     "timezone": "Australia/Brisbane",
     "errorWorkflow": "fj3dnh1Et1QkJus1",
     "availableInMCP": true

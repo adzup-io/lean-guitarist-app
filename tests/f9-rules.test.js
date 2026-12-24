@@ -163,7 +163,7 @@ const order = wf.connections;
 yes("75. n8n: the app is answered before the row is saved, and a saved note skips the AI model",
   order["Note passes the wording rules?"].main[0][0].node === "Send the note" && order["Send the note"].main[0].map(x => x.node).join() === "Write down the cost,Save the note" && !order["Save the note"] &&
   order["Note already saved?"].main[0][0].node === "Send the saved note" && order["Note already saved?"].main[1][0].node === "This month");
-eq("76. n8n: the AI service gets 5 seconds to answer", [wf.nodes.find(n => n.name === "Write the note (Kie)").parameters.options.timeout, M.KIE_LIMIT_MS], [5000, 5000]);
+eq("76. n8n: the AI service gets 12 seconds to answer", [wf.nodes.find(n => n.name === "Write the note (Kie)").parameters.options.timeout, M.KIE_LIMIT_MS], [12000, 12000]);
 /* a service of ours that fails ends the run as failed, after the player has an answer; everything normal ends quietly */
 const alarm = others => { try { runAll("Raise a failed service", {}, others); return ""; } catch (e) { return String(e.message); } };
 const mayNote = "May this player have a note?", cap = "Under the monthly cap?", chk = "Check the note", okReads = reads(real, [{ buyer: "b@x.com" }], []);

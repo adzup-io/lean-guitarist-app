@@ -142,7 +142,7 @@ row(/written by AI/i.test(await txt('#drResult .f9-note .k')), 'and it is labell
 const sent = calls.length ? JSON.parse(calls[0].body) : {};
 row(calls.length === 1 && calls[0].auth === 'Bearer f9-click-test-token', 'One request went to n8n, with the sign-in token in the header', calls.length + ' ' + (calls[0] || {}).auth);
 row(JSON.stringify(Object.keys(sent).sort()) === '["f","id","k","l","v"]' && sent.k === 'drill' && sent.l === 'G-C' && JSON.stringify(sent.f) === JSON.stringify({ v: 16, ear: 0, n: 1, prev: 14, best: 14, avg: 14 }),
-  'What was sent: the kind, the chord pair and whole numbers only (16 today, 1 earlier score, last 14, best 14, average 14, 4 practice days in 7)', calls.length ? calls[0].body : '');
+  'What was sent: the kind, the chord pair and whole numbers only (16 today, 1 earlier score, last 14, best 14, average 14)', calls.length ? calls[0].body : '');
 row(calls.length === 1 && !/example\.com|Test|f9-click-test@/.test(calls[0].body) && Object.values(sent.f || {}).every(Number.isInteger), 'No email, no name and no text in it');
 if (shots) await p.screenshot({ path: shots + '/f9-drill-ai-note.png', fullPage: true });
 
@@ -152,15 +152,15 @@ await drillMinute(17); await sleep(300);
 t = await noteText();
 row(t === '17 changes between G and C, up 1 on your best of 16. Your hands are learning this change.', 'The n8n job answers with a number that is not in the facts: that note is refused and the rules write it', t);
 
-// ---------- 4. no answer in time: "writing" first, then the rules after 6 seconds ----------
+// ---------- 4. no answer in time: the rules note at once, with "AI is writing your note..." under it until 15 seconds ----------
 answer = () => ({ never: true });
 await drillMinute(17);
-const waiting = await noteText();
-await p.clock.fastForward(5200); await sleep(300);
-const still = await noteText();                                                          // 5.2 seconds in: the app still waits
-await p.clock.fastForward(1000); await sleep(400);
-t = await noteText();
-row(waiting === 'Your coach is writing a note...' && still === waiting && t === '17 changes between G and C, level with your best. One more clean change next time sets a new mark.', 'The n8n job does not answer: the card says the coach is writing, then still says so at 5.2 seconds, then shows the rules note after 6 seconds', waiting + ' -> ' + t);
+const waiting = await noteText(), line = () => txt('#drResult .f9-wait'), l0 = await line();
+await p.clock.fastForward(14000); await sleep(300);
+const l1 = await line();                                                                  // 14 seconds in: the app still waits
+await p.clock.fastForward(1300); await sleep(400);
+t = await noteText(); const l2 = await line();
+row(waiting === t && l0 === 'AI is writing your note...' && l1 === l0 && l2 === '' && t === '17 changes between G and C, level with your best. One more clean change next time sets a new mark.', 'The n8n job does not answer: the rules note shows at once and stays, and "AI is writing your note..." goes after 15 seconds', waiting + ' | ' + [l0, l1, l2].join(' -> '));
 
 // ---------- 5. the n8n job fails ----------
 answer = () => ({ status: 500, body: { message: 'error' } });
