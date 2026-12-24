@@ -17,7 +17,7 @@ const SB_FLATS={Db:"C#",Eb:"D#",Gb:"F#",Ab:"G#",Bb:"A#"};
 const OPEN=[82.41,110.00,146.83,196.00,246.94,329.63]; // low E .. high e
 
 const PATTERNS=[
- {id:"Basic",name:"The Basic",sub:"Your starting point",steps:["D","-","D","U","U","D","U","-"],
+ {id:"Basic",name:"The Basic",sub:"Your starting point",steps:["D","-","D","U","-","U","D","U"],
   desc:"Your foundation. It works on almost every song in the library. Learn this one first and use it as your default.",
   best:"Pop, rock, general purpose. The pattern you learn in Module 1."},
  {id:"Ballad",name:"The Ballad",sub:"Slow and gentle",steps:["D","-","-","U","D","-","-","U"],
@@ -27,7 +27,7 @@ const PATTERNS=[
   desc:"Heavy on downstrokes with just enough upstrokes to keep momentum. Strum harder than the ballad. This is the one that makes people nod their heads.",
   best:"Rock, upbeat songs. Sweet Home Alabama, Bad Moon Rising."},
  {id:"Folk",name:"The Folk Roll",sub:"Campfire classic",steps:["D","-","D","U","-","U","D","U"],
-  desc:"The warm, rolling sound everyone associates with campfire guitar. The missed beat on the & of 2 gives it that signature feel.",
+  desc:"The warm, rolling sound everyone associates with campfire guitar. The skipped strum on beat 3 gives it that signature feel.",
   best:"Folk, country, campfire songs. Wagon Wheel, Country Roads."},
  {id:"Island",name:"The Island Strum",sub:"Laid back",steps:["D","U","-","U","-","U","D","U"],
   desc:"Upstroke-heavy and relaxed. The missed downstrokes on beats 2 and 3 create that breezy, swaying feel. Suddenly it sounds like a beach.",
