@@ -237,7 +237,7 @@ function smStrum(t,chord,dir,v){
 /* ---------- grooves for 3 beats a bar (waltz); 4-beat bars use PA_GROOVES ---------- */
 const SM_WALTZ={k:"x-----", r:"--x-x-", h:"x-x-x-", bass:"R---F-", blen:2};
 const SM_WALTZ_STRUM={steps:["D","-","D","U","D","U"],name:"Waltz"};
-const SM_TUNE_STRUM4={steps:["D","-","D","U","-","U","D","U"],name:"Folk"};
+const SM_TUNE_STRUM4={steps:["D","-","D","U","-","U","D","-"],name:"Folk"}; /* The Folk Roll (js/data.js); tests/strum-patterns.test.js keeps the two the same */
 
 /* ---------- prepare at Play ---------- */
 function smPrepare(){
