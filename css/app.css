@@ -169,7 +169,8 @@ nav button.on{color:var(--red)}
 .gate .sicode::placeholder{letter-spacing:normal;font-size:15px;font-weight:400}
 .gate .sismall{font-size:12px;color:var(--muted);margin:4px 0 0;line-height:1.45}
 .gate .siprivacy{margin:-2px 0 10px}
-.gate .silink{border:none;background:none;color:var(--blue);font-size:13px;font-weight:600;text-decoration:underline;padding:6px}
+/* a button that reads as a link, on every screen (it was styled inside the sign-in gate only) */
+.silink{border:none;background:none;color:var(--blue);font-size:13px;font-weight:600;text-decoration:underline;padding:6px}
 .gate .silist{text-align:left;border:1px solid var(--line);border-radius:12px;padding:4px 12px;margin:0 0 14px}
 .gate .silist div{display:flex;justify-content:space-between;gap:10px;font-size:13.5px;padding:9px 0;border-bottom:1px solid var(--line)}
 .gate .silist div:last-child{border-bottom:none}

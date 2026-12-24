@@ -38,23 +38,24 @@ function renderHome(){
   const weekMin=S.weekMin;
   const signedIn=plSignedIn(), canSign=typeof SYNC_ON!=="undefined" && SYNC_ON;
   /* OB (js/onboard.js): an account that has done nothing yet opens into Day 1, one button */
-  if(typeof LGOnboard!=="undefined" && LGOnboard.showWelcome()){ box.innerHTML=LGOnboard.welcomeHtml(); renderProgressCard(S); return; }
+  if(typeof LGOnboard!=="undefined" && LGOnboard.showWelcome()){ box.innerHTML=(typeof LGMore!=="undefined"?LGMore.homeHtml():"")+LGOnboard.welcomeHtml(); renderProgressCard(S); return; } /* C5: the purchase wait shows on the welcome too */
   const ob=typeof LGOnboard!=="undefined";
   box.innerHTML=`
     <div class="tabhead"><div class="k">${HM_DAYS[wd]} ${now.getDate()} ${HM_MONTHS[now.getMonth()]}</div>
-      <h2>${t?`Day ${pd}: ${esc(t[0])}`:"All 21 days done"}</h2></div>
+      <h2>${t?`Practice day ${pd}: ${esc(t[0])}`:"All 21 practice days done"}</h2></div>
     <div class="card hm-today">
-      <div class="k">Today's practice${t?` &middot; day ${pd} of 21`:""}</div>
+      <div class="k">Today's practice${t?` &middot; ${pd} of 21`:""}</div>
       <p>${t?esc(t[1]):"Play anything you love. Keep the streak going with 10 minutes a day."}</p>
       <div class="hm-timer">
         <div class="hm-clock" id="hmClock" aria-live="off">${running||paused?hmClockText():HM_TIMER_MIN+":00"}</div>
         <button class="btn" id="hmTimerBtn" onclick="hmTimer()">${running?"Pause":paused?"Resume":"Start "+HM_TIMER_MIN+" minutes"}</button>
       </div>
       ${paused?`<button class="btn ghost hm-tick" onclick="setTimer(${HM_TIMER_MIN});renderHome()">Start over at ${HM_TIMER_MIN} minutes</button>`:""}
-      ${t?`<button class="btn ghost hm-tick" onclick="hmTickToday(${pd})">&#10003; Tick day ${pd} done</button>`:""}
+      ${t?`<button class="btn ghost hm-tick" onclick="hmTickToday(${pd})">&#10003; Tick practice day ${pd} done</button>`:""}
     </div>
     ${ob?LGOnboard.rmNoticeHtml():""}
     ${typeof flTodayCard==="function"?flTodayCard():""}
+    ${typeof LGMore!=="undefined"?LGMore.homeHtml():""}
     ${ob?LGOnboard.lesson1Html("home"):""}
     ${ob?LGOnboard.tcHtml():""}
     ${typeof rtHomeCard==="function"?rtHomeCard():""}
@@ -80,7 +81,7 @@ function hmTimer(){
 function homeTimerTick(){
   const c=document.getElementById("hmClock"); if(c) c.textContent=hmClockText();
 }
-function hmTickToday(d){ if(!practiceDone[d]) toggleDay(d); toast("Day "+d+" ticked. Nice work"); }
+function hmTickToday(d){ if(!practiceDone[d]) toggleDay(d); toast("Practice day "+d+" ticked. Nice work"); }
 
 /* Tools that open as a pop-up instead of a tab: one entry each, shown when the
    tool's file is loaded (fn is its global open function). */
@@ -132,10 +133,11 @@ function renderProgressCard(S){
       <div class="hm-calhead">${HM_DAYS.map(x=>`<span>${x.slice(0,1)}</span>`).join("")}</div>
       <div class="hm-grid" aria-label="Practice over the last 5 weeks">${cells}</div>
       <div class="hm-legend"><span><i class="l2"></i>practised</span><span><i class="rest"></i>rest day, streak kept</span><span><i></i>no practice</span></div>
-      <p class="hm-note">A day counts when you practise at least 1 minute on the timer or tick a day of the 21-day plan. Each week, Monday to Sunday, up to 2 days off are rest days and keep your streak going; a third day off ends it.</p>
+      <p class="hm-note">A day counts when you practise at least 1 minute on the timer or tick a day of the practice plan. Each week, Monday to Sunday, up to 2 days off are rest days and keep your streak going; a third day off ends it.</p>
     </div>`;
   if(typeof msAfterRender==="function") msAfterRender(S);
+  if(typeof bdAfterRender==="function") bdAfterRender(S);
 }
 
 /* js/core.js switchTab() calls this after a tab is shown. */
-function onTabShown(id){ if(id==="home"||id==="ready") renderHome(); else if(id==="tools") renderTools(); if(typeof LGLessons!=="undefined") LGLessons.shown(id); }
+function onTabShown(id){ if(id==="home"||id==="ready") renderHome(); else if(id==="tools") renderTools(); if(typeof LGLessons!=="undefined") LGLessons.shown(id); if(typeof LGMore!=="undefined") LGMore.shown(id); }
