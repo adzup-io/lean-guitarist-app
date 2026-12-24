@@ -69,13 +69,13 @@ Everything else F9 uses is already on `main`: the measurement store (`msAdd`, `m
    F8's live coach once it is merged.
 2. `js/f9-engine.js` turns the saved numbers and the player's earlier ones into **facts**: whole
    numbers and fixed codes only (section 4).
-3. A card headed "Coach note" appears under the exercise's own result. It says "Your coach is
-   writing a note..." while the app asks n8n.
+3. A card headed "Coach note" appears under the exercise's own result. The note the
+   app's own rules write from the facts shows in it at once, with "AI is writing your note..." under it
+   while the app asks n8n.
 4. n8n asks an AI model through Kie for one short note and checks it against the wording rules
-   (section 5). The app checks it again and shows it.
-5. If no note comes back within 6 seconds, or the note breaks a rule, or the player is offline, the
-   card shows a note written by the app's own rules from the same facts. The player always gets a
-   note within a few seconds; they are never shown an error.
+   (section 5). The app checks it again and shows it in place of its own.
+5. If no note comes back within 15 seconds, or the note breaks a rule, or the player is offline, the
+   app's own note stays. The player always gets a note at once; they are never shown an error.
 
 | Exercise | Numbers used | A rules note reads |
 |---|---|---|
@@ -159,7 +159,7 @@ validation found 0 errors.
 5. **Note already saved?** A note saved for this measurement id is sent back as it is; the AI model
    is not asked again.
 6. **Write the note (Kie):** `POST https://api.kie.ai/claude/v1/messages`, model `claude-haiku-4-5`,
-   160 tokens at most, 5 seconds at most, no retry. This is the same address and credential
+   160 tokens at most, 12 seconds at most, no retry. This is the same address and credential
    ("ADZ | Kie | all ai billing") as the live job "Adzup | Client media - AI sort". That job's model,
    `claude-haiku-5-5`, was the first choice here: on 18 December 2026 Kie answered it with "Internal
    error, please try again later" on 4 test calls of 4, so the job asks `claude-haiku-4-5`, which answered.
@@ -305,5 +305,5 @@ F9 is wired in.
 | The improve card sits at the foot of the Campfire Ready screen | It is the app's progress screen, and F9 can add itself there without changing another feature's file |
 | At most 40 AI notes for one player in 24 hours | A cost stop; a drill is a minute long, so real practice stays far under it |
 | The model is `claude-haiku-4-5` through Kie | The requirement names Kie. `claude-haiku-5-5`, the model a live job uses on the same route, answered "Internal error, please try again later" on 4 of 4 test calls on 18 December 2026; `claude-haiku-4-5` answered |
-| The app waits 6 seconds for the AI note | The six notes timed on 18 December 2026 took 3.3 to 4.5 seconds from a Mac; 6 leaves room for a phone's slower line and matches the job's 5 second limit for Kie; 7 seconds was the most allowed |
+| The app's note shows at once and an AI note may replace it for 15 seconds | 12 calls timed on 25 December 2026 took Kie 6.5 to 10 seconds, against 2.2 to 3.5 on 18 December; section 0 says more |
 | F9 adds no lock of its own: whoever can finish a measured exercise gets its note | The requirements put every tool beyond the chord chart and the songs behind the club (section 1, "Free and paid plans"), so the lock belongs to the exercise, and a note follows it. n8n still checks the player is on the buyer list |
