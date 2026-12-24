@@ -70,7 +70,7 @@ function f9Allowed(p) {
   if (p.k === 'drill') { add(f.v - (f.best == null ? f.v : f.best)); add(f.v - (f.prev == null ? f.v : f.prev)); add(f.v - (f.avg == null ? f.v : f.avg)); add(60); }
   if (p.k === 'chordcheck') { add(f.strings - f.rings); add(f.rings - (f.prev == null ? f.rings : f.prev)); }
   if (p.k === 'strum') { add(f.of - f.on); add(f.pct - (f.best == null ? f.pct : f.best)); add(f.pct - (f.prev == null ? f.pct : f.prev)); }
-  add(1); add(7);
+  add(1);
   return out;
 }
 const F9_BANNED = /\b(guarantee[ds]?|promise[ds]?|cure[ds]?|injur\w*|pain\w*|doctor|medical|therap\w*|refund\w*|buy|price[ds]?|subscri\w*|upgrade[ds]?|discount\w*|club|artificial|language model|chatbot|as an ai|i heard|i listened|recording)\b/i;

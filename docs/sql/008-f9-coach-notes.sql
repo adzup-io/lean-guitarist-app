@@ -13,7 +13,7 @@
 create table if not exists public.coach_notes (
   id uuid primary key,
   user_id uuid not null references auth.users(id) on delete cascade,
-  -- the day the note was written (UTC)
+  -- the day the note was written (Brisbane)
   day date not null,
   kind text not null,
   -- the chord pair ('G-C') or the chord ('G'); empty for strum timing

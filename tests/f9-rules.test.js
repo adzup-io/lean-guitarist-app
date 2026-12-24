@@ -170,9 +170,9 @@ const mayNote = "May this player have a note?", cap = "Under the monthly cap?", 
 const noKey = [{ statusCode: 401, body: { message: "Invalid API key" } }, { statusCode: 401, body: {} }, { statusCode: 401, body: {} }, { statusCode: 401, body: {} }];
 const timeouts = [{ error: "timeout" }, { error: "timeout" }, { error: "timeout" }, { error: "timeout" }];
 yes("91. n8n: Supabase refusing our key, timing out or failing one read raises the alarm, with no token or email in it",
-  [noKey, timeouts, okReads.slice(0, 3)].every(r => { const g = gate(me, r), a = alarm({ [mayNote]: g }); return g.why === "could not check" && /Supabase did not answer/.test(a) && !/b@x|Bearer/.test(a); }));
+  [noKey, timeouts, okReads.slice(0, 3), [{ statusCode: 429, body: {} }].concat(okReads.slice(1)), [{ statusCode: 404, body: {} }].concat(okReads.slice(1))].every(r => { const g = gate(me, r), a = alarm({ [mayNote]: g }); return g.why === "could not check" && /Supabase did not answer/.test(a) && !/b@x|Bearer/.test(a); }));
 yes("92. n8n: the AI service failing, or a spend that cannot be counted, raises the alarm",
-  /AI service gave no note: Credits insufficient/.test(alarm({ [mayNote]: gate(me, okReads), [cap]: { fault: "" }, [chk]: runNode(chk, { msg: "Credits insufficient" }, ctx) })) && /could not be counted/.test(alarm({ [mayNote]: gate(me, okReads), [cap]: { fault: "the AI spend this month could not be counted" } })));
+  /^Coach note - the AI service gave no note - Credits - insufficient\./.test(alarm({ [mayNote]: gate(me, okReads), [cap]: { fault: "" }, [chk]: runNode(chk, { msg: "Credits: insufficient" }, ctx) })) && /could not be counted/.test(alarm({ [mayNote]: gate(me, okReads), [cap]: { fault: "the AI spend this month could not be counted" } })));
 eq("93. n8n: a bad token, a non-buyer, the daily cap, a good note and a refused wording end quietly",
   [gate(me, reads({ message: "invalid JWT" }, [], [])), gate(me, reads(real, [], [])), gate(me, reads(real, [{ buyer: "b@x.com" }], full))].map(g => alarm({ [mayNote]: g })).concat(alarm({ [mayNote]: gate(me, okReads), [cap]: { fault: "" }, [chk]: good }),
     alarm({ [mayNote]: gate(me, okReads), [cap]: { fault: "" }, [chk]: runNode(chk, kie("You made 99 changes, wonderful. Keep going and stay clean."), ctx) })), ["", "", "", "", ""]);

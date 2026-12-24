@@ -98,7 +98,7 @@ const buyer = rows(rs[1]), counted = rows(rs[2]), saved = rows(rs[3]);
 const me = /^[0-9a-f-]{36}$/.test(String(who.id || '')) && who.id === claim.sub && String(who.email || '').toLowerCase() === claim.email;
 const note = saved && saved[0] && typeof saved[0].saved === 'string' && saved[0].saved ? saved[0].saved : null;
 /* our own service failing is not the player's fault: it gets its own reason, and the last step raises it */
-const down = !buyer || !counted || !saved || !rs[0] || !(rs[0].statusCode < 500);
+const down = !buyer || !counted || !saved || !rs[0] || ![200, 401, 403].includes(rs[0].statusCode);
 const fault = down ? 'Supabase did not answer (' + [0, 1, 2, 3].map(i => (rs[i] && rs[i].statusCode) || 'no answer').join(', ') + ')' : '';
 const why = down ? 'could not check' : !me ? 'not signed in' : !buyer.some(r => r && r.buyer) ? 'not on the buyer list'
   : note ? '' : counted.filter(r => r && r.counted).length >= ${DAILY_CAP} ? 'daily cap' : '';
@@ -133,8 +133,8 @@ const why = text ? f9NoteOk(text, p) : String((r.error && (r.error.message || r.
 const usage = r.usage || {};
 const credits = r.credits_consumed;
 const told = typeof credits === 'number' && isFinite(credits) && credits >= 0;
-return [{ json: { ok: !why, why, fault: text ? '' : 'the AI service gave no note: ' + why, note: why ? null : text,
-  row: why ? null : { id: p.id, user_id: who.id, day: new Date().toISOString().slice(0, 10), kind: p.k, label: p.l, note: text, source: 'ai', model: '${MODEL} (Kie)' },
+return [{ json: { ok: !why, why, fault: text ? '' : 'the AI service gave no note - ' + why, note: why ? null : text,
+  row: why ? null : { id: p.id, user_id: who.id, day: new Date(Date.now() + 36000000).toISOString().slice(0, 10), kind: p.k, label: p.l, note: text, source: 'ai', model: '${MODEL} (Kie)' },
   rowId: $('Under the monthly cap?').first().json.rowId,
   usd: told ? Math.round(credits * ${CREDIT_USD} * 1e6) / 1e6 : ${RESERVE_USD}, state: (why ? 'refused: ' + why : 'sent').slice(0, 120) + (told ? '' : ' (cost not reported)'),
   tokens_in: usage.input_tokens || 0, tokens_out: usage.output_tokens || 0 } }];`;
@@ -143,7 +143,7 @@ return [{ json: { ok: !why, why, fault: text ? '' : 'the AI service gave no note
    error handler records it. A bad sign-in, a non-buyer, a cap and a wording refusal are normal and end quietly. */
 const alarm = `const fault = n => { try { return $(n).first().json.fault || ''; } catch (e) { return ''; } };
 const faults = ['May this player have a note?', 'Under the monthly cap?', 'Check the note'].map(fault).filter(Boolean);
-if (faults.length) throw new Error('Coach note: ' + faults.join('; ').slice(0, 300) + '. The player got the note the app writes itself.');
+if (faults.length) throw new Error('Coach note - ' + faults.join('; ').replace(/:(\\s|$)/g, ' - ').slice(0, 300) + '. The player got the note the app writes itself.');
 return [];`;
 
 const N = (id, name, type, typeVersion, x, y, parameters, extra) => Object.assign({ id, name, type, typeVersion, position: [x, y], parameters }, extra || {});
