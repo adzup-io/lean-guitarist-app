@@ -70,7 +70,7 @@
       (c.src === "wait" ? "Your coach is writing a note..." : h(c.text)) + "</p>";
   }
   /* the question, under the first notes until it is answered. ph-no-capture: the analytics tool does not record it */
-  const ASK_HTML = '<p><b>Want AI to write your coach notes?</b> We\'d send the chords and your scores from the chord drill and chord check to an AI service, never your name, email or any sound. We keep the notes with your account. You can switch it off under "What your coach has seen improve".</p>' +
+  const ASK_HTML = '<p><b>Want AI to write your coach notes?</b> We\'d send the chords and your scores from the chord drill and chord check to an AI service, never your name, email or any sound. We keep the notes with your account. You can switch it off under "What your coach has seen improve". <a href="https://leanguitarist.com/privacy-policy" target="_blank" rel="noopener">Privacy policy</a></p>' +
     '<div class="f9-btns"><button type="button" class="btn" onclick="LGCoach.answer(true)">Yes</button><button type="button" class="btn ghost" onclick="LGCoach.answer(false)">Not now</button></div>';
   function showAsk(at) {
     const need = aiReady() && !aiAnswer() && !document.getElementById("udAsk"); /* one question at a time: the usage data one (js/activity.js) goes first */ let el = at.querySelector(".f9-ask");

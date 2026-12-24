@@ -8,9 +8,32 @@ row F9 of `docs/001-app-next-version-prd.md`, section 5:
 > Kie), and "what your coach has seen improve". Done means: a note appears within a few seconds;
 > only numbers are sent.
 
-**Status: prepared, not live.** Everything that does not need F8's code is built and tested on this
-branch. Nothing here is loaded by the app yet, so merging this branch changes nothing a player sees.
-What waits, and on what, is in section 7.
+**Status, 25 December 2026: wired into the app for the chord drill and the chord check.** Cliff approved
+finishing it that day, with paid AI capped at US$10 a month. F8 (pull request 16) is not merged, so
+strumming has no notes yet: its rules are here and stay asleep until F8 saves strum numbers.
+**Section 0 is what was built that day and wins over the sections below it,** which are the record of
+18 December 2026.
+
+## 0. What changed on 25 December 2026
+
+- **AI notes only after a yes.** Every player gets the notes the app writes itself, on the phone, with
+  nothing sent. Under the first notes a signed-in player is asked "Want AI to write your coach notes?".
+  Nothing is sent before a Yes. The answer is kept per account on the device (`lg_f9_ai`); the
+  "AI coach notes" switch under "What your coach has seen improve" changes it. The question waits while
+  the usage-data question is on the screen. A note the AI wrote is headed "Coach note · written by AI".
+- **The US$10 a month stop, counted by the job itself.** Before each AI call the job writes a row of
+  US$0.005 to the n8n data table "LEA112 | App - coach note AI spend" (`IPn259UZ1FBeiqaO`), then adds up
+  the month (Brisbane). Over US$10, or when it cannot count, it does not call the AI and the app's own
+  note shows. After the call the row is set to what Kie charged; a refused note is counted too.
+  Writing the row first means calls at the same moment are all counted.
+- **The job** is `bdoae0NyCvpwhMln`, 25 steps, written by `tools/n8n/f9-coach-note.make.js`. It replaces the
+  unpublished draft `KCqh1kWcFWG4IjPd`. Its address is in `js/f9.js`, so it is public; the lock is the
+  player's sign-in, the buyer list, 40 AI notes a day each and the monthly stop.
+- **Ways to undo it:** empty `F9_CFG.url` in `js/f9.js` (or unpublish the job) and every note is the app's own
+  with nothing sent; revert the pull request and the notes are gone.
+- **Tested in n8n** (Supabase and Kie answers simulated, the spend table real): with the month filled to
+  US$9.9984 the next request counted US$10.0034, did not call the AI and answered "monthly cap"; a text
+  field, a player who is not a buyer, a saved note and a Kie timeout each took their own way out.
 
 ## 1. Where F9 stands, and what it needs from F8
 
