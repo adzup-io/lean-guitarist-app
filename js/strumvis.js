@@ -271,7 +271,7 @@
     if (v.trace) v.trace.push([heardNow(), live ? pp : null, mo.y, dp, py, sp0[1], air, [0,1,2,3,4,5].map(lit), txt, cur]);
   }
 
-  const fit = st => { const a = Array.isArray(st) && st.length ? st.slice(0, 8) : ["D","-","D","U","U","D","U","-"]; return a; };
+  const fit = st => { const a = Array.isArray(st) && st.length ? st.slice(0, 8) : ["D","-","D","U","-","U","D","U"]; return a; };
   function create(canvas, o){
     o = o || {};
     const v = {
