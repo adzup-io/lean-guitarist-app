@@ -93,6 +93,8 @@ function f9Digits(t) {
   return t.replace(F9_NUMWORD, (m, times, hundred, ten, one, small) => String(hundred ? (at(times) || 1) * 100 : small ? at(small)
     : (F9_TENS.indexOf(ten.toLowerCase()) + 2) * 10 + at(one)));
 }
+const F9_BESTWORDS = /\b(?:new (?:personal |all[- ]time )?(?:best|high|mark|record)|best (?:yet|ever))\b/i;
+const F9_PRESS = /\b(press\w*|push\w*|squeez\w*|firm\w*|harder)\b/i;
 /* The wording rules for a note written by the AI model. Returns '' when it may be
    shown, else the rule it broke. */
 function f9NoteOk(text, p) {
@@ -113,6 +115,10 @@ function f9NoteOk(text, p) {
   for (const n of nums) if (!ok[String(Math.round(Number(n)))]) return 'a number that is not in the facts: ' + n;
   if (!nums.length) return 'no number from the facts';
   if (f9Down(p) && F9_UPWORDS.test(t.replace(F9_UPSAFE, ''))) return 'says better when today is below last time';
+  /* a claimed best needs today above the best before it; and the string that fails may be one that rings open, so no note says to press it */
+  const f = p.f || {}, today = p.k === 'drill' ? f.v : p.k === 'chordcheck' ? f.rings : f.pct;
+  if (F9_BESTWORDS.test(t) && typeof f.best === 'number' && !(today > f.best)) return 'claims a new best that is not one';
+  if (p.k === 'chordcheck' && F9_PRESS.test(t)) return 'says to press a string that may ring open';
   return '';
 }
 // ---- shared (end) ----
@@ -175,7 +181,7 @@ function f9RuleNote(p) {
     if (f.v > f.best) return `${ch} between ${pair}, up ${f.v - f.best} on your best of ${f.best}. Your hands are learning this change.`;
     if (f.v === f.best) return `${ch} between ${pair}, level with your best. One more clean change next time sets a new mark.`;
     if (f.v >= f.avg) return `${ch} between ${pair} today, and your best is ${f.best}. You are holding your recent level, so keep the changes clean.`;
-    return `${ch} between ${pair} today, and your best is ${f.best}. A slower minute is normal, so keep the changes clean and the speed comes back.`;
+    return `${ch} between ${pair} today, and your best is ${f.best}. A slower minute is normal, so keep the changes clean and build the speed again.`;
   }
   if (p.k === 'chordcheck') {
     const clean = f.rings === f.strings, weak = f.weak ? F9_STRINGS[f.weak - 1] : '';
@@ -186,7 +192,7 @@ function f9RuleNote(p) {
     }
     const base = `${f.rings} of ${f.strings} strings rang on ${p.l}`;
     if (f.n && f.rings > f.prev) return `${base}, up from ${f.prev} last time.${weak ? ` The ${weak} string is the one to watch.` : ''}`;
-    if (weak) return `${base}. The ${weak} string is the one to watch: press with the fingertip, just behind the fret.`;
+    if (weak) return `${base}. The ${weak} string is the one to watch: pick it on its own and check no other finger touches it.`;
     return `${base}. Pick each string slowly and listen for the ones that do not ring.`;
   }
   if (p.k === 'strum') {

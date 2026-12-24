@@ -52,8 +52,8 @@
   /* ---------- notes kept on this device ---------- */
   function notesLoad() { const a = store().get(NOTES_KEY, []); return Array.isArray(a) ? a : []; }
   function notesAdd(entry, text, src, u) {
-    const a = notesLoad().filter(n => n.id !== entry.id);
-    a.push({ id: entry.id, u, d: entry.d, k: entry.k, l: entry.l, text, src });
+    const a = notesLoad(), n = { id: entry.id, u, d: entry.d, k: entry.k, l: entry.l, text, src }, at = a.findIndex(x => x.id === entry.id);
+    if (at >= 0) a[at] = n; else a.push(n); /* an AI note takes its own note's place: a late one is not the latest */
     store().set(NOTES_KEY, a.slice(-F9_CFG.keep));
   }
   /* this account's notes, newest first; signed out, only notes made signed out */
@@ -115,7 +115,9 @@
     const payload = f9Payload(entry, all, entry.d);
     if (!payload) return;
     const rules = f9RuleNote(payload); if (!rules) return;
-    const u = who(), canAsk = aiReady() && aiAnswer() === "yes" && navigator.onLine !== false;
+    /* in the routine a drill's result shows for 6 seconds (js/drill.js), too short for an AI note */
+    const quick = entry.k === "drill" && typeof dr !== "undefined" && dr.fromRoutine && typeof drInRoutine === "function" && drInRoutine();
+    const u = who(), canAsk = !quick && aiReady() && aiAnswer() === "yes" && navigator.onLine !== false;
     current[entry.k] = { id: entry.id, text: rules, src: "rules", wait: false };
     settle(entry, rules, "rules", u);
     if (!canAsk) return;

@@ -78,7 +78,7 @@ await p.goto(base);
 await p.waitForFunction(() => typeof sbUser !== 'undefined' && sbUser && typeof accessOk !== 'undefined' && accessOk, null, { timeout: 30000 });
 await p.evaluate(async () => { try { await LGClub.refresh(); } catch (_) {} try { closeSignin(); } catch (_) {} }); await sleep(600);
 const loaded = await p.evaluate(() => ({ coach: typeof LGCoach === 'object', wrapped: !!(window.msAdd && window.msAdd.f9), css: [...document.styleSheets].some(s => /css\/f9\.css/.test(s.href || '')), url: LGCoach.cfg.url }));
-row(loaded.coach && loaded.wrapped && loaded.css && /^https:\/\/n8n\.srv895579\.hstgr\.cloud\/webhook\/lea112-coach-note-[0-9a-f]{16}$/.test(loaded.url), "F9's three files load in the app with no error, with the n8n job's address", JSON.stringify(loaded));
+row(loaded.coach && loaded.wrapped && loaded.css && /^https:\/\/n8n\.srv895579\.hstgr\.cloud\/webhook\/lea112-coach-note-[0-9a-f]{16}$|^$/.test(loaded.url), "F9's three files load in the app with no error, with the n8n job's address (or none: AI notes off for everyone)", JSON.stringify(loaded));
 
 const txt = s => p.evaluate(s => (document.querySelector(s) || {}).innerText || '', s);
 const noteText = () => txt('#drResult .f9-note .f9-text');
@@ -166,7 +166,7 @@ row(waiting === t && l0 === 'AI is writing your note...' && l1 === l0 && l2 === 
 answer = () => ({ status: 500, body: { message: 'error' } });
 await drillMinute(12); await sleep(300);
 t = await noteText();
-row(t === '12 changes between G and C today, and your best is 17. A slower minute is normal, so keep the changes clean and the speed comes back.', 'The n8n job fails: the rules note shows, with no error on the screen', t);
+row(t === '12 changes between G and C today, and your best is 17. A slower minute is normal, so keep the changes clean and build the speed again.', 'The n8n job fails: the rules note shows, with no error on the screen', t);
 row(calls.length === 4, 'One request for each of the 4 drills played with the address set, none repeated', String(calls.length));
 
 // ---------- 6. the other kinds, saved the way their features save them (no microphone here, so no taps) ----------
@@ -177,7 +177,7 @@ const others = await p.evaluate(() => {
   msAdd('take', '', { s: 30 }, null);
   return LGCoach.notes().slice(0, 2).map(n => n.k + ': ' + n.text);
 });
-row(JSON.stringify(others) === JSON.stringify(['strum: On the beat for 39 of 48 strums at 90 beats a minute. Most of the others came early, so let the click lead you.', 'chordcheck: 5 of 6 strings rang on G. The A string is the one to watch: press with the fingertip, just behind the fret.']),
+row(JSON.stringify(others) === JSON.stringify(['strum: On the beat for 39 of 48 strums at 90 beats a minute. Most of the others came early, so let the click lead you.', 'chordcheck: 5 of 6 strings rang on G. The A string is the one to watch: pick it on its own and check no other finger touches it.']),
   "A chord check and a strum run (F8's numbers) each get a note; a take gets none", JSON.stringify(others));
 
 // ---------- 7. what your coach has seen improve ----------
@@ -193,6 +193,19 @@ if (shots) await p.screenshot({ path: shots + '/f9-improve.png', fullPage: true 
 await p.evaluate(() => { LGCoach.cfg.url = window.__u; LGCoach.renderImprove(); });
 row(await p.getAttribute('#f9AiSw', 'aria-checked') === 'true', 'The "AI coach notes" switch shows on after the yes');
 if (shots) await p.locator('#f9Improve').screenshot({ path: shots + '/f9-switch.png' });
+const late = await p.evaluate(async () => { // two checks close together, the first one's AI answer coming last; then a drill inside the routine
+  const real = window.fetch, wait = ms => new Promise(r => setTimeout(r, ms)); let n = 0;
+  window.fetch = async (u, o) => { if (u !== LGCoach.cfg.url) return real(u, o); const first = ++n === 1, f = JSON.parse(o.body).f; await wait(first ? 700 : 100); return new Response(JSON.stringify({ note: `${f.rings} of 6 strings rang on this check. Pick each string slowly.` })); };
+  msAdd('chordcheck', 'G', { strings: 6, rings: 3, muted: ['A', 'D', 'B'], wrong: [], missed: [] }, null);
+  msAdd('chordcheck', 'G', { strings: 6, rings: 5, muted: ['A'], wrong: [], missed: [] }, null);
+  await wait(1200); const two = LGCoach.notes().slice(0, 2).map(x => x.src + ': ' + x.text.slice(0, 4)).join(', '), asked = n;
+  const rt = window.rtRunning; dr.fromRoutine = true; window.rtRunning = () => true;
+  msAdd('drill', 'G-C', { changes: 9, seconds: 60 }, null); await wait(300);
+  const routine = LGCoach.notes()[0].src + ', asked ' + (n - asked); window.rtRunning = rt; dr.fromRoutine = false; window.fetch = real;
+  return { two, routine };
+});
+row(late.two === 'ai: 5 of, ai: 3 of', 'Two checks close together: a late AI note stays in its own place, so the newest check has the latest note', late.two);
+row(late.routine === 'rules, asked 0', 'A drill inside the routine: the note the app writes, and no AI call for a screen that closes after 6 seconds', late.routine);
 await p.tap('#f9AiSw'); await sleep(150); await check('C', 5); await sleep(200);
 row(await p.getAttribute('#f9AiSw', 'aria-checked') === 'false' && calls.length === 4, 'Switched off: the next exercise sends nothing', String(calls.length));
 

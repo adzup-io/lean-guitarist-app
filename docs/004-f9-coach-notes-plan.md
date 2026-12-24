@@ -80,7 +80,7 @@ Everything else F9 uses is already on `main`: the measurement store (`msAdd`, `m
 | Exercise | Numbers used | A rules note reads |
 |---|---|---|
 | Chord drill (F6) | Changes this minute; earlier scores for the pair: how many, the last, the best, the average of the last 5 | "25 changes between G and C, up 3 on your best of 22. Your hands are learning this change." |
-| Chord check (F12) | Strings in the chord, strings that rang, how many were muted, wrong or not heard, the string that fails most often lately | "5 of 6 strings rang on G. The A string is the one to watch: press with the fingertip, just behind the fret." |
+| Chord check (F12) | Strings in the chord, strings that rang, how many were muted, wrong or not heard, the string that fails most often lately | "5 of 6 strings rang on G. The A string is the one to watch: pick it on its own and check no other finger touches it." |
 | Strum run (F8) | Strums on the beat, strums counted, early, late, missed, beats a minute | "On the beat for 39 of 48 strums at 90 beats a minute. Most of the others came early, so let the click lead you." |
 | Tuner, takes | None saved yet | No note |
 

@@ -62,10 +62,10 @@ eq("22. drill, first score of 0", note(drill(9, "2026-12-08", "G-C", 0)), "No ch
 eq("23. drill, a new best", note(now, hist), "25 changes between G and C, up 3 on your best of 22. Your hands are learning this change.");
 eq("24. drill, level with the best", note(drill(9, "2026-12-08", "G-C", 22), hist), "22 changes between G and C, level with your best. One more clean change next time sets a new mark.");
 eq("25. drill, under the best but at the recent average", note(drill(9, "2026-12-08", "G-C", 19), hist), "19 changes between G and C today, and your best is 22. You are holding your recent level, so keep the changes clean.");
-eq("26. drill, a slower minute", note(drill(9, "2026-12-08", "G-C", 12), hist), "12 changes between G and C today, and your best is 22. A slower minute is normal, so keep the changes clean and the speed comes back.");
+eq("26. drill, a slower minute", note(drill(9, "2026-12-08", "G-C", 12), hist), "12 changes between G and C today, and your best is 22. A slower minute is normal, so keep the changes clean and build the speed again.");
 eq("27. drill, 1 change is singular", note(drill(9, "2026-12-08", "G-Em", 1)), "1 change between G and Em in your first minute. That is your starting line for this pair.");
 eq("28. chord check, first and clean", note(check(9, "2026-12-08", "D", 4, 4)), "All 4 strings rang on D in your first check. A clean chord.");
-eq("29. chord check, not clean, with the string to watch", note(chNow, ch), "5 of 6 strings rang on G. The A string is the one to watch: press with the fingertip, just behind the fret.");
+eq("29. chord check, not clean, with the string to watch", note(chNow, ch), "5 of 6 strings rang on G. The A string is the one to watch: pick it on its own and check no other finger touches it.");
 eq("30. chord check, better than last time", note(check(9, "2026-12-08", "G", 6, 5, ["A"]), ch.slice(0, 2)), "5 of 6 strings rang on G, up from 4 last time. The A string is the one to watch.");
 eq("31. chord check, clean again and again", note(check(9, "2026-12-08", "G", 6, 6), ch.concat([check(4, "2026-12-06", "G", 6, 6)])), "All 6 strings rang on G. That is 3 clean checks in your last 5.");
 eq("32. strum, more early than late", note(strum(9, "2026-12-08", 39, 48, 5, 3, 1, 90)), "On the beat for 39 of 48 strums at 90 beats a minute. Most of the others came early, so let the click lead you.");
@@ -194,6 +194,16 @@ eq("96. a note may name its chord, digits and all; a made-up number beside it is
   [offered.length, offered.filter(l => E.f9NoteOk(`4 of 5 strings rang on your ${l} chord, one more than last time.`, named(l))), E.f9NoteOk("7 of 5 strings rang on your G7 chord, one more than last time.", named("G7")), E.f9NoteOk("4 of 5 strings rang on your G7 chord. Try D7 after it.", named("G7"))],
   [26, [], "a number that is not in the facts: 7", "a number that is not in the facts: 7"]);
 eq("97. two hundred is 200, not 100", [E.f9NoteOk("You made two hundred changes this minute, a big number.", facts("drill", "G-C", { v: 125, ear: 1, n: 3, prev: 100, best: 125, avg: 100 })), E.f9NoteOk("You made a hundred changes last time and 125 today.", facts("drill", "G-C", { v: 125, ear: 1, n: 3, prev: 100, best: 125, avg: 100 }))], ["a number that is not in the facts: 200", ""]);
+/* the string that fails may be one that rings open: no note tells the player to press it */
+const openMuted = (l, name, strings) => note(check(9, "2026-12-08", l, strings, strings - 1, [name]), []);
+yes("98. an open string muted (G with D, C with G, D with D, Em with G): the app's own note never says to press it",
+  [["G", "D", 6], ["C", "G", 5], ["D", "D", 4], ["Em", "G", 6]].every(x => (n => n.includes(`The ${x[1]} string is the one to watch: pick it on its own`) && !/press|fret/.test(n))(openMuted(...x))) && !/fingertip/.test(E.f9RuleNote.toString()));
+eq("99. an AI chord check note that says to press is refused; a drill note may; the prompt says so too",
+  [E.f9NoteOk("4 of 6 strings rang on G7. Give the B string a little extra press next time.", facts("chordcheck", "G7", { strings: 6, rings: 4, muted: 2, weak: 5, n: 0 })), E.f9NoteOk("25 changes today. Press lightly and let the hand stay loose.", P), /never tell the player to press/.test(M.PROMPT)],
+  ["says to press a string that may ring open", "", true]);
+eq("100. a new best is claimed only when today beats the best before it",
+  [[13, "A new best today with 13 changes on G-C."], [20, "20 changes on G-C, your best yet and a steady minute."], [21, "A new best today with 21 changes on G-C."], [20, "20 changes on G-C, level with your personal best."]].map(x => E.f9NoteOk(x[1], facts("drill", "G-C", { v: x[0], ear: 1, n: 3, prev: 12, best: 20, avg: 14 }))),
+  ["claims a new best that is not one", "claims a new best that is not one", "", ""]);
 const dDown = facts("drill", "G-C", { v: 20, n: 3, prev: 22, best: 25, avg: 21 }), dUp = facts("drill", "G-C", { v: 25, n: 3, prev: 22, best: 22, avg: 18 }), dLevel = facts("drill", "G-C", { v: 22, n: 3, prev: 22, best: 25 });
 const cDown = facts("chordcheck", "G", { strings: 6, rings: 5, muted: 1, weak: 2, n: 3, prev: 6, best: 6 }), cUp = facts("chordcheck", "G", { strings: 6, rings: 6, n: 3, prev: 5, best: 6 }), cLevel = facts("chordcheck", "G", { strings: 6, rings: 5, n: 3, prev: 5, best: 6 });
 const sDown = facts("strum", "", { on: 30, of: 48, pct: 63, n: 2, prev: 81, best: 81 }), sUp = facts("strum", "", { on: 39, of: 48, pct: 81, n: 2, prev: 63, best: 63 }), sLevel = facts("strum", "", { on: 39, of: 48, pct: 81, n: 2, prev: 81, best: 81 });
@@ -230,7 +240,8 @@ const before = (to, seen = []) => { Object.keys(order).forEach(f => order[f].mai
 yes("89. the only way to Kie is through the monthly cap, and every end after it writes the cost down",
   ["Set aside the cost", "Read the month", "Under the monthly cap?", "Ask the AI?"].every(n => before("Write the note (Kie)").includes(n)) && Object.keys(order).filter(f => order[f].main.some(o => o.some(x => x.node === "Ask"))).join() === "Ask the AI?" &&
   order["Ask the AI?"].main[1][0].node === "No note (monthly cap)" && ["No note (monthly cap)", "Send the note", "No note (rules write it)"].every(n => order[n].main[0].some(x => x.node === "Write down the cost")));
-yes("90. the app calls the job's own address", fs.readFileSync(path.join(__dirname, "..", "js", "f9.js"), "utf8").includes("/webhook/" + M.WEBHOOK_PATH + '"'));
+const f9src = fs.readFileSync(path.join(__dirname, "..", "js", "f9.js"), "utf8");
+yes("90. the app calls the job's own address, or none (AI notes switched off for everyone)", f9src.includes("/webhook/" + M.WEBHOOK_PATH + '"') || /\burl: "",/.test(f9src));
 
 console.log(fails ? fails + " FAILED" : "all passed");
 process.exit(fails ? 1 : 0);

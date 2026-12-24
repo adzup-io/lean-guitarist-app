@@ -1507,10 +1507,11 @@ try {
   await p.evaluate(() => { dr.phase = 'done'; dr.result = { n: 12, verdict: 'first', byEar: false }; renderDrill(); LGCoach.onMeasurement({ id: '00000000-0000-4000-8000-0000000000f9', d: '2026-01-01', k: 'drill', l: 'G-C', n: { changes: 12 }, t: null, at: '2026-01-01T08:00:00.000Z' }); }); await sleep(200);
   const f9 = () => p.evaluate(() => ({ note: (document.querySelector('#drResult .f9-text') || {}).textContent || '', ask: !!document.querySelector('#drResult .f9-ask'), answer: Object.values(JSON.parse(localStorage.getItem('lg_f9_ai') || '{}')).join() }));
   const f9a = await f9();
-  row(/^12 changes between G and C/.test(f9a.note) && f9a.ask && !f9a.answer, 'Coach note: shows under the drill result, with the AI notes question', JSON.stringify(f9a));
-  await p.locator('#drResult .f9-ask button', { hasText: 'Not now' }).tap(); await sleep(150);
+  const f9on = await p.evaluate(() => !!LGCoach.cfg.url); // no address: AI notes are off for everyone, and the question must not show
+  row(/^12 changes between G and C/.test(f9a.note) && f9a.ask === f9on && !f9a.answer, 'Coach note: shows under the drill result, with the AI notes question' + (f9on ? '' : ' off (no address)'), JSON.stringify(f9a));
+  if (f9on) await p.locator('#drResult .f9-ask button', { hasText: 'Not now' }).tap(); await sleep(150);
   const f9b = await f9();
-  row(!!f9b.note && !f9b.ask && f9b.answer === 'no', 'Coach note: Not now takes the question away and keeps the note', JSON.stringify(f9b));
+  row(!!f9b.note && !f9b.ask && f9b.answer === (f9on ? 'no' : ''), 'Coach note: Not now takes the question away and keeps the note', JSON.stringify(f9b));
   await p.evaluate(() => { dr.phase = 'ready'; dr.result = null; renderDrill(); });
   await go(9204); await p.tap('#fpGo'); await sleep(400);
   const sp = await p.evaluate(() => { const e = document.getElementById('pat-Basic'); if (!e) return { tab: (document.querySelector('.tab.active') || {}).id, lit: false, seen: false }; const r = e.getBoundingClientRect(); return { tab: (document.querySelector('.tab.active') || {}).id, lit: /2px/.test(e.style.boxShadow || ''), seen: r.bottom > 0 && r.top < innerHeight }; });
