@@ -25,7 +25,10 @@ Cliff's decisions, 18 November 2026:
 - Microphone now. The camera comes later, as its own opt-in, after a privacy and legal check.
 - Added: guitar and bass tuner, metronome, chord library with finger numbers, play-along
   backing track, record and listen back, a paid teacher review bought inside the app.
-- The campfire-ready score and the streak stay. No levels, no points, no leaderboards.
+- The campfire-ready score and the streak stay. No levels. Milestones for every player, points
+  only for players who switch them on, and an opt-in weekly practice board (Cliff, 9 December
+  2026, changing his 18 November line "no levels, no points, no leaderboards"; plan and mock-up
+  https://claude.ai/artifact/3r63z7DYxqb7feCzeCsJb5, rules in section 5d).
 
 ### Free and paid plans (Cliff, 25, 26 and 29 November 2026)
 
@@ -124,6 +127,9 @@ and writes only their own rows:
 | `lessons` | One row per library item: shelf (course, replay, training), level, order, skill, title, exercise label, seconds, summary, practice tool and its setting, printables, published, free taster. The Bunny video id is in a column players cannot read | n8n, from the lesson cards in Baserow |
 | `lesson_progress` | One row per player and lesson: last position, seconds watched, done date | The app |
 | `exercise_progress` | One row per player, lesson and exercise number: done date, best clean tempo (beats a minute) and when it was reached | The app |
+| `player_settings` | One row per player: show my points (off to start), on the board (off to start), board name style (first name, first name and initial, nickname), nickname, encouragement emails (on to start) | The app; read by n8n |
+| `milestones` | One row per player and milestone: code, earned date, shown in the app yet | The app (earned rules in section 5d); read by n8n |
+| `player_stats` | A view over `practice_log`, `lesson_progress`, `exercise_progress` and `milestones`, one row per player: last practised, practice days and minutes in the last 7 and 28 days, current streak, best streak, plan days ticked, milestones, ready-for-coaching and slipping flags with the reason. Readable by the service key only, never by players | F13 (SQL); read by n8n |
 
 No sound is stored in Supabase. Takes the player keeps stay on their device.
 
@@ -157,7 +163,12 @@ starts every feature whose prerequisite features are already live. A session bui
 | OB | Done, merged 3 Dec 2026 by Cliff (merge commit abec09b, head da7a859; service worker cache carried to v30 and v31 by the next merges) and live. Built on branch `lea112-engagement-gaps-2-3-8`, PR #43, from Cliff's yes of 3 Dec 2026 to engagement report gaps 2, 3 and 8, app side only. (1) Day 1 first: an account that has done nothing opens on Home into Day 1 with one "Start Day 1" button, which starts the 10-minute timer; at 0:00 a card asks to tick the day. (2) Reminders on at sign-up, email only: accounts made in the last 3 days that never saved a reminder get it switched on with the defaults (7:30 pm, Mon to Fri and Sun, skipped on a day practised); Home says so once with "Change or turn off"; a saved reminder is never changed. (3) Core Chord Formula buyers (buyer-list `products` names the course) get a "Start lesson 1 now" card (Home until tapped, and the Lessons tab) opening Module 1 lesson 1 in the members' portal; in-app lessons ask "Mark complete" when the video ends. Gaps 4 and 5 added the same day (Cliff's yes "Yes, to gap 4 and 5", relayed by the main session): (4) right after the first plan day is ticked, a card asks to switch the email reminder on, or, when it is already on, confirms its time with "Change it"; a reminder the player turned off is left alone. (5) A player with 4 or more plan days ticked and an account 7 or more days old sees a Home card for the $47 teacher check, which opens the single offer from the AS feature (`LGAssess.openSingle`, no second teacher check built); its buy button stays "Opening soon" until `AS_CFG.live` is switched on. Real sign-in check `tests/click/ob-real.mjs` all checks pass (see PR #43), Mark complete prompt 4 of 4. Legal check: 3 wordings changed. Live check 5 Dec 2026: `tests/click/ob-real.mjs` against app.leanguitarist.com 42 of 42 pass (the teacher check button is now live, since AS was switched on); the daily live click test passed the same morning. Outside check 3 rounds (Grok passed all three; GPT 14 items, 13 fixed or tested, 1 put to Cliff: a brand-new player sees the normal Home for about a second before the Day 1 screen, accepted with the merge). Test accounts (21) and buyer-list rows removed, temporary n8n jobs qza92HiR8MKDyOap and fMw1UEAo37xPrPR4 archived, the club test buyer's reminder set back to off. Engagement report on 5 Dec (1.5 days after merge): reminders on 33, plan days ticked 14 accounts, 4+ days ticked 2; too early to read an effect, compare a week after merge. Not here: the "press Mark As Complete" line inside the portal lessons and the day-2 email (course side). |
 | SV | Strum picture (Cliff, 30 Nov 2026: idea 3 with Slow and Step, https://claude.ai/artifact/51iP2P71rjzAiuE65vjNLY): a pick seen over six strings that keeps moving like a strumming hand, crossing them down or up in each strum's own direction and touching them only on the pattern's strums (between two strums the same way it lifts over them) (faded "Miss: keep moving" on a miss, "chk" on a muted strum), with the 8 steps and "1 & 2 & 3 & 4 &" under it; My view or Mirror, right- or left-handed. On the Strum tab (opened by a pattern's Play, with Slow at half speed and Step, one step of the pattern per tap, misses included), under the chords in play-along, and in the metronome's strum along. Drawn from the same clock as the sound (`LGClock`); the Strum tab's Play moves onto it. Time played on the Strum tab and in play-along and the metronome goes to the practice log (`plAdd`) | On the preview at phone size: the pick crosses the strings when each strum is heard, at 50 and 130 bpm and after a speed change; misses pass over the strings; Slow halves the speed; Step moves one step per tap, misses included (a miss swings past the strings silently), and rests past the strings; Mirror and Left-handed move the neck; play-along and metronome pictures move with their sound; each Stop of a run of 1 second or more adds one practice entry (the practice log refuses shorter ones) and closing adds none; the click test passes |
 | SV2 | Strum picture, touching or in the air (Cliff, 30 Nov 2026: "it's hard to differentiate between which pick movements up or down are touching the string and which ones are not"; he chose option C, https://claude.ai/artifact/CS3zWA1ohaurEB86ApzLys): the SV picture becomes two views side by side with the pick at the same height in both. From above: the strings light red one after another as the pick strums through them; when the pick passes without touching (a miss, or coming back between two strums the same way) it turns white, grows and casts a shadow. From the side: the guitar's top is an edge and the strings a column of dots; a strum goes through the dots, a stroke in the air loops out away from them, with a fading trail. The caption is red on a strum and grey-blue in the air. Same places, buttons and settings as SV (Slow, Step, My view or Mirror, right- or left-handed; the side view sits on the side away from the neck) | On the preview at phone size: on every strum and chk the pick is against the strings and on every miss and every half-way return it is out in the air, in the pattern maths for all 6 patterns and in the drawn frames while playing; the side view swaps sides with Mirror; the Strum tab, play-along and metronome pictures show both views; the click test passes |
-| AS | Teacher check and cancel steps (Cliff, 1 Dec 2026; plan https://claude.ai/artifact/Y8ZMKsE3UyzBbKjszJnUpw): club members see a "Teacher check" card on every lesson page; at the 8 checkpoints (after exercises 10, 44, 112, 153, 193, 209, 234, 259) a done lesson shows the checkpoint card with three offers (one teacher check $47, 45 minutes on Zoom on Joakim's GHL calendar, Offers row 451; 4 teacher checks $159 within 12 months; The Guitar Coaching Room $637, no crossed-out price) and "Not now, carry on"; nothing locks. The account screen's "Manage my membership" opens the cancel steps: a month's pause, then the $12 Level 1 practice pack, "Cancel my membership" on every step. Every buy link is one setting in `AS_CFG` (`js/assess.js`); null shows "Opening soon". F11 stays the "send a take" route to the same $47 offer | On the preview as a member: the card on a lesson; the checkpoint card on a done checkpoint lesson, also when it ticks itself done; skip hides it; Next lesson stays; the sheet shows three offers and the Zoom guide; the cancel steps in order, cancel reachable from each; trial skips the pause; nothing shows outside the club; legal check passed |
+| AS | Teacher check and cancel steps (Cliff, 1 Dec 2026; plan https://claude.ai/artifact/Y8ZMKsE3UyzBbKjszJnUpw): club members see a "Teacher check" card on every lesson page; at the 8 checkpoints (after exercises 10, 44, 112, 153, 193, 209, 234, 259) a done lesson shows the checkpoint card with three offers (one teacher check $47, 45 minutes on Zoom on Joakim's GHL calendar, Offers row 451; 4 teacher checks $159 within 12 months; The Guitar Coaching Room $637, no crossed-out price) and "Not now, carry on"; nothing locks. The account screen's "Manage my membership" opens the cancel steps: a month's pause, "Cancel my membership" on every step (the $12 Level 1 practice pack step was taken out on Cliff's word, 18 December 2026: "I don't want it at $12"). Every buy link is one setting in `AS_CFG` (`js/assess.js`); null shows "Opening soon". F11 stays the "send a take" route to the same $47 offer | On the preview as a member: the card on a lesson; the checkpoint card on a done checkpoint lesson, also when it ticks itself done; skip hides it; Next lesson stays; the sheet shows three offers and the Zoom guide; the cancel steps in order, cancel reachable from each; trial skips the pause; nothing shows outside the club; legal check passed |
+| F13 | Player activity record (section 5d): PostHog `identify` on sign-in with the account number only (no email or name), app events (`app_opened`, `practice_logged` with kind and seconds, `plan_day_ticked`, `lesson_done`, `milestone_earned`, `board_joined`, `points_switched`), `reset` on sign-out; the `player_stats` view (section 4); the privacy policy line for PostHog. Session recordings sampled at 1 in 5 | On the preview a test player's events show in PostHog under one person across two devices with no email or name on it; `player_stats` matches the example players in section 5d; a player's key cannot read `player_stats` |
+| F14 | Milestones and points (section 5d): the milestone list on the Progress tab (earned and next), a one-time pop-up when one is earned, the weekly goal ring on Home (70 minutes to start, changeable), "Show my points" in settings (off to start) and, when on, the points total on Home; tables `player_settings` and `milestones` | On the preview each milestone in section 5d is earned by its example and shown once; it shows on a second device; points stay hidden until switched on and then match the examples; the weekly goal changes and holds |
+| F15 | Weekly practice board (section 5d): "Join the weekly board" in settings (off to start) with the name pick (first name only by default, first name and initial, or a nickname, checked against a word list), the board on the Progress tab (minutes this week and days practised, Monday to Sunday in the player's time zone, at most 2 hours a day counted), the player's own place even when off the top 20; a database function that returns only joined players' chosen name, minutes and days | On the preview three test players: two joined show with their chosen names, one not joined never shows; leaving the board removes the player at once; a player's key cannot read another player's email or practice rows; minutes over 2 hours a day are not counted |
+| F16 | Encouragement emails (section 5d): the n8n daily job, the email off switch in settings (on to start), the unsubscribe link, each send logged on the GHL contact; shares its caps with the live engagement emails (`N6wBPknHd4yHPXgO`). Every wording approved by Cliff in the chat and passed by adzup-legal before the job is switched on | A test player gets the right email for each trigger in section 5d and never more than 1 a day or 2 a week across both jobs; none on a reminder day; the off switch and the unsubscribe link each stop them; the GHL contact shows each send |
+| F17 | Team view (section 5d): the daily engagement report (`rRkcMOfHoM5eFXUK`) reads `player_stats` and sets GHL tags `app active`, `app slipping` and `app ready for coaching` with the reason in a contact field; a Monday line on the Adzup desk (ready for coaching, slipping, board joiners, emails sent); a PostHog dashboard (daily players, practice minutes, retention by week of sign-up, milestones earned) | On the test players the tags and reason match section 5d; the desk shows the Monday line; the dashboard opens with real numbers |
 | Later | Camera, as its own opt-in | After a privacy and legal check |
 | Later | Scales and arpeggios in play-along: a chord backing loop under a scale or arpeggio exercise, so "Practise this" on those lessons becomes more interactive than the metronome (FP, 1 Dec 2026). Also power chord shapes (E5, A5, D5, B5) in the chord library, so power chord lessons can open it | When play-along and the chord library next change |
 
@@ -174,6 +185,8 @@ process of launch"). A feature starts once every feature named after it is live.
   sale session), FL (after FC, and the first lesson cards in Baserow and videos on Bunny Stream
   from the intake session), FP (after FL, and the printables from the intake session).
 - **Course map additions** (Cliff's yes to the course map's build order, 1 Dec 2026, https://claude.ai/artifact/AdVorr38KGEStqC4ayRLsC): FE (after FL), FM (after FE and FP, since both open from the lesson screen and FP sets how a lesson opens the metronome). FE and FM merge under the normal rule and Cliff reviews them on the live app (his changes, 1 Dec 2026).
+
+- **Practice habit** (Cliff's yes to the plan, 9 Dec 2026, https://claude.ai/artifact/3r63z7DYxqb7feCzeCsJb5): F13 and F14 at once (they touch different files); F15 after F14 (both change settings and the Progress tab); F16 and F17 after F13 (both read `player_stats`). Each merges under the normal rule and Cliff reviews it on the live app.
 
 **Launch** is the sign-in gate, F3, F4, F5, F6, F7, F10 and the free tier. F8, F9, F11 and F12
 follow as improvements after launch.
@@ -349,6 +362,78 @@ guitar in hand, and what replaced it:
 | Play-along with the song map on, tuner | (already ends by itself, or listens) | Unchanged |
 | Chord check | (new) | One tap on Start, then it follows the picks and restarts on the next pick |
 
+## 5d. Practice habit rules (F13 to F17)
+
+Cliff's request (1 Dec 2026): record each player's progress and use, reward it, a leaderboard,
+emails that lift players up, and habits that bring them back, so that players who get better
+look for classes and one-on-one help. His decisions (9 Dec 2026): milestones for everyone,
+points only for players who switch them on; the board is opt-in, under first name only, first
+name and initial, or a nickname, and a player can leave it at any time; encouragement emails on
+for every signed-in player, with an off switch in the app.
+
+Plan tiers follow FT: what a free player cannot open stays locked, and milestones count only
+practice the player can do.
+
+**Milestones** (earned once each, from the practice log and progress; codes in brackets):
+
+- Showing up: first practice (`first`), 3-day streak (`streak3`), 7-day streak (`streak7`),
+  30-day streak (`streak30`), 4 weeks in a row with 3 or more practice days (`weeks4`).
+- Practice time: 1 hour (`h1`), 5 hours (`h5`), 10 hours (`h10`), 25 hours (`h25`), 50 hours (`h50`).
+- Getting better: 21-day plan finished (`plan21`), campfire-ready score 80 or more (`campfire`),
+  first lesson done (`lesson1`), 10 lessons done (`lesson10`), first tempo ladder target reached
+  (`tempo`), weekly goal met (`goal1`), weekly goal met 4 weeks running (`goal4`).
+
+Example: a player who practises 12 minutes on 7 days in a row earns `first` on day 1, `streak3`
+on day 3, `h1` on day 5 (60 minutes), and `streak7` on day 7; the streak follows section 5a
+(2 rest days a week).
+
+**Points** (only shown to a player who switches them on; never on the board, never lost):
+1 point a minute of practice (whole minutes per day, capped at 120 a day), 10 for a plan day
+ticked, 25 for each milestone. Example: 3 days of 20 minutes with the plan day ticked each day
+and `first` and `streak3` earned = 60 + 30 + 50 = 140 points.
+
+**Weekly goal:** 70 minutes to start (as section 5a's score), the player can choose 30 to 300.
+The ring on Home shows minutes this week, Monday to Sunday in the player's time zone.
+
+**Weekly board:** only players who joined; ranked by minutes this week (at most 2 hours a day
+counted), then days practised; top 20 plus the player's own place. Shows the chosen name,
+minutes and days only: no photo, email, country or plan. A nickname is 2 to 20 letters, digits
+or spaces and is checked against a list of rude words. First name comes from `access.first_name`;
+a player with no first name on record must type one or choose a nickname.
+
+**Encouragement emails** (n8n, daily, 6pm in the player's time zone, through Resend from
+"Joakim from Lean Guitarist" info@leanguitarist.com, logged on the GHL contact; templates with
+the player's own numbers, no AI):
+
+- A milestone earned yesterday ("You just hit 10 hours").
+- The weekly goal met (sent Monday for the week before).
+- A best week (most minutes in any week so far, at least 60).
+- Coming back after 5 to 20 days away ("Welcome back").
+- Monday summary for players who practised last week (minutes, days, best day, next milestone).
+- Ready for coaching (below): one email a month at most, offering the teacher check (AS offer,
+  $47) and The Guitar Coaching Room, worded as an option, never as a lack.
+
+At most 1 a day and 2 a week per player, counting the live engagement emails; none on a day a
+practice reminder went; none after 21 days without practice until the player practises again;
+the off switch in the app and the unsubscribe link both stop them; staff, test addresses, the
+do-not-email list and GHL email DND are left out.
+
+**Team view flags** (daily, from `player_stats`):
+
+- Active: practised in the last 7 days.
+- Slipping: had a streak of 5 days or more, then 7 days without practice.
+- Ready for coaching: in the last 28 days any one of 12 or more practice days, 6 or more hours,
+  a campfire-ready score of 80 or more, or the 21-day plan finished. The reason is written to the
+  contact field.
+
+**Privacy:** PostHog knows a player only by account number. The privacy policy gains lines for
+PostHog and the board before F13 and F15 go live. The legal check covers the milestone, points
+and board wording, the board's join text and every email.
+
+**Running cost** (US$ a month): 0 up to about 300 players; 20 at about 500 (Resend Pro); 20 to 45
+at 2,000 (Supabase Pro once the database passes 500 MB). PostHog stays free with recordings at 1
+in 5 sessions.
+
 ## 6. Build tracker
 
 Each session updates its own row when it ends.
@@ -382,6 +467,11 @@ Each session updates its own row when it ends.
 | AS | Done, merged 2 Dec 2026 (pull request 32, cache v25) on Cliff's yes. Switched on (cache v31) on Cliff's yes once the GHL calendar was Active, payments Live and the n8n jobs on; the $12 practice pack stays "Opening soon" (no checkout link) until its sheets can be delivered after payment (FP) | Teacher check session, 1 Dec 2026 | | | Files: `js/assess.js`, `css/assess.css`; one line each in `js/lessons.js` (the slot, agreed with FL), `js/account.js` (Manage my membership), two in `index.html` and `sw.js` (cache v23). Click test section 6: 24 checks; full local run 923 rows, every control works Switch-on outside check #41-AS-r3-2b63da9 passed (GPT-6.2 and Grok, round 3). Real pause and cancel sent from the deploy preview on 4 Dec 2026 reached GHL: tags and two tasks for Cliff; test tags removed. |
 | LA | Done, merged 5 Dec 2026 (cache v32): the address `app.leanguitarist.com/#lessons` opens the Lessons tab, for the members' portal button "Open the lesson library" (Cliff, 30 Nov 2026: the app is the library, the portal links to it). Signed out it picks the tab behind the sign-in gate | Portal library link session, 5 Dec 2026 | [#51](https://github.com/Adzup-Aus/leanguitarist-toolkit/pull/51) | Yes: click test rows for a fresh load and a hash change (local, every control works); preview signed in as the club test buyer at 390 px: Lessons, 67 lessons; fresh signed-out context: gate up, Lessons behind it | Outside check round 1 (#51-LESSONS-ADDRESS-r1-94f549a) GPT 1 item (the test only covered a hash change), fixed; round 2 (#51-LESSONS-ADDRESS-r2-30e6340) both pass. Files: `js/lessons.js` (7 lines), `sw.js`, `tests/click/click-test.mjs` |
 | FD | Live 11 Dec 2026 (PR 5, merged bb86763; live click test passed). 12 Dec 2026 (Cliff, after the outside check's round 3): a founder whose library was opened keeps the founders' card, with "Joakim's lesson library is open for you" in place of the paid-upgrade line, and "See the upgrade" on the account screen; cache ccf-toolkit-v33 (PR 10). SQL 006 run on the live database 9 Dec 2026 (Cliff's "Run it"); the feed then wrote flags for 84 founders. Founding members (GHL tag `app founding member`, 84 on 9 Dec 2026) keep the app free and never count as Club members. Cliff, 7 and 9 Dec 2026: Joakim's lesson library (G4 Senior Level 1) and the weekly live class are Club only; lesson 1 stays free to everyone; founders see only the free lesson and their own founders' card ("Your app stays free", the upgrade at $1 for 7 days then $19 a month, "Questions? Email info@leanguitarist.com"); everyone else keeps today's club card; no emails go out. The library opens for one founder on request: tag `library granted` in GHL (portal workflow `39b03992` grants the library course; the access feed `WvxWqs9KksQIG7fd` writes `access.library_granted`), still not a Club member. Core Chord Formula is still in the GHL portal (8 videos); moving it into the app is docs/002 | FD session, 7 to 9 Dec 2026 | [#5](https://github.com/adzup-io/lean-guitarist-app/pull/5) (carried over from Adzup-Aus/leanguitarist-toolkit#53 when the repo moved, 10 Dec 2026) | Preview https://deploy-preview-5--leanguitar.netlify.app: click test on the preview and local, every control works; tests/click/fd-real.mjs run on the preview (BASE=) with real sessions for founder, library granted, buyer and club against the live database, every row passes. Results of the last run before merge are in the pull request | Files: `js/fd.js`, `css/fd.css` (new), `js/club.js`, `js/lessons.js`, `js/fp.js`, `js/account.js`, `css/fc.css`, `sw.js`, `tests/click/click-test.mjs`, `docs/sql/006-fd-founders.sql` (adds `access.founder` and `access.library_granted`; the three checks `lesson_play`, `printable_allowed`, `lesson_open` accept `library_granted`). Portal: course `5812fdc8` "Lean Guitarist Club: founding members" with offer "Lean Guitarist Club card access (founding members)" (free, granted only by the workflow) |
+| F13 | Done, merged 23 Dec 2026 (PR [#7](https://github.com/adzup-io/lean-guitarist-app/pull/7), 16c755f, cache v47), together with part S2 of `docs/003-stuck-feedback-loop.md`. Live tests on app.leanguitarist.com passed the same day; the test player's events are in PostHog under the account number only. `player_stats` has been live in the database since 11 Dec 2026 (a player's key is refused); its one-line correction of 18 Dec 2026 (the 6 hours for coaching counted from unrounded seconds) has not been run again in Supabase | F13 build session | [#7](https://github.com/adzup-io/lean-guitarist-app/pull/7) | Live tests passed 23 Dec 2026 | |
+| F14 | Done, merged 14 Dec 2026 (PR 8, merge commit b4d3105) and live: milestone list, one-time pop-up, weekly goal ring, "Show my points" off to start. Legal check: 4 wording changes, applied in a follow-up pull request, merged 18 Dec 2026 (PR 17, merge commit a793e7e, cache v41) and live: each of the 11 changed lines (ten milestone lines and titles, and the note) now says only what the app records (no "played", no learning result, and the three streak lines say "in one streak", because a streak allows 2 rest days a week). Legal check of the 11 changed lines in their final wording, 18 Dec 2026: 11 pass. Fresh read against app_build: 13 checks, 12 pass, 0 fail, 0 ask, 1 not checked; commit read `444fc21` (third read; the first two are on PR 17 with their answers) | F14 build session; the wording by the F14 wording session, 18 Dec 2026 | [#8](https://github.com/adzup-io/lean-guitarist-app/pull/8), [#17](https://github.com/adzup-io/lean-guitarist-app/pull/17) | Yes, preview and local click test (1,043 rows). The wording: signed in on deploy-preview-17 at 444fc21 (24 of 24 rows: the note, all 17 titles, the pop-up for each of the 10 changed lines), click test 1,088 rows local and 528 rows on the preview, upgrade from cache v40 to v41 on a local copy (7 of 7 rows), then signed in on the live app after the merge (24 of 24 rows) | |
+| F15 | Done, merged 23 Dec 2026 and live (PR 18, merge commit ea14f07, cache v48), straight after PR 7 (F13 + S2). SQL `010-f15-weekly-board.sql` (numbered 008 until 23 Dec 2026): final version run 23 Dec 2026 and read back; undo file `010-f15-weekly-board-undo.sql`. The privacy line (`docs/privacy-policy-board.md`) is on the policy page since 23 Dec 2026, read word for word. Legal check: 4 wording changes, applied. Outside check rounds 1 to 3 (17 Dec 2026): every finding fixed or answered in the PR; full fresh read of the merged commit: approve. Follow-up PR: board settings replaced by another screen no longer open again or stop the minute refresh | F15 build session | [#18](https://github.com/adzup-io/lean-guitarist-app/pull/18) | Yes: live app with three real test accounts (`tests/click/f15-real.mjs`, 18 of 18 checks pass, 23 Dec 2026), database test (local) and click test | |
+| F16 | Not started (plan agreed 9 Dec 2026) | | | | |
+| F17 | Not started (plan agreed 9 Dec 2026) | | | | |
 | FT | Planned 29 Nov 2026 (Cliff's yes to the plan: club upgrade 26 Nov, founding members free 29 Nov; the upgrade became the Lean Guitarist Club card on 30 Nov). Starts after the sign-in gate is live; the go-live time is Cliff's call | | | | Needs confirmation before the build: how the app learns each player's plan with no n8n change (Cliff, 26 Nov). The `access` copy job (n8n `WvxWqs9KksQIG7fd`) may already carry what each buyer owns from Baserow Buyers; the founding-member tag ("app founding member") and the club subscription live in GHL. If neither reaches `access` today, a change to that job goes to Cliff first |
 
 ## 7. Setup outside the code (each job in a session of its own, started by the main session)
@@ -425,20 +515,20 @@ Each session updates its own row when it ends.
 - **Tested, checked, then merged; Cliff reviews on the live app** (Cliff, 25 November 2026:
   "make this the standard process for all app builds moving forward so we make maximum
   progress in the shortest time without requiring my constant input"). It runs its "done
-  means" test on the preview and records the result in the tracker, then the outside check by
-  two other models (playbook section 7a). It merges once both pass; the outside check stands in
-  for Cliff's review of the preview. Cliff reviews on the live app afterwards, and anything he
+  means" test on the preview and records the result in the tracker, then the fresh reader's check
+  against the `app_build` playbook (playbook section 7a; Cliff, 18 December 2026). It merges once
+  both pass; that check stands in for Cliff's review of the preview. Cliff reviews on the live app afterwards, and anything he
   wants changed goes to a linked fix session. Cliff can still ask for a review before merging
   on any feature; that feature then waits for him, and its session stays open, without the (F)
   title mark, until he has reviewed.
-- **After 3 rounds of the outside check with open items,** the session merges only if its own
-  tests pass and no open item touches saved data, sign-in, privacy, security or cost limits,
-  and lists the open items in its tracker row. Otherwise it marks its row "Stopped:" with the
-  reason and stops.
+- **A check that still does not pass after the session's fix or answer waits for Cliff**
+  (playbook section 7a, rules 4 and 5). The session marks its row "Stopped:" with the reason and
+  stops, and its report puts each open item to him. The read's first line and the commit read go
+  in the session's tracker row (playbook section 7a, rule 6).
 - **Every report ends with the live link and steps to try** (and the preview link while it is
   not merged yet), and goes up to the session above, then to the main session.
 - **Issues go to a connected session** (Cliff, 20 November 2026). A new issue with the stage's
-  feature, from its tests, the outside check's notes or Cliff's review on the live app, is
+  feature, from its tests, the fresh reader's findings or Cliff's review on the live app, is
   fixed in a session the stage session starts as its own linked session, which reports back to
   the stage session. It is not fixed inside the stage session, and not parked in the tracker's
   Notes for a later stage.
@@ -460,8 +550,8 @@ Each session updates its own row when it ends.
   starts with "Done", or when any starts with "Stopped". Then the session builds. If a
   prerequisite stopped, it marks its own row "Stopped: waiting on F<n>" and stops.
 - **Always held for Cliff's yes:** emails or messages to buyers, live payments or paid
-  features, new paid services or logins, spending beyond the outside checks and a feature's
-  stated cost cap, and keys or passwords.
+  features, new paid services or logins, spending beyond a feature's stated cost cap, and keys
+  or passwords.
 - **Keeping it running unattended.** The main session asks the app to keep the Mac awake and
   schedules a report for when Cliff returns: what is live, with steps to try; the steps that
   need a real guitar or a real device; what stopped and why; the spend; and what waits on him.
@@ -469,7 +559,7 @@ Each session updates its own row when it ends.
 - **New files, not shared ones.** Each feature puts its code in `js/<feature>.js` and its
   styles in `css/<feature>.css`. It changes the shared files (`index.html`, `css/app.css`,
   `sw.js`, `js/main.js`, `js/data.js`) by as few lines as possible.
-- **The merge queue.** When a feature has passed its tests and the outside check, it brings its branch up to date with `main` and, if any shared file changed, runs its
+- **The merge queue.** When a feature has passed its tests and the check before the merge, it brings its branch up to date with `main` and, if any shared file changed, runs its
   "done means" test again on the new preview. Then it sets the `sw.js` cache version to one
   more than the one on `main` at that moment (never earlier, and never set on the branch
   beforehand), merges, and checks the live app. If two are ready together, the first to finish

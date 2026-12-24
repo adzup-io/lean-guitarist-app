@@ -40,7 +40,8 @@ traps live in that playbook and in `Framework/App_Build/Live_Test_Gate.md`.
 2. A new feature's code goes in its own `js/<feature>.js` / `css/<feature>.css`; add each new file to
    `ASSETS` in `sw.js` and to `index.html`.
 3. Set the cache version in `sw.js` (`ccf-toolkit-vN`) only at merge time, to one more than `main`'s.
-4. Test on the preview, then the outside check (playbook section 7a), then merge, then click-test the
-   live app (`Live_Test_Gate.md`) and give Cliff the test link and the taps.
+4. Test on the preview, then the fresh reader's check against the `app_build` playbook (playbook
+   section 7a), then merge, then click-test the live app (`Live_Test_Gate.md`) and give Cliff the
+   test link and the taps.
 5. Cliff's yes first for: dropping or rewriting stored data, billing or what paying users get, emails or
    messages to buyers, new paid services. Wording users see goes through `adzup-legal`.

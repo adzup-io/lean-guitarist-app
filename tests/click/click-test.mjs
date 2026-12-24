@@ -32,14 +32,19 @@ const arg = process.argv[2] || 'local';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const MARK = 'click-test: code refused on purpose';
 // the pretend buyer: exists only inside the test browser
+const strayLoads = []; // page loads the test did not ask for (see makeWorker)
 let cutByReload = 0; // saves cancelled by the test's own reload (see makeWorker)
 const SB_KEY = 'sb-xoyatbnihfnbovnstewu-auth-token';
 const BUYER = { id: '00000000-0000-4000-8000-00000000c7e5', email: 'click-test-buyer@example.com' };
 const rows = [];
 let failed = 0;
-// the $12 Level 1 practice pack's checkout; packOnSale is set from the shipped config in the teacher check block
+// a link-style button shows as a link, not as the browser's plain grey button
+const linkLook = (p, sel) => p.evaluate(s => { const e = document.querySelector(s); if (!e) return 'not on the screen'; const c = getComputedStyle(e); return c.borderTopStyle === 'none' && c.backgroundColor === 'rgba(0, 0, 0, 0)' && c.textDecorationLine === 'underline' ? 'link' : `grey button: border ${c.borderTopWidth} ${c.borderTopStyle}, background ${c.backgroundColor}`; }, sel);
+// the $12 Level 1 practice pack's checkout; packOnSale is set from the shipped config in the teacher check block.
+// packStep: whether the cancel steps still have the pack step (Cliff, 18 Dec 2026: not at $12, so it comes out);
+// read from the shipped config, so this file passes against the app before and after the step is taken out.
 const PACK_URL = 'https://link.fastpaydirect.com/payment-link/6b0e5bdf21a48a3872d2add6';
-let packOnSale = false;
+let packOnSale = false, packStep = true;
 const row = (pass, control, what) => { rows.push([pass ? 'PASS' : 'FAIL', control, what]); if (!pass) failed++; };
 
 // ---------- where the app is ----------
@@ -68,6 +73,18 @@ const browser = await chromium.launch({
 });
 let held = 0;
 const heldHosts = new Set();
+// C5: the offers the walk sees (public.offers, filled by n8n from the Baserow Offers list). Made-up words and
+// prices for the courses (the test checks the app shows what the table says, not the real prices); the
+// teacher check offers carry their real buy links, which section 6 checks.
+const OFFERS_FIX = [
+  { key: 'core-chord-formula', name: 'Core Chord Formula', line: 'The beginner course.', button: 'Get it · $67', note: null, price: 67, checkout_url: 'https://example.com/ct-ccf', picture_url: null, sort: 1 },
+  { key: 'finger-autopilot', name: 'Finger Autopilot', line: 'Finger drills.', button: 'Get it · $47', note: null, price: 47, checkout_url: 'https://example.com/ct-fa', picture_url: null, sort: 2 },
+  { key: 'rhythm-range-system', name: 'Rhythm Range System', line: 'Strum patterns.', button: 'Get it · $27', note: null, price: 27, checkout_url: 'https://example.com/ct-rrs', picture_url: null, sort: 3 },
+  { key: 'club', name: 'Lean Guitarist Club', line: 'The full lesson library.', button: 'Try 7 days for $1', note: 'Then $19 a month.', price: 19, checkout_url: 'https://leanguitarist.com/club-checkout', picture_url: null, sort: 4 },
+  { key: 'teacher-check', name: 'Teacher check', line: '45 minutes on Zoom.', button: 'Book · $47', note: null, price: 47, checkout_url: 'https://api.leadconnectorhq.com/widget/bookings/teacher-check', picture_url: null, sort: 5 },
+  { key: 'teacher-check-4', name: '4 teacher checks', line: 'Within 12 months.', button: 'Get 4 · $159', note: null, price: 159, checkout_url: 'https://link.fastpaydirect.com/payment-link/6b0e5ba921a48a3872d2add4', picture_url: null, sort: 6 },
+  { key: 'coaching-room', name: 'The Guitar Coaching Room', line: '13 weeks of live coaching.', button: 'Join · $637', note: null, price: 637, checkout_url: 'https://link.fastpaydirect.com/payment-link/6b0e5e3821a48a3872d2addf', picture_url: null, sort: 7 },
+];
 // Supabase's answers for the pretend buyer: the buyer check finds the email, the account has no saved
 // progress yet, every save is accepted (and counted as held back). Nothing is sent to Supabase.
 const WALK_LESSONS = [
@@ -92,8 +109,12 @@ function buyerAnswer(req) {
   const one = /vnd\.pgrst\.object/.test(req.headers()['accept'] || '');
   // FL: the library the walk sees (the pretend buyer is not in the club: lesson 1 is free, the rest locked)
   if (m === 'GET' && table === 'lessons') return json(200, WALK_LESSONS);
+  if (m === 'GET' && table === 'offers') return json(200, OFFERS_FIX); // C5
   if (table === 'lesson_play') return json(200, { ok: false, reason: 'club' });
   if (table === 'lesson_progress_save') { let b = {}; try { b = JSON.parse(req.postData() || '{}'); } catch (_) {} return json(200, { lesson_id: b.p_lesson, position_s: b.p_position || 0, seen: b.p_seen || '', watched_s: 0, done_at: null }); }
+  // S2: the pretend buyer answered the "Help us make the app better?" question before ("Not now"), so its card
+  // does not lie over the controls of every screen; the card has its own check (section: usage question)
+  if (m === 'GET' && table === 'player_settings' && /usage_data/.test(u.search)) return json(200, one ? { usage_data: false } : [{ usage_data: false }]);
   const rows = m === 'GET' ? (table === 'access' ? [{ email: BUYER.email, first_name: 'Test' }] : []) : (table === 'progress' ? [{ user_id: BUYER.id }] : []);
   if (one) return rows.length ? json(200, rows[0]) : json(406, { code: 'PGRST116', details: 'The result contains 0 rows', hint: null, message: 'JSON object requested, multiple (or no) rows returned' });
   return json(m === 'GET' ? 200 : 201, rows);
@@ -117,6 +138,8 @@ async function makeWorker({ sw = false, signedIn = true, b = browser, keepTakes 
       localStorage.setItem(key, JSON.stringify({ access_token: b64({ alg: 'HS256', typ: 'JWT' }) + '.' + b64({ sub: buyer.id, email: buyer.email, role: 'authenticated', aud: 'authenticated', exp }) + '.click-test', token_type: 'bearer', expires_in: 30 * 86400, expires_at: exp, refresh_token: 'click-test-refresh', user }));
     } catch (_) {}
     window.__ct = { sounds: 0, opened: [], media: 0 };
+    // whether the control being tried got the tap itself: seen before the app's own handlers, so a redraw cannot hide it
+    for (const ev of ['pointerdown', 'click']) window.addEventListener(ev, e => { if (e.isTrusted && e.target.closest && e.target.closest('[data-ct="1"]')) window.__ctGot = true; }, true);
     // remove Netlify's preview toolbar (an iframe over the bottom bar on preview addresses)
     new MutationObserver(() => document.querySelectorAll('iframe[src*="netlify.com"]').forEach(f => { const box = f.closest('body > *') || f; box.remove(); })).observe(document, { childList: true, subtree: true });
     const s = AudioScheduledSourceNode.prototype.start; AudioScheduledSourceNode.prototype.start = function (...a) { window.__ct.sounds++; return s.apply(this, a); };
@@ -158,6 +181,8 @@ async function makeWorker({ sw = false, signedIn = true, b = browser, keepTakes 
     return route.fulfill({ status: 201, contentType: 'application/json', body: '[]' });
   });
   const page = await ctx.newPage();
+  // CT_SLOW=8 runs the app 8 times slower, as on a busy machine: for finding checks that only race the clock
+  if (process.env.CT_SLOW) await (await ctx.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: Number(process.env.CT_SLOW) });
   const errs = [];
   page.on('pageerror', e => errs.push('script error: ' + String(e.message || e).split('\n')[0]));
   page.on('console', m => {
@@ -174,6 +199,10 @@ async function makeWorker({ sw = false, signedIn = true, b = browser, keepTakes 
   });
   page.on('response', r => { const u = r.url(); if (u.startsWith(origin) && r.status() >= 400 && !/favicon\.ico$/.test(u) && !(r.request().resourceType() === 'document' && r.request().frame() === page.mainFrame())) errs.push(`HTTP ${r.status()} ${r.request().method()} ${r.request().resourceType()} ${u.replace(origin, '') || '/'}`); });
   page.on('requestfailed', r => { page.__failedAt = Date.now(); page.__lastFailed = `${r.method()} ${r.url().replace(/^https:\/\/[^/]+/, '').slice(0, 120)}: ${(r.failure() || {}).errorText || '?'} (after "${page.__last || 'the page load'}")`; });
+  // a page load the test did not ask for through fresh() (its own direct page.goto calls are listed too): printed
+  // with the failures, since one in the middle of a check ends it with "Execution context was destroyed"
+  page.on('domcontentloaded', () => { if (!page.__leaving && page.url() !== 'about:blank') strayLoads.push(`${Math.round((Date.now() - t0) / 1000)} s ${page.url()} (after "${page.__last || 'the page load'}")`); });
+  page.on('crash', () => strayLoads.push(`${Math.round((Date.now() - t0) / 1000)} s the browser tab crashed (after "${page.__last || 'the page load'}")`));
   page.on('dialog', d => { page.__dialog = d.message(); d.dismiss().catch(() => {}); });
   page.__errs = errs; page.__ctx = ctx; page.__signedIn = signedIn;
   return page;
@@ -250,7 +279,11 @@ async function fresh(page) {
     if (r && r.ok()) break;
     refused.loads++;
     if (t >= 4) throw new Error(`the host refused the page ${t} times (HTTP ${r ? r.status() : 'no answer'})`);
-    refused.retried++; await sleep(3000 * t);
+    refused.retried++;
+    // leave the refused page before waiting: one that reloads itself would start the app unseen, and what the app
+    // shows once (new milestones) would be used up before the check looks
+    await page.goto('about:blank').catch(() => {});
+    await sleep(3000 * t);
   }
   // the bottom bar is in the page, though hidden behind the gate while signed out (the head's pre-paint gate)
   await page.waitForSelector('#nav button', { state: 'attached', timeout: 20000 });
@@ -273,6 +306,15 @@ async function locate(page, step) {
   }, { idx });
   return { c, loc: page.locator('[data-ct="1"]') };
 }
+// A control that is not there yet: a slow machine draws a screen later than the short pauses allow for
+async function locateSoon(page, step, ms = 10000) {
+  for (const end = Date.now() + ms; ;) { const f = await locate(page, step); if (f || Date.now() > end) return f; await sleep(250); }
+}
+// The longest a tap may take. GitHub's machines stall for some seconds now and then: with 4 s, taps the app had
+// already answered were called failures (23 Dec 2026, seen again here with the browser slowed 7 to 16 times).
+// A control that is covered or does not answer still fails, only later, and the row then says what lies over it.
+const TAP_MS = 15000;
+const onTop = loc => loc.evaluate(e => { const r = e.getBoundingClientRect(), t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !t ? 'nothing (off the screen)' : e === t || e.contains(t) ? 'the control itself' : (t.closest('[id]') ? '#' + t.closest('[id]').id + ' ' : '') + t.tagName.toLowerCase() + ' "' + (t.textContent || '').trim().slice(0, 40) + '"'; }, null, { timeout: 2000 }).catch(() => 'the control is gone');
 // Use one control the way a player would
 async function use(c, loc) {
   if (c.tag === 'input' && c.type === 'range') {
@@ -286,7 +328,7 @@ async function use(c, loc) {
     await loc.fill(v); await loc.dispatchEvent('input', {}, { timeout: 2000 }).catch(() => {});
   } else {
     await loc.scrollIntoViewIfNeeded().catch(() => {});
-    await loc.tap({ timeout: 4000 });
+    await loc.tap({ timeout: TAP_MS });
   }
 }
 // Fill the code and email boxes on a screen first, so its buttons do their real job
@@ -333,21 +375,35 @@ try {
 // list (song rows, practice days) are used at the first, middle and last row; the count is shown.
 async function reach(p, path) {
   await fresh(p);
-  for (const s of path) { const f = await locate(p, s); if (!f) throw new Error('could not reach this screen again'); await fillBoxes(p); await use(f.c, f.loc); await sleep(600); }
+  for (const s of path) { const f = await locateSoon(p, s); if (!f) throw new Error('could not reach this screen again'); await fillBoxes(p); await use(f.c, f.loc); await sleep(600); }
 }
 async function tryControl(p, scr, sname, c) {
   await reach(p, scr.path);
   await fillBoxes(p);
-  const f = await locate(p, { key: c.key, n: c.n });
+  const f = await locateSoon(p, { key: c.key, n: c.n });
   if (!f) throw new Error('control not found after a reload');
   await f.loc.scrollIntoViewIfNeeded().catch(() => {}); await sleep(100);
   const e0 = p.__errs.length; p.__dialog = ''; p.__last = sname + ': ' + (c.label || c.tag) + (c.of > 1 ? ` (${c.n + 1} of ${c.of})` : '');
   const a = await snap(p); const sa = await state(p);
-  // a screen that redraws itself (the tuner while it listens) can replace the control mid-tap: find it again once
-  try { await use(f.c, f.loc); } catch (e) { if (!/Timeout|detached/.test(String(e))) throw e; const f2 = await locate(p, { key: c.key, n: c.n }); if (!f2) throw e; await use(f2.c, f2.loc); }
+  const now = async () => { b = await snap(p); sb = await state(p); return effect(a, b, sa, sb, p.__dialog); };
+  let b, sb; const began = Date.now();
+  await p.evaluate(() => { window.__ctGot = false; });
+  // a screen that redraws itself (the tuner while it listens) can replace the control mid-tap: find it again once,
+  // but only when the control never got the first tap (a second one would undo a tick box the slow first one had
+  // ticked). A change on the screen is no proof of that: a pop-up over the control changes the screen too
+  try { await use(f.c, f.loc); } catch (e) {
+    if (!/Timeout|detached/.test(String(e))) throw e;
+    await sleep(400);
+    if (!(await p.evaluate(() => window.__ctGot))) {
+      const f2 = await locate(p, { key: c.key, n: c.n }), said = String(e.message || e).split('\n')[0];
+      if (!f2) throw new Error(said + ' On top of it: ' + await onTop(f.loc));
+      try { await use(f2.c, f2.loc); } catch (e2) { throw new Error(String(e2.message || e2).split('\n')[0] + ' On top of it: ' + await onTop(f2.loc)); }
+    }
+  }
   await sleep(400);
-  const b = await snap(p); const sb = await state(p);
-  let what = effect(a, b, sa, sb, p.__dialog), primed = '';
+  let what = await now(), primed = '';
+  // nothing yet, and the page is answering slowly (this takes about half a second normally): a little longer
+  for (let i = 0; i < 4 && !what.length && Date.now() - began > 2500; i++) { await sleep(400); what = await now(); }
   // a slider or a list the test moved itself proves nothing by its own new value: the app must react
   // a slider, a list, a tick box or a round option changes its own value even when the app ignores it,
   // so for these only what the app does about it counts (a saved choice, a changed screen, a sound)
@@ -356,17 +412,17 @@ async function tryControl(p, scr, sname, c) {
     // nothing changed: the control may already be at its setting (a filter already selected, a timer
     // already on 15 min, the capo already at 0). Use a neighbour in the same row first, then the control again.
     await reach(p, scr.path); await fillBoxes(p);
-    const g = await locate(p, { key: c.key, n: c.n });
+    const g = await locateSoon(p, { key: c.key, n: c.n });
     const nb = g && await g.loc.evaluate(e => {
       const list = window.__ctControls().filter(x => x !== e && x.tagName === e.tagName); const sib = list.find(x => x.parentElement === e.parentElement) || list.find(x => x.parentElement && x.parentElement.parentElement === e.parentElement.parentElement);
       if (!sib) return null; sib.setAttribute('data-nb', '1'); return (sib.getAttribute('aria-label') || sib.innerText || '').trim().slice(0, 30);
     });
     if (nb) {
-      await p.locator('[data-nb="1"]').scrollIntoViewIfNeeded().catch(() => {}); await p.locator('[data-nb="1"]').tap({ timeout: 4000 }); await sleep(300);
+      await p.locator('[data-nb="1"]').scrollIntoViewIfNeeded().catch(() => {}); await p.locator('[data-nb="1"]').tap({ timeout: TAP_MS }); await sleep(300);
       // the neighbour may have redrawn the row, so find the control again
-      const g2 = await locate(p, { key: c.key, n: c.n }); if (!g2) throw new Error('control gone after using "' + nb + '"');
+      const g2 = await locateSoon(p, { key: c.key, n: c.n }); if (!g2) throw new Error('control gone after using "' + nb + '"');
       const a2 = await snap(p); const s2 = await state(p);
-      await g2.loc.scrollIntoViewIfNeeded().catch(() => {}); await sleep(100); await g2.loc.tap({ timeout: 4000 }); await sleep(400);
+      await g2.loc.scrollIntoViewIfNeeded().catch(() => {}); await sleep(100); await g2.loc.tap({ timeout: TAP_MS }); await sleep(400);
       what = effect(a2, await snap(p), s2, await state(p), p.__dialog);
       if (what.length) primed = ` (after "${nb}", since it was already at its setting)`;
     }
@@ -802,6 +858,113 @@ try {
   clubRow = { club_until: iso(5 * 864e5), club_status: 'active' }; await signIn();
   clubRow = { club_until: iso(-60000), club_status: 'cancelled' }; await back(); await sleep(800); h = await home();
   row(h.includes('Join the Lean Guitarist Club') && !(await p.evaluate(() => LGClub.isMember())), 'Club: club_until passed, locked again on return to the app', h.slice(0, 60));
+  // LGC rejoin (17 Dec 2026): a former member (cancelled, time paid for passed). While the rejoin checkout is not
+  // set, Join is exactly as for everyone; once set, it goes to the rejoin checkout with no $1 week shown.
+  // A member, even one who has cancelled inside the time paid for, never gets it.
+  const P29 = t => /(\$|US\$|A\$|USD|AUD)\s*29(\.\d\d)?(?!\d)|(?<![\d.])29(\.\d\d)?\s*(USD|AUD|dollars?|a\s+month|per\s+month|\/\s*mo(nth)?)\b/i.test(String(t).replace(/Save \$29\b/g, ''));
+  globalThis.__P29 = P29;
+  const sheetNow = () => p.evaluate(() => { openClub(); const a = document.getElementById('fcJoin'); const r = { href: a ? a.getAttribute('href') : '', label: a ? a.innerText.trim() : '', text: document.getElementById('siBody').innerText.replace(/\s+/g, ' ') }; closeSignin(); return r; });
+  const rjShipped = await p.evaluate(() => LGClub.REJOIN_URL);
+  row(rjShipped === 'https://leanguitarist.com/club-rejoin-3741', 'Club rejoin: the app ships with the live rejoin checkout (CLUB_REJOIN_URL club-rejoin-3741)', String(rjShipped));
+  await p.evaluate(() => { LGClub.REJOIN_URL = null; });
+  let rj = await sheetNow();
+  row(rj.href === (await p.evaluate(() => LGClub.JOIN_URL)) && rj.label === 'Join for $1' && rj.text.includes(PRICE) && (await p.evaluate(() => LGClub.isFormer())), 'Club rejoin: not set, a former member joins on the club checkout as before', `${rj.label} -> ${rj.href}`);
+  await p.evaluate(() => { LGClub.REJOIN_URL = 'https://leanguitarist.com/club-rejoin-3741'; renderHome(); });
+  rj = await sheetNow(); h = await home();
+  row(rj.href === 'https://leanguitarist.com/club-rejoin-3741' && rj.label === 'Join the club' && !rj.text.includes('$1 for 7 days') && !h.includes('$1 for 7 days') && !P29(rj.text + h), 'Club rejoin: set, a former member goes to the rejoin checkout, no $1 week, no price number', `${rj.label} -> ${rj.href}`);
+  clubRow = { club_until: iso(-60000), club_status: null }; await signIn(); rj = await sheetNow();
+  row(rj.href === (await p.evaluate(() => LGClub.JOIN_URL)) && rj.label === 'Join for $1', 'Club rejoin: set, a player with no cancelled status still joins on the club checkout', `${rj.label} -> ${rj.href}`);
+  clubRow = { club_until: iso(3 * 864e5), club_status: 'cancelled' }; await signIn(); rj = await sheetNow();
+  row(!rj.href && /You're in the club/.test(rj.text), 'Club rejoin: set, a member who cancelled inside the time paid for is still in the club, no rejoin', rj.text.slice(0, 60));
+  clubRow = { club_until: iso(20 * 864e5), club_status: 'active' }; await signIn(); rj = await sheetNow(); h = await home();
+  row(!rj.href && /You're in the club/.test(rj.text) && !(await p.evaluate(() => LGClub.isFormer())) && !/Join/.test(h), 'Club rejoin: set, an active member is in the club, never sent to the rejoin checkout', rj.text.slice(0, 60));
+  // (outside check rounds 1 and 2) every Join entry point, tapped for real, in both settings: the Home club card, the
+  // account screen, the founders' card. Each card's own text, the sheet it opens, and the link the final tap asks for
+  // (caught before the browser leaves, so no checkout is loaded or paid). No $29 in any form on any of them.
+  const tapToSheet = async (sel, acct) => {
+    await p.evaluate(a => { try { closeSignin(); } catch (_) {} if (a) showSignin('account'); }, !!acct); await sleep(200);
+    const before = await p.evaluate(a => (a ? (document.getElementById('fcAcct') || {}).innerText : document.getElementById('t-home').innerText) || '', !!acct);
+    await p.tap(sel); await sleep(200);
+    const r = await p.evaluate(() => { const a = document.getElementById('fcJoin'); return { href: a ? a.getAttribute('href') : '', label: a ? a.innerText.trim() : '', text: document.getElementById('siBody').innerText.replace(/\s+/g, ' ') }; });
+    await p.evaluate(() => { window.__went = null; window.__grab = e => { const a = e.target.closest && e.target.closest('a'); if (a) { window.__went = a.href; e.preventDefault(); } }; window.addEventListener('click', window.__grab, true); });
+    if (r.href) { await p.tap('#fcJoin'); await sleep(200); }
+    r.went = await p.evaluate(() => { window.removeEventListener('click', window.__grab, true); window.__grab = null; try { closeSignin(); } catch (_) {} localStorage.removeItem('lg_club_checkout'); return window.__went; });
+    r.card = before.replace(/\s+/g, ' ');
+    return r;
+  };
+  const RJU = 'https://leanguitarist.com/club-rejoin-3741';
+  const JU = await p.evaluate(() => LGClub.JOIN_URL);
+  for (const on of [false, true]) {
+    await p.evaluate(u => { LGClub.REJOIN_URL = u; }, on ? RJU : null);
+    clubRow = { club_until: iso(-60000), club_status: 'cancelled' }; await signIn();
+    const viaCard = await tapToSheet('#t-home .fc-card .fc-btn');
+    const viaAcct = await tapToSheet('#fcAcct button:has-text("Join the Lean Guitarist Club")', true);
+    clubRow = { club_until: iso(-60000), club_status: 'cancelled', founder: true }; await signIn();
+    const viaFd = await tapToSheet('#t-home .fd-card .fc-btn');
+    const all = [viaCard, viaAcct, viaFd];
+    const ok = on
+      ? all.every(v => v.href === RJU && v.went === RJU && v.label === 'Join the club' && !v.text.includes('$1 for 7 days')) && !viaCard.card.includes('$1 for 7 days') && !viaFd.card.includes('$1 for 7 days')
+      : all.every(v => v.href === JU && v.went === JU && v.label === 'Join for $1' && v.text.includes(PRICE)) && viaCard.card.includes(PRICE) && viaFd.card.includes(PRICE);
+    const noP = !all.some(v => P29(v.text + ' ' + v.card));
+    row(ok && noP, `Club rejoin: ${on ? 'set' : 'not set'}, a former member's Home card, account screen and founders' card ${on ? 'all lead to the rejoin checkout, no $1 week' : 'show the club price and lead to the club checkout as before'}, no $29 anywhere`, all.map((v, k) => `${['card', 'account', 'founders'][k]} ${v.label} -> ${v.went}`).join('; '));
+  }
+  // (#25 outside check) with the rejoin checkout set, nobody but a former member is offered it, on any entry point:
+  // a player with no status, a member who cancelled inside the time paid for, an active member (the feed writes a
+  // contact with an active subscription and a cancelled duplicate checkout as one of these two member rows).
+  // Exact expectations, with the shipped club checkout address (the test's own is put back after): a player not in
+  // the club (no status) has every entry point, and each opens "Join for $1" on the club checkout; a member (cancelled
+  // inside the time paid for, or active) has no Join or upgrade button at all. A failed tap fails the row.
+  const testJoin2 = await p.evaluate(() => LGClub.JOIN_URL);
+  await p.evaluate(u => { LGClub.REJOIN_URL = u; LGClub.JOIN_URL = CLUB_JOIN_URL; }, RJU);
+  const SJU = await p.evaluate(() => CLUB_JOIN_URL);
+  const notFormer = [['no status', { club_until: iso(-60000), club_status: null }, false], ['cancelled inside the paid time', { club_until: iso(3 * 864e5), club_status: 'cancelled' }, true], ['active', { club_until: iso(20 * 864e5), club_status: 'active' }, true]];
+  const seen = []; let bad = 0;
+  for (const [nm, r, member] of notFormer) for (const fd of [false, true]) {
+    clubRow = Object.assign({}, r, { founder: fd }); await signIn();
+    const who = `${nm}${fd ? ', founder' : ''}`;
+    const acctText = fd ? 'See the upgrade' : 'Join the Lean Guitarist Club';
+    const surfaces = [['Home card', '#t-home .fc-card .fc-btn', false], ['account', `#fcAcct button:has-text("${acctText}")`, true]].concat(fd ? [["founders' card", '#t-home .fd-card .fc-btn', false]] : []);
+    if (member) {
+      const btns = await p.evaluate(() => { try { closeSignin(); } catch (_) {} const home = [...document.querySelectorAll('#t-home .fc-card button, #t-home .fc-card a, #t-home .fd-card button, #t-home .fd-card a')].map(e => e.innerText.trim()).filter(t => /join|upgrade/i.test(t)); showSignin('account'); const acct = [...document.querySelectorAll('#fcAcct button, #fcAcct a')].map(e => e.innerText.trim()).filter(t => /join|upgrade/i.test(t)); closeSignin(); return { home, acct }; });
+      const ok = !btns.home.length && !btns.acct.length && !(await p.evaluate(() => LGClub.isFormer()));
+      if (!ok) bad++;
+      seen.push(`${who}: in the club, no Join on Home or account (${ok ? 'none' : JSON.stringify(btns)})`);
+    } else for (const [where, sel, acct] of surfaces) {
+      let v;
+      try { v = await tapToSheet(sel, acct); } catch (e) { v = { href: '', went: null, label: 'tap failed: ' + String(e.message || e).slice(0, 60) }; }
+      const ok = v.href === SJU && v.went === SJU && v.label === 'Join for $1';
+      if (!ok) bad++;
+      seen.push(`${who}, ${where}: ${v.label} -> ${v.went}${ok ? '' : ' (WRONG)'}`);
+    }
+  }
+  await p.evaluate(u => { LGClub.JOIN_URL = u; }, testJoin2);
+  row(!bad, "Club rejoin: set, a player with no status (each entry point opens Join for $1 on the club checkout) and a member who cancelled inside the paid time or is active (no Join at all), each plain and as a founder, never get the rejoin checkout", seen.join('; '));
+  // (#25 outside check) the shipped addresses, untouched by the test: a former member's final Join tap really opens a
+  // new tab on the rejoin checkout (the tab is closed at once; nothing is paid).
+  if (rjShipped) {
+    const testJoin = await p.evaluate(() => LGClub.JOIN_URL);
+    await p.evaluate(u => { LGClub.REJOIN_URL = u; LGClub.JOIN_URL = CLUB_JOIN_URL; }, rjShipped);
+    const opened = [];
+    for (const [sel, acct, fd] of [['#t-home .fc-card .fc-btn', false, false], ['#fcAcct button:has-text("Join the Lean Guitarist Club")', true, false], ['#t-home .fd-card .fc-btn', false, true]]) {
+      clubRow = { club_until: iso(-60000), club_status: 'cancelled', founder: fd }; await signIn();
+      await p.evaluate(a => { try { closeSignin(); } catch (_) {} if (a) showSignin('account'); }, acct); await sleep(200);
+      await p.tap(sel); await sleep(200);
+      const lab = await p.evaluate(() => { const a = document.getElementById('fcJoin'); return a ? a.innerText.trim() : ''; });
+      await p.evaluate(() => { if (window.__grab) window.removeEventListener('click', window.__grab, true); window.__grab = null; });
+      const tab = p.waitForEvent('popup', { timeout: 10000 }).catch(() => null);
+      // the test's own guard (section 4 start) cancels any tap on #fcJoin so the suite never opens a checkout; this
+      // row lifts it for the app's real link alone by taking the id off it (its address, target and onclick stay)
+      await p.evaluate(() => { const a = document.getElementById('fcJoin'); a.removeAttribute('id'); a.setAttribute('data-ct', 'join'); });
+      await p.tap('[data-ct="join"]'); const t = await tab; let u = '';
+      if (t) { await t.waitForLoadState('commit', { timeout: 15000 }).catch(() => {}); u = t.url(); await t.close().catch(() => {}); }
+      await p.evaluate(() => { try { closeSignin(); } catch (_) {} localStorage.removeItem('lg_club_checkout'); });
+      opened.push({ lab, u });
+    }
+    await p.evaluate(u => { LGClub.JOIN_URL = u; }, testJoin);
+    row(opened.every(o => o.lab === 'Join the club' && o.u.startsWith(rjShipped)), "Club rejoin: as shipped, a former member's Join on the Home card, account screen and founders' card opens a new tab on the rejoin checkout", opened.map(o => `${o.lab} -> ${o.u}`).join('; '));
+  }
+  await p.evaluate(u => { LGClub.REJOIN_URL = u; renderHome(); }, rjShipped);
+  clubRow = { club_until: iso(-60000), club_status: 'cancelled' }; await signIn();
 
   clubRow = { club_until: iso(2500), club_status: 'active' }; await signIn(); const was = await p.evaluate(() => LGClub.isMember());
   await sleep(3500); h = await home();
@@ -917,6 +1080,8 @@ try {
   row((await tab()) === 't-lesson' && !(await p.$('#flFrame')) && /Join the Lean Guitarist Club to watch this lesson/.test(t), 'Lessons: buyer outside the club, a club lesson shows its title and the club card, no player', t.slice(0, 100));
   const nb = await p.evaluate(() => document.querySelector('#nav-lessons').classList.contains('on'));
   row(nb, 'Lessons: the bottom bar lights Lessons on the lesson screen', String(nb));
+  const lb = await linkLook(p, '#t-lesson .fl-back');
+  row(lb === 'link', 'Lessons: All lessons shows as a link, not a grey button', lb);
   await p.tap('#t-lesson .fl-back'); await sleep(200);
   row((await tab()) === 't-lessons', 'Lessons: All lessons goes back to the library', await tab());
 
@@ -1102,7 +1267,7 @@ try {
   await p.route(/\/rest\/v1\/rpc\/lesson_play/, r => { held++; return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, signed: true, expires: Math.floor(Date.now() / 1000) + 21600, url: 'https://iframe.mediadelivery.net/embed/825533/as-test?token=x&expires=1' }) }); });
   await p.route(/iframe\.mediadelivery\.net\//, r => r.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>test player</title>' }));
   await p.route(/assets\.mediadelivery\.net\/playerjs\//, r => r.fulfill({ status: 200, contentType: 'text/javascript', body: 'window.playerjs={Player:function(){var h={};return {on:function(e,f){h[e]=f;if(e==="ready")setTimeout(f,0);},off:function(){},setCurrentTime:function(){}};}};' }));
-  const signIn = () => p.evaluate(async () => { sbUser = { id: 'as-test-user', email: 'as-test@example.com' }; accessOk = true; localStorage.removeItem('lg_as_skip:as-test-user'); LGAssess._clearSkips(); await LGClub.refresh(); await LGLessons.load(true); await LGLessons.loadProg(true); renderHome(); });
+  const signIn = () => p.evaluate(async () => { sbUser = { id: 'as-test-user', email: 'as-test@example.com' }; accessOk = true; localStorage.removeItem('lg_as_skip:as-test-user'); LGAssess._clearSkips(); await LGClub.refresh(); if (typeof LGMore !== 'undefined') await LGMore.load(true); await LGLessons.load(true); await LGLessons.loadProg(true); renderHome(); });
   const txt = sel => p.evaluate(s => { const e = document.querySelector(s); return e ? e.innerText.replace(/\s+/g, ' ').trim() : ''; }, sel);
   const gate = () => p.evaluate(() => getComputedStyle(document.getElementById('loginGate')).display !== 'none');
 
@@ -1111,9 +1276,9 @@ try {
   // checkout (PACK_URL); the checks read which and expect that. The preview job runs this file from main against a
   // pull request's preview, so it must pass for both states. The checks below turn the switch off and on themselves,
   // and put it back as shipped at the end.
-  const shipped = await p.evaluate(() => ({ live: LGAssess.cfg.live, pack: LGAssess.cfg.practicePack.url }));
-  packOnSale = shipped.pack === PACK_URL;
-  row(shipped.live === true && (!shipped.pack || packOnSale), 'Teacher check: shipped switched on, with the practice pack ' + (packOnSale ? 'on its $12 checkout' : 'still off'), JSON.stringify(shipped));
+  const shipped = await p.evaluate(() => ({ live: LGAssess.cfg.live, step: !!LGAssess.cfg.practicePack, pack: LGAssess.cfg.practicePack ? LGAssess.cfg.practicePack.url : null }));
+  packStep = shipped.step; packOnSale = shipped.pack === PACK_URL;
+  row(shipped.live === true && (!shipped.pack || packOnSale), 'Teacher check: shipped switched on, with the practice pack ' + (!packStep ? 'taken out' : packOnSale ? 'on its $12 checkout' : 'still off'), JSON.stringify(shipped));
   await p.evaluate(() => { LGAssess.cfg.live = false; });
   const cp = await p.evaluate(() => [9101, 9102, 9103].map(id => LGAssess.checkpointOf(LGLessons.byId(id))));
   row(cp[0] === 0 && cp[1] === 10 && cp[2] === 0, 'Teacher check: the lesson reaching exercise 10 is checkpoint 1, the others are not', cp.join(', '));
@@ -1137,7 +1302,9 @@ try {
   await p.evaluate(() => closeSignin());
   await p.evaluate(() => { LGAssess.cfg.live = true; asOpen(); }); await sleep(200);
   const links = await p.evaluate(() => [...document.querySelectorAll('#siBody a.as-btn')].map(a => a.href + ' ' + a.target));
-  row(links.length === 3 && links.every(x => / _blank$/.test(x)) && /bookings\/teacher-check _/.test(links[0]) && /payment-link/.test(links[1]) && /6b0e5e3821a48a3872d2addf/.test(links[2]), 'Teacher check: switched on, each button goes to its booking page or checkout in a new tab', links.join(' | '));
+  row(links.length === 2 && links.every(x => / _blank$/.test(x)) && /bookings\/teacher-check _/.test(links[0]) && /payment-link/.test(links[1]) && !links.some(x => /6b0e5e3821a48a3872d2addf/.test(x)) && (await p.evaluate(() => [...document.querySelectorAll('#siBody button.as-btn')].some(b => b.disabled && /Opening soon/.test(b.innerText)))), 'Teacher check: switched on, each button goes to its booking page or checkout in a new tab', links.join(' | '));
+  const gcrHeld = await p.evaluate(() => [...document.querySelectorAll('#siBody .as-opt')].filter(o => /Coaching Room/.test(o.innerText)).map(o => { const b = o.querySelector('.as-btn'); return b.tagName + ' ' + b.disabled + ' ' + b.innerText.trim(); }).join(' | '));
+  row(gcrHeld === 'BUTTON true Opening soon', 'Teacher check: switched on, the Coaching Room reads Opening soon with no checkout (Cliff, 23 Dec 2026)', gcrHeld);
   await p.tap('#siBody button.ghost:has-text("Not now")'); await sleep(200);
   row(!(await gate()), 'Teacher check: Not now closes the sheet', 'closed');
   await p.evaluate(() => { LGAssess.cfg.live = false; });
@@ -1163,6 +1330,8 @@ try {
   sh = await txt('#siBody'); await p.evaluate(() => closeSignin());
   row(/Before your teacher check/.test(sh), 'Teacher check: How to get ready opens the guide', sh.slice(0, 60));
   await p.evaluate(() => { window.__asSet = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (String(k).startsWith('lg_as_skip')) throw new Error('quota'); return window.__asSet.call(this, k, v); }; });
+  const sk = await linkLook(p, '#asCheck .as-skip');
+  row(sk === 'link', 'Level check: Not now, carry on shows as a link, not a grey button', sk);
   await p.tap('#asCheck .as-skip'); await sleep(200);
   await p.evaluate(() => { Storage.prototype.setItem = window.__asSet; });
   t = await txt('#asSlot');
@@ -1185,26 +1354,53 @@ try {
   row(!(await gate()), 'Teacher check: the offers sheet does not open outside the club', String(await gate()));
   row(!/Teacher check|Checkpoint/.test(await txt('#asSlot')), 'Teacher check: not shown to a player outside the club', (await txt('#asSlot')) || 'empty');
 
-  // the cancel steps: pause, then the practice pack, cancel on every step
+  // the cancel steps: pause, then the practice pack (while packStep), cancel on every step
   member = true; status = 'active'; await signIn(); await p.evaluate(() => showSignin('account')); await sleep(200);
   await p.tap('#siBody button:has-text("Manage my membership")'); await sleep(200);
   sh = await txt('#siBody');
   row(/Pause for one month/.test(sh) && /restarts one month after that, at \$19 a month/.test(sh) && /\$19 a month[^]*Charged in US dollars/.test(sh) && /Cancel my club/.test(sh) && /info@leanguitarist\.com/.test(sh), 'Cancel steps: Manage my membership opens the pause first (email while off), with cancel on the screen', sh.slice(0, 130));
   await shot('4-pause-step');
-  await p.tap('#siBody button:has-text("No thanks")'); await sleep(200);
-  sh = await txt('#siBody');
-  row(/Level 1 practice pack \$12/.test(sh) && /cancel my club/i.test(sh) && /Charged in US dollars/.test(sh) && (!packOnSale || (/Buying the pack does not cancel your club/.test(sh) && /after your club ends/.test(sh))), 'Cancel steps: No thanks shows the practice pack' + (packOnSale ? ', saying buying it does not cancel the club' : ''), sh.slice(0, 110));
-  await shot('5-practice-pack');
-  const packBtn = await p.evaluate(() => { const b = [...document.querySelectorAll('#siBody .as-btn')]; return b.filter(x => x.disabled && /Opening soon/.test(x.innerText)).length + ' disabled, links ' + document.querySelectorAll('#siBody a.as-btn').length; });
-  row(packBtn === '1 disabled, links 0', 'Cancel steps: while the switch is off, the practice pack reads Opening soon with no checkout link', packBtn);
-  await p.evaluate(() => { LGAssess.cfg.live = true; asManage('pack'); }); await sleep(150);
-  const packOn = await p.evaluate((u) => [...document.querySelectorAll('#siBody .as-btn')].filter(x => x.disabled && /Opening soon/.test(x.innerText)).length + ' disabled, links ' + [...document.querySelectorAll('#siBody a.as-btn')].filter(a => a.href === u && a.target === '_blank').length, PACK_URL);
-  await p.evaluate(() => { LGAssess.cfg.live = false; asManage('pack'); }); await sleep(150);
-  if (packOnSale) row(packOn === '0 disabled, links 1', 'Cancel steps: switched on, Get the practice pack opens its $12 checkout in a new tab', packOn);
-  else row(packOn === '1 disabled, links 0', 'Cancel steps: switched on, the practice pack still reads Opening soon with no checkout link', packOn);
-  await p.tap('#siBody button:has-text("cancel my club")'); await sleep(200);
+  if (packStep) {
+    await p.tap('#siBody button:has-text("No thanks")'); await sleep(200);
+    sh = await txt('#siBody');
+    row(/Level 1 practice pack \$12/.test(sh) && /cancel my club/i.test(sh) && /Charged in US dollars/.test(sh) && (!packOnSale || (/Buying the pack does not cancel your club/.test(sh) && /after your club ends/.test(sh))), 'Cancel steps: No thanks shows the practice pack' + (packOnSale ? ', saying buying it does not cancel the club' : ''), sh.slice(0, 110));
+    await shot('5-practice-pack');
+    const packBtn = await p.evaluate(() => { const b = [...document.querySelectorAll('#siBody .as-btn')]; return b.filter(x => x.disabled && /Opening soon/.test(x.innerText)).length + ' disabled, links ' + document.querySelectorAll('#siBody a.as-btn').length; });
+    row(packBtn === '1 disabled, links 0', 'Cancel steps: while the switch is off, the practice pack reads Opening soon with no checkout link', packBtn);
+    await p.evaluate(() => { LGAssess.cfg.live = true; asManage('pack'); }); await sleep(150);
+    const packOn = await p.evaluate((u) => [...document.querySelectorAll('#siBody .as-btn')].filter(x => x.disabled && /Opening soon/.test(x.innerText)).length + ' disabled, links ' + [...document.querySelectorAll('#siBody a.as-btn')].filter(a => a.href === u && a.target === '_blank').length, PACK_URL);
+    await p.evaluate(() => { LGAssess.cfg.live = false; asManage('pack'); }); await sleep(150);
+    if (packOnSale) row(packOn === '0 disabled, links 1', 'Cancel steps: switched on, Get the practice pack opens its $12 checkout in a new tab', packOn);
+    else row(packOn === '1 disabled, links 0', 'Cancel steps: switched on, the practice pack still reads Opening soon with no checkout link', packOn);
+    await p.tap('#siBody button:has-text("cancel my club")'); await sleep(200);
+  } else {
+    sh = await txt('#siBody');
+    row(!/practice pack/i.test(sh) && !/No thanks/.test(sh), 'Cancel steps: the pause step offers no practice pack and no No thanks step', sh.slice(0, 130));
+    await p.tap('#siBody button:has-text("Cancel my club")'); await sleep(200);
+  }
   sh = await txt('#siBody');
   row(/stay open until \d+ \w+ 20\d\d/.test(sh) && /info@leanguitarist\.com/.test(sh), 'Cancel steps: Cancel my membership shows the end date and how to cancel', sh.slice(0, 130));
+  // LGC rejoin: the line shows only once the rejoin checkout is set (LGClub.REJOIN_URL), never a price number
+  const RJ = 'If you leave, rejoining later costs more than your founding price.';
+  const P29C = t => globalThis.__P29(t);
+  const rjOn = await p.evaluate(() => !!LGClub.REJOIN_URL);
+  row(sh.includes(RJ) === rjOn && !P29C(sh), `Cancel steps: rejoin checkout ${rjOn ? 'set, the cancel step says rejoining costs more' : 'not set, no rejoin line'}, no price number`, sh.includes(RJ) ? RJ : 'no rejoin line');
+  await p.evaluate(() => { LGClub.REJOIN_URL = 'https://leanguitarist.com/club-rejoin-3741'; asManage('cancel'); }); await sleep(150);
+  const shOn = await txt('#siBody');
+  await p.evaluate(u => { LGClub.REJOIN_URL = u; asManage('cancel'); }, rjOn ? 'https://leanguitarist.com/club-rejoin-3741' : null); await sleep(150);
+  const onAt = shOn.indexOf(RJ);
+  row(onAt >= 0 && !P29C(shOn), 'Cancel steps: with the rejoin checkout set, the line shows on the cancel step, no price number', onAt >= 0 ? RJ : shOn.slice(0, 130));
+  // (outside check round 1) the line is above the real confirm button, and on no earlier step
+  const order = await p.evaluate(async () => {
+    const was = LGAssess.cfg.live; LGClub.REJOIN_URL = 'https://leanguitarist.com/club-rejoin-3741'; LGAssess.cfg.live = true;
+    const has = () => (document.getElementById('siBody').innerText || '').includes('rejoining later costs more');
+    asManage('pause'); const onPause = has(); let onPack = false; if (LGAssess.cfg.practicePack) { asManage('pack'); onPack = has(); }
+    asManage('cancel'); const line = document.querySelector('#siBody .as-rejoin'), btn = document.getElementById('asLeave');
+    const before = !!(line && btn && (line.compareDocumentPosition(btn) & Node.DOCUMENT_POSITION_FOLLOWING));
+    LGAssess.cfg.live = was; return { onPause, onPack, before, btn: btn ? btn.innerText.trim() : '' };
+  });
+  await p.evaluate(u => { LGClub.REJOIN_URL = u; asManage('cancel'); }, rjOn ? 'https://leanguitarist.com/club-rejoin-3741' : null); await sleep(150);
+  row(order.before && order.btn === 'Cancel my membership' && !order.onPause && !order.onPack, 'Cancel steps: with the rejoin checkout set, the line sits above the Cancel my membership button and on neither the pause nor the pack step', JSON.stringify(order));
   await shot('6-cancel-step');
   await p.tap('#siBody button:has-text("Keep my membership")'); await sleep(200);
   row(!(await gate()), 'Cancel steps: Keep my membership closes the sheet', 'closed');
@@ -1213,7 +1409,8 @@ try {
   await p.evaluate(() => closeSignin());
   status = 'trial'; await signIn(); await p.evaluate(() => asManage()); await sleep(200);
   sh = await txt('#siBody'); await p.evaluate(() => closeSignin());
-  row(!/Pause for one month/.test(sh) && /practice pack/.test(sh), 'Cancel steps: on the 7-day trial there is no pause, the pack comes first', sh.slice(0, 80));
+  if (packStep) row(!/Pause for one month/.test(sh) && /practice pack/.test(sh), 'Cancel steps: on the 7-day trial there is no pause, the pack comes first', sh.slice(0, 80));
+  else row(!/Pause for one month/.test(sh) && !/practice pack/i.test(sh) && /Cancel my membership/.test(sh), 'Cancel steps: on the 7-day trial there is no pause and no pack, the cancel step comes first', sh.slice(0, 80));
   status = 'cancelled'; await signIn(); await p.evaluate(() => showSignin('account')); await sleep(200);
   const hasManage = /Manage my membership/.test(await txt('#siBody'));
   await p.evaluate(() => asManage()); await sleep(200); sh = await txt('#siBody'); await p.evaluate(() => closeSignin());
@@ -1664,6 +1861,8 @@ try {
   // reset: needs a second tap, then clears the best
   await p.evaluate(() => LGLadder.load(true)); await sleep(400);
   const rs = await p.$('#fmReset');
+  const rl = await linkLook(p, '#fmReset');
+  row(rl === 'link', 'Tempo ladder: Reset best tempo shows as a link, not a grey button', rl);
   if (rs) { await p.tap('#fmReset'); await sleep(200); }
   const armed = await txt('#fmReset');
   if (rs) { await p.tap('#fmReset'); await sleep(700); }
@@ -2211,6 +2410,7 @@ try {
     return J(r, 405, {});
   });
   await p.route(/\/rest\/v1\/player_settings/, r => {
+    if (/usage_data/.test(r.request().url())) return r.fallback(); // the usage question: answered as everywhere else
     const q = r.request();
     if (q.method() === 'GET') return one(r) ? J(r, 200, set) : J(r, 200, set ? [set] : []);
     held++; let b = {}; try { b = JSON.parse(q.postData() || '{}'); } catch (_) {} b = Array.isArray(b) ? b[0] : b; setWrites.push(b); set = { weekly_goal_min: 70, show_points: false, ...(set || {}), ...b }; return J(r, 201, []);
@@ -2266,6 +2466,88 @@ try {
   for (const re of [/\/rest\/v1\/practice_log/, /\/rest\/v1\/rpc\/practice_points_before/, /\/rest\/v1\/milestones/, /\/rest\/v1\/player_settings/]) await p.unroute(re);
 } catch (e) { row(false, 'Milestones checks', String(e.message || e).split('\n')[0]); }
 
+// ---------- 13. the weekly practice board (F15) ----------
+// A signed-in player, with the board answered here as public.practice_board() answers it: only joined players, by the
+// name they picked, with their minutes and days. Two other players have joined (one under a nickname); a third has
+// not, so never shows. The player's own board choice is answered as public.player_settings holds it. The player joins
+// under a nickname (a rude one is refused first), shows on the board, then leaves and is off it on the next read.
+// Nothing is written to Supabase.
+if (process.env.CT_PROGRESS) console.error('[section 13: weekly board]', Math.round((Date.now() - t0) / 1000), 's');
+try {
+  const p = pages[1] || page;
+  const J = (r, s, b) => r.fulfill({ status: s, contentType: 'application/json', body: JSON.stringify(b) });
+  const one = r => /vnd\.pgrst\.object/.test(r.request().headers()['accept'] || '');
+  let set = null; const writes = []; let reads = 0;
+  const others = [{ name: 'Strum King', minutes: 120, days: 3 }, { name: 'Anna S.', minutes: 50, days: 2 }];   // Cara has not joined
+  const mineName = () => set && set.on_board ? (set.board_name_style === 'nickname' ? set.nickname : 'Test') : null;
+  await p.route(/\/rest\/v1\/rpc\/practice_board/, r => {
+    reads++;
+    const all = others.map(x => ({ ...x, me: false }));
+    if (mineName()) all.push({ name: mineName(), minutes: 64, days: 4, me: true });
+    all.sort((a, b) => b.minutes - a.minutes || b.days - a.days);
+    return J(r, 200, all.map((x, i) => ({ place: i + 1, ...x, players: all.length })));
+  });
+  await p.route(/\/rest\/v1\/player_settings/, r => {
+    const q = r.request();
+    if (q.method() === 'GET') return one(r) ? J(r, 200, set) : J(r, 200, set ? [set] : []);
+    held++; let b = {}; try { b = JSON.parse(q.postData() || '{}'); } catch (_) {} b = Array.isArray(b) ? b[0] : b; writes.push(b); set = { ...(set || {}), ...b }; return J(r, 201, []);
+  });
+  const names = () => p.evaluate(() => [...document.querySelectorAll('#bdCard .bd-row')].map(x => x.querySelector('.bd-nm').textContent + '|' + x.querySelector('.bd-mn').textContent + (x.classList.contains('me') ? '|me' : '')));
+  await fresh(p);
+  await p.evaluate(() => switchTab('ready'));
+  await p.waitForSelector('#bdCard .bd-row', { timeout: 10000 });
+  const n0 = await names(), btn0 = await p.textContent('#bdOpenBtn');
+  row(n0.length === 2 && /Strum King\|120 min/.test(n0[0]) && /Anna S\.\|50 min/.test(n0[1]) && !n0.some(x => /Cara/.test(x)) && /Join the weekly board/.test(btn0),
+    'Weekly board: Progress shows the two joined players by their chosen names, most minutes first; the one not joined never shows', n0.join(', '));
+  await p.click('#bdOpenBtn'); await p.waitForSelector('#bdJoinSw', { timeout: 5000 });
+  const sw0 = await p.getAttribute('#bdJoinSw', 'aria-checked');
+  await p.click('#bdJoinSw'); await p.waitForSelector('input[name="bdStyle"]', { timeout: 5000 });
+  const def = await p.evaluate(() => { const c = document.querySelector('input[name="bdStyle"]:checked'); return c && c.value; }), shown0 = await p.textContent('#bdShown');
+  row(sw0 === 'false' && def === 'first' && /Test/.test(shown0), 'Weekly board: Join is off to start; switched on, the name pick starts at first name only', `switch ${sw0}, pick ${def}, "${shown0.trim()}"`);
+  await p.click('input[name="bdStyle"][value="nickname"]'); await p.waitForSelector('#bdNick');
+  await p.fill('#bdNick', 'F4ck Face'); await p.click('#bdSaveBtn'); await sleep(300);
+  const err = await p.textContent('#bdErr');
+  row(/can't be used/.test(err) && writes.length === 0, 'Weekly board: a rude nickname is refused before anything is saved', `"${err.trim()}", ${writes.length} saves`);
+  await p.fill('#bdNick', 'Picker Pete'); await p.click('#bdSaveBtn'); await sleep(1500);
+  const w1 = writes[writes.length - 1] || {};
+  const n1 = await names();
+  row(w1.on_board === true && w1.board_name_style === 'nickname' && w1.nickname === 'Picker Pete' && !!w1.time_zone && n1.some(x => x === 'Picker Pete you|64 min|me'),
+    'Weekly board: joining under a nickname saves it with the time zone, and the player shows on the board as "Picker Pete"', `${JSON.stringify(w1)}; ${n1.join(', ')}`);
+  const btn1 = await p.textContent('#bdOpenBtn');
+  await p.click('#bdOpenBtn'); await p.waitForSelector('#bdJoinSw');
+  const sw1 = await p.getAttribute('#bdJoinSw', 'aria-checked');
+  const before = reads;
+  await p.click('#bdJoinSw'); await p.click('#bdSaveBtn'); await sleep(1500);
+  const w2 = writes[writes.length - 1] || {}, n2 = await names();
+  row(/Board settings/.test(btn1) && sw1 === 'true' && w2.on_board === false && reads > before && !n2.some(x => /Picker|me/.test(x)),
+    'Weekly board: leaving saves at once and the board read straight after no longer has the player', `${JSON.stringify({ on_board: w2.on_board })}; ${n2.join(', ')}`);
+  // the account screen opens the same settings
+  await p.click('[aria-label="Your account"]'); await p.waitForSelector('.gate button:has-text("Weekly practice board")', { timeout: 5000 });
+  await p.click('.gate button:has-text("Weekly practice board")'); await p.waitForSelector('#bdJoinSw', { timeout: 5000 });
+  const sw2 = await p.getAttribute('#bdJoinSw', 'aria-checked');
+  await p.click('.gate button:has-text("Back to the app")'); await sleep(300);
+  row(sw2 === 'false', 'Weekly board: the account screen opens the board settings, showing the player off the board', `switch ${sw2}`);
+  // another screen takes the place of the settings while they are still loading: they stay closed, and nothing is left over
+  const took = await p.evaluate(async () => {
+    bdOpenSettings(); showSignin('account'); await bd.p; await new Promise(r => setTimeout(r, 300));
+    const o = { screen: document.getElementById('loginGate').dataset.screen, draft: !!bdDraft }; closeSignin(); return o;
+  });
+  row(took.screen === 'account' && !took.draft, 'Weekly board: settings replaced by another screen while loading do not open again by themselves', JSON.stringify(took));
+  // the same once they have loaded, and when a save fails after another screen has taken their place
+  const later = await p.evaluate(async () => {
+    const wait = ms => new Promise(r => setTimeout(r, ms)), screen = () => document.getElementById('loginGate').dataset.screen, o = {};
+    bdOpenSettings(); await bd.p; await wait(300); o.loaded = !!(bdDraft && bdDraft.ready);
+    showSignin('account'); o.open = bdSettingsOpen(); o.draft = !!bdDraft;
+    bdOpenSettings(); await bd.p; await wait(300);
+    const from = sb.from, log = LGOps.logError; o.logged = 0; LGOps.logError = () => { o.logged++; };   // the made-up failure stays out of the app's error log
+    sb.from = () => ({ upsert: async () => { await wait(300); return { error: { message: 'test: no connection' } }; } });
+    try { const s = bdSave(); showSignin('account'); await s; } finally { sb.from = from; LGOps.logError = log; }
+    o.afterFail = screen(); o.draftAfterFail = !!bdDraft; closeSignin(); return o;
+  });
+  row(later.loaded && !later.open && !later.draft && later.afterFail === 'account' && !later.draftAfterFail && later.logged === 1, 'Weekly board: settings replaced after loading, or during a save that fails, leave the other screen alone', JSON.stringify(later));
+  for (const re of [/\/rest\/v1\/rpc\/practice_board/, /\/rest\/v1\/player_settings/]) await p.unroute(re);
+} catch (e) { row(false, 'Weekly board checks', String(e.message || e).split('\n')[0]); }
+
 // ---------- 11. the course shelves (C2) ----------
 // A signed-in player, with the course and its bumps answered here the way the database answers them:
 // a product's lessons come back only for an owner, a course video address is refused with reason
@@ -2297,6 +2579,7 @@ try {
   const ownedLessons = () => CCF.filter(l => keys.includes(l.product)).concat(FA.filter(l => keys.includes(l.product)));
   const findLesson = id => ownedLessons().concat(CLUB).find(l => l.id === id);
   await p.route(/\/rest\/v1\/rpc\/my_products/, r => r.request().method() === 'OPTIONS' ? J(r, 200, {}) : J(r, 200, keys));
+  await p.route(/\/rest\/v1\/offers/, r => J(r, 200, [])); // the shelves on their own: C5's offer cards are section 13
   await p.route(/\/rest\/v1\/lessons\?/, r => {
     if (r.request().method() === 'OPTIONS') return J(r, 200, {});
     const productQuery = /product=not\.is\.null/.test(r.request().url());
@@ -2411,6 +2694,472 @@ try {
   row(/isn't in the library/.test(t), 'Course: a club member who opens a course lesson by its number is kept out', t.slice(0, 80));
 } catch (e) { row(false, 'Course shelves', String(e.message || e).split('\n')[0]); }
 
+// ---------- 13. every offer in the app (C5) ----------
+// A signed-in player, with what they own, the club and the offers table answered here the way the database
+// answers them. Buy buttons are checked (address, new tab), not opened; the trip to a checkout is made by
+// tapping the button with window.open and new tabs held back. Nothing is written to Supabase.
+if (process.env.CT_PROGRESS) console.error('[section 13: offers]', Math.round((Date.now() - t0) / 1000), 's');
+try {
+  const p = await makeWorker(); allSigned.push(p);
+  const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*', 'content-type': 'application/json' };
+  const J = (r, status, body) => r.fulfill({ status, headers: cors, body: body === undefined ? '' : JSON.stringify(body) });
+  const v = (id, module, position, title, product = 'core-chord-formula') => ({ id, shelf: 'product', product, module, position, title, seconds: 60, vault: false, words: null, downloads: [], links: [], practice_tool: null, practice_setting: null, practice_bpm: null, summary: null, chords: null, free: false });
+  const LES = [
+    v(75, 'Module 1: Your First Song (Days 1-2)', 1, 'Pick'), v(77, 'Module 2: Doubling Your Catalog (Days 3-7)', 2, 'The C chord'),
+    v(80, 'Module 3: The Unlock (Days 8-14)', 3, 'The E minor chord'), v(81, 'Module 4: Performance Ready (Days 15-21)', 4, 'Common mistakes'),
+    v(84, 'Finger Autopilot', 1, 'Finger Autopilot', 'finger-autopilot'),
+  ];
+  let keys = [], member = false, founder = false, former = false, failAccess = false, failOwned = false, offers = OFFERS_FIX, srvProg = [];
+  await p.route(/\/rest\/v1\/rpc\/my_products/, r => r.request().method() === 'OPTIONS' ? J(r, 200, {}) : failOwned ? J(r, 503, { message: 'test: products down' }) : J(r, 200, keys));
+  await p.route(/\/rest\/v1\/offers/, r => r.request().method() === 'OPTIONS' ? J(r, 200, {}) : J(r, 200, offers));
+  await p.route(/\/rest\/v1\/lessons\?/, r => r.request().method() === 'OPTIONS' ? J(r, 200, {}) : J(r, 200, /product=not\.is\.null/.test(r.request().url()) ? LES.filter(l => keys.includes(l.product)) : []));
+  await p.route(/\/rest\/v1\/access\?/, r => {
+    if (r.request().method() === 'OPTIONS') return J(r, 200, {});
+    if (failAccess) return J(r, 503, { message: 'test: access down' });
+    const one = /vnd\.pgrst\.object/.test(r.request().headers()['accept'] || '');
+    const row = { email: BUYER.email, first_name: 'Test', founder, library_granted: false, club_until: member ? new Date(Date.now() + 7 * 864e5).toISOString() : former ? new Date(Date.now() - 864e5).toISOString() : null, club_status: member ? 'active' : former ? 'cancelled' : null };
+    return J(r, 200, one ? row : [row]);
+  });
+  await p.route(/\/rest\/v1\/lesson_progress/, r => r.request().method() === 'GET' ? J(r, 200, srvProg) : (held++, J(r, 201, [])));
+  await p.route(/\/rest\/v1\/rpc\/lesson_play/, r => { held++; return J(r, 200, { ok: true, signed: true, expires: Math.floor(Date.now() / 1000) + 21600, url: 'https://iframe.mediadelivery.net/embed/825533/c5?token=x&expires=1' }); });
+  await p.route(/iframe\.mediadelivery\.net\//, r => r.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>test player</title>' }));
+  await p.route(/assets\.mediadelivery\.net\/playerjs\//, r => r.fulfill({ status: 200, contentType: 'text/javascript', body: 'window.playerjs={Player:function(){var h={};return {on:function(){},off:function(){},setCurrentTime:function(){}};}};' }));
+  await p.route(/example\.com\/ct-/, r => r.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>checkout</title>' }));
+  await fresh(p);
+  const txt = sel => p.evaluate(s => { const e = document.querySelector(s); return e ? e.innerText.replace(/\s+/g, ' ').trim() : ''; }, sel);
+  const show = async tab => { await p.evaluate(async t => { await LGClub.refresh(); await LGCourse.load(true); await LGMore.load(true); await LGLessons.load(true); await LGLessons.loadProg(true); switchTab(t); }, tab || 'lessons'); await sleep(400); };
+
+  // a buyer who owns nothing: Courses with three locked cards, the Club library below, the More link
+  await show();
+  let t = await txt('#t-lessons');
+  const order = await p.evaluate(() => { const b = document.getElementById('t-lessons').innerText; return [b.indexOf('Courses'), b.indexOf('Core Chord Formula'), b.indexOf('Club library'), b.indexOf('More from Lean Guitarist')]; });
+  row(order.every((x, i) => x >= 0 && (!i || x > order[i - 1])) && /Get it · \$67/.test(t) && /Get it · \$47/.test(t) && /Get it · \$27/.test(t), 'Offers: Lessons shows Courses with the three locked cards and their table prices, the Club library, then the More link', order.join(', '));
+  const lockedCards = await p.evaluate(() => [...document.querySelectorAll('#t-lessons .c5-card')].map(c => c.dataset.offer + ':' + !!c.querySelector('.c5-lock') + ':' + c.querySelectorAll('a.c5-btn').length));
+  row(lockedCards.join(',') === 'core-chord-formula:true:1,finger-autopilot:true:1,rhythm-range-system:true:1', 'Offers: each locked card has a lock on its picture and one button', lockedCards.join(', '));
+  const btn = await p.evaluate(() => { const a = document.querySelector('#t-lessons .c5-card[data-offer="finger-autopilot"] a.c5-btn'); return a ? [a.href, a.target, a.rel, a.innerText] : []; });
+  row(btn[0] === 'https://example.com/ct-fa' && btn[1] === '_blank' && /noopener/.test(btn[2]) && btn[3] === 'Get it · $47', 'Offers: a buy button goes to the table\'s checkout in a new tab, its price said once', btn.join(' '));
+  const once = await p.evaluate(() => { const c = document.querySelector('#t-lessons .c5-card[data-offer="finger-autopilot"]'); return (c.innerText.match(/\$47/g) || []).length; });
+  const cardText = await txt('#t-lessons .c5-card[data-offer="finger-autopilot"]');
+  row(once === 1 && !/not yours yet/i.test(t) && !/US dollars/i.test(cardText), 'Offers: the price shows once on a card, with no "not yours yet" and no currency line', once + ' time(s)');
+  await p.tap('#t-lessons .c5-card[data-offer="finger-autopilot"] .c5-pic'); await sleep(150);
+  row(/Tap the button below to get it/.test(await txt('#t-lessons .c5-card[data-offer="finger-autopilot"]')), 'Offers: tapping the lock says to use the button', await txt('#t-lessons .c5-card[data-offer="finger-autopilot"] .c5-tip'));
+
+  // the More screen: every offer, the ones to get first; Back goes to Lessons
+  await p.tap('#t-lessons .c5-link'); await sleep(300);
+  t = await txt('#t-more');
+  const tabNow = await p.evaluate(() => (document.querySelector('.tab.active') || {}).id + ' ' + (document.querySelector('#nav .on') || {}).id);
+  const moreKeys = await p.evaluate(() => [...document.querySelectorAll('#t-more .c5-card')].map(c => c.dataset.offer).join(','));
+  row(tabNow === 't-more nav-lessons' && moreKeys === OFFERS_FIX.map(o => o.key).join(',') && !/Yours/.test(t), 'Offers: the More link opens More from Lean Guitarist with all 7 offers, under Lessons', tabNow + ' | ' + moreKeys);
+  const club = await p.evaluate(() => { const c = document.querySelector('#t-more .c5-card[data-offer="club"]'); return c ? c.innerText.replace(/\s+/g, ' ') : ''; });
+  const foot = await txt('#t-more .c5-foot');
+  row(/Prices in US dollars/.test(foot) && /info@leanguitarist\.com/.test(foot), 'Offers: More says once, under the cards, that prices are in US dollars, with the help email', foot);
+  row(/Try 7 days for \$1/.test(club) && /Then \$19 a month/.test(club), 'Offers: the club card shows the trial button and the monthly price under it', club.slice(0, 100));
+  await p.tap('#t-more .c5-card[data-offer="coaching-room"] .c5-pic'); await sleep(150);
+  const gcrCard = await p.evaluate(() => { const c = document.querySelector('#t-more .c5-card[data-offer="coaching-room"]'), b = c && c.querySelector('.c5-btn'); return { text: c ? c.innerText.replace(/\s+/g, ' ') : '', off: !!(b && b.disabled), links: c ? c.querySelectorAll('a').length : -1 }; });
+  row(gcrCard.off && gcrCard.links === 0 && /Opening soon/.test(gcrCard.text) && /isn't open yet/.test(gcrCard.text) && !/\$/.test(gcrCard.text), 'Offers: the Coaching Room card reads Opening soon, with no price and no checkout', JSON.stringify(gcrCard));
+  const mb = await linkLook(p, '#t-more .fl-back');
+  row(mb === 'link', 'Offers: Lessons (back) on More shows as a link, not a grey button', mb);
+  await p.tap('#t-more .fl-back'); await sleep(200);
+  row((await p.evaluate(() => document.querySelector('.tab.active').id)) === 't-lessons', 'Offers: Back on More goes to Lessons', 'Lessons');
+  await p.evaluate(() => { location.hash = '#more'; }); await sleep(300);
+  row((await p.evaluate(() => document.querySelector('.tab.active').id)) === 't-more', 'Offers: the #more address (the portal button) opens More', 'More');
+
+  // a right-click is not a trip to the checkout; a middle-click (new tab) is
+  const aux = b => p.evaluate(b => { localStorage.removeItem('lg_c5_trip'); document.querySelector('#t-more .c5-card[data-offer="finger-autopilot"] a.c5-btn').dispatchEvent(new MouseEvent('auxclick', { button: b, bubbles: true, cancelable: true })); const had = !!localStorage.getItem('lg_c5_trip'); localStorage.removeItem('lg_c5_trip'); return had; }, b);
+  const right = await aux(2), middle = await aux(1);
+  row(!right && middle, 'Offers: a right-click on a buy button starts no wait, a middle-click does', `right ${right}, middle ${middle}`);
+
+  // a course checkout: the trip, the wait on return, and the product opening once the buyer list has it
+  await p.evaluate(() => { window.open = () => null; document.querySelectorAll('#t-more a.c5-btn').forEach(a => a.addEventListener('click', e => e.preventDefault())); });
+  await p.tap('#t-more .c5-card[data-offer="finger-autopilot"] a.c5-btn'); await sleep(100);
+  const trip = await p.evaluate(() => ({ t: JSON.parse(localStorage.getItem('lg_c5_trip') || 'null'), me: sbUser && sbUser.id }));
+  row(!!trip.t && trip.t.key === 'finger-autopilot' && trip.t.user === trip.me, 'Offers: tapping a course\'s button remembers the trip to its checkout', JSON.stringify(trip));
+  await p.evaluate(() => { Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }); await sleep(400);
+  t = await txt('#t-more .c5-wait');
+  row(/Waiting for your purchase/i.test(t) && /Finger Autopilot opens here/.test(t) && /every 20 seconds/.test(t), 'Offers: back in the app, More shows "Waiting for your purchase"', t.slice(0, 120));
+  const sold = async () => p.evaluate(() => { const at = s => [...document.querySelectorAll(s + ' .c5-card')].map(c => c.dataset.offer); switchTab('lessons'); const l = at('#t-lessons'); switchTab('more'); return { lessons: l, more: at('#t-more') }; });
+  const w1 = await sold();
+  row(!w1.lessons.includes('finger-autopilot') && !w1.more.includes('finger-autopilot') && w1.lessons.includes('rhythm-range-system') && w1.more.includes('rhythm-range-system'), 'Offers: while a course purchase is on its way, that course is not sold again on More or Lessons', JSON.stringify(w1));
+  await p.evaluate(() => switchTab('home')); await sleep(200);
+  row(/Waiting for your purchase/i.test(await txt('#t-home')), 'Offers: Home shows the wait too', 'shown');
+  // a second course checkout replaces the wait; a page load before sign-in is back keeps the trip
+  await p.evaluate(() => switchTab('more')); await sleep(200);
+  await p.evaluate(() => { document.querySelectorAll('#t-more a.c5-btn').forEach(a => a.addEventListener('click', e => e.preventDefault())); });
+  await p.tap('#t-more .c5-card[data-offer="rhythm-range-system"] a.c5-btn'); await sleep(100);
+  await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await sleep(400);
+  const second = await p.evaluate(() => ({ wait: (LGMore._waiting() || {}).key, trip: (JSON.parse(localStorage.getItem('lg_c5_trip') || 'null') || {}).key, txt: (document.querySelector('#t-more .c5-wait') || {}).innerText || '' }));
+  row(second.wait === 'rhythm-range-system' && second.trip === 'rhythm-range-system' && /Rhythm Range System opens here/.test(second.txt), 'Offers: a second course checkout replaces the wait with the newer course', JSON.stringify(second).slice(0, 120));
+  const first = await p.evaluate(() => { const c = document.querySelector('#t-more .c5-card[data-offer="finger-autopilot"]'); return c ? c.innerText.replace(/\s+/g, ' ') : ''; });
+  row(/Already paid\? Email us/.test(first), 'Offers: the course from the first checkout says "Already paid?" as soon as a second checkout replaces its wait', first.slice(0, 160));
+  const early = await p.evaluate(() => { const s = sbUser; sbUser = null; LGMore.onReturn(); const kept = !!localStorage.getItem('lg_c5_trip'); sbUser = s; return kept; });
+  row(early, 'Offers: a return before sign-in is back keeps the trip for after sign-in', String(early));
+  await p.tap('#t-more .c5-card[data-offer="finger-autopilot"] a.c5-btn'); await sleep(100);
+  await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await sleep(400);
+  await p.evaluate(() => switchTab('home')); await sleep(200);
+  keys = ['finger-autopilot'];
+  await p.evaluate(() => LGMore.checkNow()); await sleep(500);
+  const after = await p.evaluate(() => ({ wait: ['lessons', 'more', 'home'].some(x => { switchTab(x); return !!document.querySelector('.tab.active .c5-wait'); }), trip: localStorage.getItem('lg_c5_trip') }));
+  row(!after.wait && !after.trip, 'Offers: once the buyer list has it, the wait ends', JSON.stringify(after));
+  await p.evaluate(() => switchTab('more')); await sleep(300);
+  const yours = await p.evaluate(() => { const b = document.getElementById('t-more'); const h = [...b.querySelectorAll('.c5-sec')].find(e => /Yours/.test(e.innerText)); const c = b.querySelector('.c5-card[data-offer="finger-autopilot"]'); return { after: !!(h && c && (h.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING)), open: c ? c.innerText.replace(/\s+/g, ' ') : '', lock: c ? !!c.querySelector('.c5-lock') : true }; });
+  row(yours.after && /Open/.test(yours.open) && !/\$47/.test(yours.open) && !yours.lock, 'Offers: a product you own moves to Yours, open, with no price', yours.open.slice(0, 80));
+  await p.tap('#t-more .c5-card[data-offer="finger-autopilot"] .c5-btn'); await sleep(300);
+  row(/Finger Autopilot/.test(await txt('#t-lesson h2')), 'Offers: Open on an owned course opens its lesson', await txt('#t-lesson h2'));
+  // the wait lasts 90 minutes (two 30-minute jobs bring the order in); when it ends first, the card says "Already paid?" for a day
+  await p.evaluate(() => switchTab('more')); await sleep(200);
+  const lateRow = async () => p.evaluate(() => { const c = document.querySelector('#t-more .c5-card[data-offer="rhythm-range-system"]'); return { late: (c && c.querySelector('.c5-late') || {}).innerText || '', btn: !!(c && c.querySelector('a.c5-btn')), wait: !!document.querySelector('#t-more .c5-wait') }; });
+  await p.evaluate(() => { localStorage.removeItem('lg_c5_late'); localStorage.setItem('lg_c5_trip', JSON.stringify({ key: 'rhythm-range-system', at: Date.now() - 89 * 60000, user: sbUser.id })); LGMore.onReturn(); }); await sleep(300);
+  const l89 = await lateRow();
+  row(l89.wait && !l89.late, 'Offers: 89 minutes after the checkout the course is still "Waiting for your purchase"', JSON.stringify(l89));
+  await p.evaluate(() => { LGMore._stop(false); localStorage.setItem('lg_c5_trip', JSON.stringify({ key: 'rhythm-range-system', at: Date.now() - 90 * 60000 + 600, user: sbUser.id })); LGMore.onReturn(); }); await sleep(1500);
+  const lEnd = await lateRow();
+  row(!lEnd.wait && /Already paid\? Email us at info@leanguitarist\.com before buying again/.test(lEnd.late) && lEnd.btn, 'Offers: the wait ends at 90 minutes with the app open, and the card says "Already paid?" above its button', JSON.stringify(lEnd));
+  await p.evaluate(() => { localStorage.removeItem('lg_c5_late'); localStorage.setItem('lg_c5_trip', JSON.stringify({ key: 'rhythm-range-system', at: Date.now() - 91 * 60000, user: sbUser.id })); LGMore.onReturn(); }); await sleep(300);
+  const lOld = { ...(await lateRow()), trip: await p.evaluate(() => localStorage.getItem('lg_c5_trip')) };
+  row(!lOld.wait && /Already paid\?/.test(lOld.late) && !lOld.trip, 'Offers: back after more than 90 minutes, no wait, and "Already paid?" on the card', JSON.stringify(lOld));
+  const lWho = await p.evaluate(async () => {
+    const s = sbUser, k = 'lg_c5_late', card = () => { LGMore.redraw(); const c = document.querySelector('#t-more .c5-card[data-offer="rhythm-range-system"]'); return { card: !!(c && c.querySelector('a.c5-btn')), late: !!(c && c.querySelector('.c5-late')) }; };
+    sbUser = { ...s, id: 'someone-else' }; await LGClub.refresh(); await LGCourse.load(true); const other = card();
+    sbUser = s; await LGClub.refresh(); await LGCourse.load(true); const mine = card();
+    const kept = localStorage.getItem(k), m = JSON.parse(kept); Object.keys(m).forEach(x => { m[x] = Date.now() - 25 * 3600000; });
+    localStorage.setItem(k, JSON.stringify(m)); const old = card(); localStorage.setItem(k, kept); return { other, mine, old };
+  });
+  row(lWho.other.card && !lWho.other.late && lWho.mine.late && lWho.old.card && !lWho.old.late, 'Offers: "Already paid?" shows only to the player who went to the checkout, and for 24 hours', JSON.stringify(lWho));
+  keys = ['core-chord-formula', 'finger-autopilot']; await show('more');
+  await p.evaluate(() => flOpen(81)); await sleep(300);
+  const recNow = () => p.evaluate(() => { const r = document.getElementById('c5Rec'); return r ? r.innerText.replace(/\s+/g, ' ').trim() : 'no slot'; });
+  const lRec = await recNow();
+  await p.evaluate(() => { localStorage.removeItem('lg_c5_late'); LGMore.redraw(); }); const lRecAfter = await recNow();
+  row(lRec === '' && /Rhythm Range System/.test(lRecAfter), 'Offers: Recommended next does not sell a course whose order may still be coming, and does again after', JSON.stringify([lRec, lRecAfter.slice(0, 60)]));
+  // the order arrives after the last timed check: only the look at the end of the wait can find it
+  await p.evaluate(() => { switchTab('more'); localStorage.setItem('lg_c5_trip', JSON.stringify({ key: 'rhythm-range-system', at: Date.now() - 90 * 60000 + 2500, user: sbUser.id })); LGMore.onReturn(); }); await sleep(1200);
+  const lBefore = await p.evaluate(() => !!document.querySelector('#t-more .c5-wait'));
+  keys = ['core-chord-formula', 'finger-autopilot', 'rhythm-range-system']; await sleep(2800);
+  const lLast = await p.evaluate(() => ({ late: localStorage.getItem('lg_c5_late'), own: !!document.querySelector('#t-more .c5-card.c5-own[data-offer="rhythm-range-system"]') }));
+  row(lBefore && !lLast.late && lLast.own, 'Offers: an order that arrived by the end of the wait opens the course, with no "Already paid?"', JSON.stringify({ waiting: lBefore, ...lLast }));
+  await show('more');
+  const lOwn = await p.evaluate(() => !!document.querySelector('#t-more .c5-late'));
+  row(!lOwn, 'Offers: once the course is owned, "Already paid?" goes', String(lOwn));
+  await p.evaluate(() => localStorage.removeItem('lg_c5_late')); keys = ['finger-autopilot'];
+
+  // Recommended next: Module 3 names Finger Autopilot (not to its owner), Module 4 Rhythm Range System
+  keys = ['core-chord-formula']; await show('home');
+  await p.evaluate(() => flOpen(80)); await sleep(300);
+  t = await txt('#c5Rec');
+  row(/Recommended next/i.test(t) && /Finger Autopilot/.test(t) && /\$47/.test(t), 'Offers: a Module 3 lesson recommends Finger Autopilot', t.slice(0, 100));
+  await p.evaluate(() => flOpen(81)); await sleep(300);
+  t = await txt('#c5Rec');
+  row(/Rhythm Range System/.test(t) && !/Finger Autopilot/.test(t), 'Offers: a Module 4 lesson recommends Rhythm Range System, one at a time', t.slice(0, 100));
+  await p.evaluate(() => flOpen(77)); await sleep(300);
+  row(!(await txt('#c5Rec')), 'Offers: a Module 2 lesson recommends nothing', 'none');
+  keys = ['core-chord-formula', 'finger-autopilot']; await show('home');
+  await p.evaluate(() => flOpen(80)); await sleep(300);
+  row(!(await txt('#c5Rec')), 'Offers: never recommended to its owner', 'none');
+
+  // Home after every Core Chord Formula lesson: the club, unless the library is open
+  srvProg = [75, 77, 80, 81].map(id => ({ lesson_id: id, position_s: 0, seen: '', watched_s: 60, done_at: new Date().toISOString(), rev: 0 }));
+  await show('home');
+  t = await txt('#t-home .c5-rec');
+  row(/Core Chord Formula done/.test(t) && /Lean Guitarist Club/.test(t) && /Try 7 days for \$1/.test(t), 'Offers: Home recommends the club once every course lesson is done', t.slice(0, 120));
+  member = true; await show('home');
+  row(!(await txt('#t-home .c5-rec')), 'Offers: not to a club member', 'none');
+
+  member = false;
+  // #more is used once: closing the tuner later (history.back) stays on the screen the player is on
+  await p.evaluate(() => { switchTab('home'); location.hash = '#more'; }); await sleep(300);
+  const used = await p.evaluate(() => ({ tab: document.querySelector('.tab.active').id, hash: location.hash }));
+  await p.evaluate(() => { switchTab('home'); location.hash = 'tuner'; }); await sleep(500);
+  const tunerUp = await p.evaluate(() => document.getElementById('tunerView').classList.contains('show'));
+  await p.evaluate(() => history.back()); await sleep(600);
+  const closed = await p.evaluate(() => ({ tab: document.querySelector('.tab.active').id, up: document.getElementById('tunerView').classList.contains('show') }));
+  row(used.tab === 't-more' && used.hash === '' && tunerUp && !closed.up && closed.tab === 't-home', 'Offers: #more is used once, so closing the tuner later does not reopen More', JSON.stringify({ used, tunerUp, closed }));
+
+  // a former club member is offered the club on the rejoin checkout, with no $1 week, on More and on Home
+  const FORMER = 'https://leanguitarist.com/club-rejoin-3741';
+  const clubBtn = sel => p.evaluate(s => { const c = document.querySelector(s); const a = c && c.querySelector('a.c5-btn'); return { href: a ? a.href : '', label: a ? a.innerText.trim() : '', text: c ? c.innerText.replace(/\s+/g, ' ') : '' }; }, sel);
+  keys = ['core-chord-formula']; former = true;
+  srvProg = [75, 77, 80, 81].map(id => ({ lesson_id: id, position_s: 0, seen: '', watched_s: 60, done_at: new Date().toISOString(), rev: 0 }));
+  await show('more'); const fm = await clubBtn('#t-more .c5-card[data-offer="club"]');
+  await show('home'); const fh = await clubBtn('#t-home .c5-rec');
+  row([fm, fh].every(x => x.href === FORMER && x.label === 'Join the club' && !/\$/.test(x.text)), 'Offers: a former club member goes to the rejoin checkout from More and Home, with no $1 week', JSON.stringify([fm, fh]).slice(0, 220));
+  former = false; srvProg = []; keys = [];
+
+  // back from the club checkout: More says the access is on its way, with no club buy button; Home does not recommend it
+  keys = ['core-chord-formula']; srvProg = [75, 77, 80, 81].map(id => ({ lesson_id: id, position_s: 0, seen: '', watched_s: 60, done_at: new Date().toISOString(), rev: 0 }));
+  await show('more');
+  await p.evaluate(() => document.querySelectorAll('#t-more a.c5-btn').forEach(a => a.addEventListener('click', e => e.preventDefault())));
+  await p.tap('#t-more .c5-card[data-offer="club"] a.c5-btn'); await sleep(100);
+  await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await sleep(900);
+  const cw = await p.evaluate(() => { const b = document.getElementById('t-more'); switchTab('home'); renderHome(); return { wait: /Your club access is on its way/.test(b.innerText || b.textContent), buy: !!b.querySelector('a[href*="club-checkout"]'), rec: !!document.querySelector('#t-home .c5-rec[data-offer="club"]') }; });
+  await p.evaluate(() => { LGClub.stopWaiting(); switchTab('more'); }); await sleep(200);
+  const cwEnd = await p.evaluate(() => !!document.querySelector('#t-more .c5-card[data-offer="club"] a[href*="club-checkout"]'));
+  row(cw.wait && !cw.buy && !cw.rec && cwEnd, 'Offers: back from the club checkout, More says the access is on its way and the club is not sold again', JSON.stringify(cw) + ', after the wait ends the button is back: ' + cwEnd);
+  // an owned club opens the library
+  member = true; keys = []; srvProg = []; await show('more');
+  await p.tap('#t-more .c5-card[data-offer="club"] .c5-btn'); await sleep(300);
+  const lib = await p.evaluate(() => ({ tab: document.querySelector('.tab.active').id, open: LGClub.hasLibrary() }));
+  row(lib.tab === 't-lessons' && lib.open, 'Offers: Open the library takes a club member to Lessons', JSON.stringify(lib)); member = false;
+
+  // nothing is sold before the app knows the player does not have it: a failed first read shows no buy button
+  const firstRead = tab => p.evaluate(async t => { const s = sbUser; sbUser = null; await LGClub.refresh(); LGCourse.reset(); Object.keys(localStorage).filter(k => k === 'lg_c2:' + s.id).forEach(k => localStorage.removeItem(k)); sbUser = s; await LGClub.refresh(); await LGCourse.load(true); await LGMore.load(true); switchTab(t); return [...document.querySelectorAll('#t-more .c5-card')].map(c => c.dataset.offer).join(','); }, tab);
+  const e1 = p.__errs.length; founder = true; failAccess = true;
+  const noClub = await firstRead('more');
+  row(noClub === 'finger-autopilot,rhythm-range-system,teacher-check,teacher-check-4,coaching-room', 'Offers: the club read fails, so neither the club nor Core Chord Formula is sold', noClub);
+  failAccess = false; founder = false; failOwned = true; keys = ['finger-autopilot'];
+  const noOwned = await firstRead('more');
+  row(noOwned === 'club,teacher-check,teacher-check-4,coaching-room', 'Offers: the owned-products read fails on a new device, so no course is sold', noOwned);
+  failOwned = false; await p.evaluate(() => LGCourse.load(true)); await sleep(300);
+  const nowKnown = await p.evaluate(() => [...document.querySelectorAll('#t-more .c5-card')].map(c => c.dataset.offer + (c.classList.contains('c5-own') ? ':own' : '')).join(','));
+  row(/finger-autopilot:own/.test(nowKnown) && /core-chord-formula(,|$)/.test(nowKnown), 'Offers: once that read comes back, More shows the courses by itself', nowKnown);
+  p.__errs.splice(e1); keys = []; // the app logs the failed reads on purpose
+
+  // the day-7 teacher check card on Home takes its price from the table, and Home draws without one
+  const day7 = () => p.evaluate(async () => {
+    const was = Object.assign({}, practiceDone); for (let d = 1; d <= 4; d++) practiceDone[d] = true;
+    LGOnboard.sessionReady({ id: sbUser.id, created_at: new Date(Date.now() - 9 * 864e5).toISOString() });
+    let threw = ''; try { switchTab('home'); renderHome(); } catch (e) { threw = String(e.message || e); }
+    const c = document.querySelector('#t-home .ob-tc'), out = { card: c ? c.querySelector('.k').textContent : '', threw };
+    for (let d = 1; d <= 4; d++) { if (was[d]) practiceDone[d] = was[d]; else delete practiceDone[d]; }
+    return out;
+  });
+  await show('home'); const d7 = await day7();
+  row(!d7.threw && /Teacher check · \$47/.test(d7.card), 'Offers: the day-7 teacher check card on Home shows the price from the table', JSON.stringify(d7));
+  offers = []; await show('home'); const d7n = await day7();
+  row(!d7n.threw && d7n.card === 'Teacher check', 'Offers: with no price loaded, the day-7 card and Home still draw', JSON.stringify(d7n));
+  offers = OFFERS_FIX; await show('more');
+
+  // Core Chord Formula is never priced to a club member or a founder who does not own it
+  keys = []; srvProg = []; member = true; founder = false; await show('more');
+  t = await txt('#t-more');
+  row(!/Core Chord Formula/.test(t) && /Finger Autopilot/.test(t) && /Open the library/.test(t), 'Offers: a club member sees no Core Chord Formula price, and the club as open', t.slice(0, 120));
+  member = false; founder = true; await show('lessons');
+  row(!(await p.$('#t-lessons .c5-card[data-offer="core-chord-formula"]')) && !/\$67/.test(await txt('#t-lessons')), 'Offers: nor does a founder', 'none');
+
+  // the offers fail to load and the copy in hand is over 3 days old (a page left open, or a fresh device):
+  // no old price or link shows, Lessons keeps the More link, More and the teacher check screen offer Try again
+  const nShown = await p.evaluate(() => LGMore.offers().length);
+  const e0 = p.__errs.length; offers = 'FAIL';
+  await p.unroute(/\/rest\/v1\/offers/);
+  let offerReads = 0;
+  await p.route(/\/rest\/v1\/offers/, r => r.request().method() === 'OPTIONS' ? J(r, 200, {}) : (offerReads++, offers === 'FAIL' ? J(r, 503, { message: 'test: offers down' }) : J(r, 200, offers)));
+  await p.evaluate(async () => { window.__ctNow = Date.now; const d = Date.now() + 4 * 864e5; Date.now = () => d; await LGMore.load(true); switchTab('lessons'); }); await sleep(400);
+  t = await txt('#t-lessons');
+  row(!!(await p.$('#t-lessons .c5-link')) && !(await p.$('#t-lessons .c5-card')) && !/\$47|\$27|\$67/.test(t), 'Offers: prices over 3 days old are not shown, and a failed load keeps the More link', t.slice(0, 60));
+  await p.evaluate(() => switchTab('more')); await sleep(200);
+  t = await txt('#t-more');
+  row(/didn't load/.test(t) && !!(await p.$('#t-more .c5-empty button')) && !/\$\d/.test(t.replace(/Prices in US dollars.*/, '')), 'Offers: More says the offers didn\'t load, with Try again and no price', t.slice(0, 110));
+  member = true; await p.evaluate(async () => { await LGClub.refresh(); asOpen(); }); await sleep(300); // the teacher check screen is for club members
+  const tcDown = await txt('#siBody');
+  await p.evaluate(async () => { closeSignin(); }); member = false; await p.evaluate(async () => { await LGClub.refresh(); switchTab('more'); }); await sleep(200);
+  row(/didn't load\. Try again/.test(tcDown) && !/Opening soon/.test(tcDown.split('practice pack')[0]), 'Offers: the teacher check screen says the prices didn\'t load, not Opening soon', tcDown.slice(0, 120));
+  // Try again on both teacher check sheets: the open sheet shows the price and the buy link once they load
+  const sheetRetry = async (open, sel) => {
+    offers = 'FAIL'; await p.evaluate(async o => { await LGMore.load(true); window[o] ? window[o]() : LGAssess.openSingle(); }, open); await sleep(200);
+    const before = /didn't load\. Try again/.test(await txt('#siBody')); offers = OFFERS_FIX;
+    await p.tap('#siBody button:has-text("Try again")'); await sleep(900);
+    const now = await p.evaluate(() => ({ text: document.getElementById('siBody').innerText, href: (document.querySelector('#siBody a.as-btn') || {}).href || '', single: !!document.querySelector('#siBody .as-single') }));
+    return before && now.single === (sel === 'single') && /\$47/.test(now.text) && !/didn't load/.test(now.text) && /bookings\/teacher-check/.test(now.href);
+  };
+  member = true; await p.evaluate(() => LGClub.refresh()); const okAll = await sheetRetry('asOpen', 'all'); await p.evaluate(() => closeSignin());
+  await p.evaluate(() => { const d = Date.now() + 4 * 864e5; Date.now = () => d; }); // the copy just read is out of date again
+  const okOne = await sheetRetry('', 'single'); await p.evaluate(() => closeSignin());
+  member = false; offers = 'FAIL'; await p.evaluate(async () => { const d = Date.now() + 4 * 864e5; Date.now = () => d; await LGClub.refresh(); await LGMore.load(true); switchTab('more'); }); await sleep(200);
+  row(okAll && okOne, 'Offers: Try again on the open teacher check sheets shows the price and the buy link', `all offers ${okAll}, the single check ${okOne}`);
+  p.__errs.splice(e0); // the app logs the failed read on purpose
+  offers = OFFERS_FIX; await p.evaluate(() => { Date.now = window.__ctNow; });
+  await p.tap('#t-more .c5-empty button'); await sleep(800);
+  const nBack = await p.evaluate(() => LGMore.offers().length);
+  row(nBack === nShown && !/didn't load/.test(await txt('#t-more')), 'Offers: Try again on More loads them once the table answers', nShown + ' -> ' + nBack);
+  // a page left open past the prices' age: coming back to it reads them again before any old button can be used
+  const r0 = offerReads;
+  await p.evaluate(() => { window.__ctNow2 = Date.now; const d = Date.now() + 4 * 864e5; Date.now = () => d; document.dispatchEvent(new Event('visibilitychange')); }); await sleep(800);
+  const leftOpen = await p.evaluate(() => ({ cards: document.querySelectorAll('#t-more .c5-card').length, shown: LGMore.offers().length }));
+  await p.evaluate(() => { Date.now = window.__ctNow2; });
+  row(offerReads > r0 && leftOpen.shown === nShown && leftOpen.cards === nShown, 'Offers: back to a page left open over 3 days, the prices are read again', `${offerReads - r0} read(s), ${leftOpen.cards} cards`);
+
+  // a card's picture is fetched and drawn
+  await p.route('https://example.com/ct-pic.png', r => r.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') }));
+  offers = OFFERS_FIX.map(o => o.key === 'teacher-check' ? { ...o, picture_url: 'https://example.com/ct-pic.png' } : o); await show('more');
+  await p.evaluate(() => document.querySelector('#t-more .c5-card[data-offer="teacher-check"]').scrollIntoView()); await sleep(600);
+  const pic = await p.evaluate(() => { const i = document.querySelector('#t-more .c5-card[data-offer="teacher-check"] .c5-pic img'); return i ? { src: i.src, loaded: i.complete && i.naturalWidth > 0 } : null; });
+  row(!!pic && pic.loaded && pic.src === 'https://example.com/ct-pic.png', 'Offers: a card shows its picture', JSON.stringify(pic));
+
+  // Same Day Guitarist is never shown, even if its row is ticked in the Offers list
+  offers = OFFERS_FIX.concat([{ key: 'same-day-guitarist', name: 'Same Day Guitarist', line: 'x', button: 'Get it · $9', note: null, price: 9, checkout_url: 'https://example.com/ct-sdg', picture_url: null, sort: 9 }]); await show('more');
+  const sdg = await p.evaluate(() => { const at = s => !!document.querySelector(s + ' .c5-card[data-offer="same-day-guitarist"]'); const m = at('#t-more'); switchTab('lessons'); const l = at('#t-lessons'); switchTab('home'); return m || l || at('#t-home') || /Same Day Guitarist/.test(document.body.innerText); });
+  row(!sdg, 'Offers: Same Day Guitarist is never shown, even when its row is ticked', String(sdg));
+  offers = OFFERS_FIX;
+
+  // the More link names courses only when a course is on sale
+  founder = false; offers = OFFERS_FIX; await show('lessons'); const withC = await txt('#t-lessons .c5-link');
+  offers = OFFERS_FIX.filter(o => !['core-chord-formula', 'finger-autopilot', 'rhythm-range-system'].includes(o.key)); await show('lessons'); const noC = await txt('#t-lessons .c5-link');
+  row(/Courses, the club/.test(withC) && /The club, teacher checks and live coaching/.test(noC) && !/Courses/.test(noC), 'Offers: the More link names courses only when one is on sale', noC);
+
+  // an empty table: no card, no link, no price anywhere
+  founder = false; offers = []; await show('lessons');
+  t = await txt('#t-lessons');
+  row(!(await p.$('#t-lessons .c5-card')) && !(await p.$('#t-lessons .c5-link')) && !/\$67|\$47|\$27/.test(t), 'Offers: with no rows in the table, no offer card, no link and no course price show', 'none');
+} catch (e) { row(false, 'Offers', String(e.message || e).split('\n')[0]); }
+
+// ---------- links to one lesson: #lesson-<id> (js/deeplink.js) ----------
+// The portal's buttons open app.leanguitarist.com/#lesson-<id>. Each case is its own context that keeps its
+// storage across loads (unlike the walk's), with every Supabase request answered here.
+// ---------- S2: the usage question, asked once (only where the app has it: this file runs against main too) ----------
+if (process.env.CT_PROGRESS) console.error('[section: usage question]', Math.round((Date.now() - t0) / 1000), 's');
+{
+  const p = await makeWorker();
+  try {
+    const saved = [], hog = [];
+    p.on('request', r => { if (/posthog\.com/.test(r.url())) hog.push(r.url()); });
+    await p.route(/\/rest\/v1\/player_settings/, r => {
+      const q = r.request();
+      if (q.method() === 'GET') return /usage_data/.test(q.url()) ? r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: /vnd\.pgrst\.object/.test(q.headers()['accept'] || '') ? 'null' : '[]' }) : r.fallback();
+      if (q.method() !== 'OPTIONS') { let b = {}; try { b = [].concat(JSON.parse(q.postData() || '{}'))[0]; } catch (_) {} if ('usage_data' in b) saved.push(b.usage_data); }
+      return r.fallback();
+    });
+    await p.goto(base, { waitUntil: 'load' });
+    if (await p.evaluate(() => !!(window.LGActivity && LGActivity.answer))) {
+      const shown = await p.waitForSelector('#udAsk', { timeout: 8000 }).then(() => true, () => false);
+      row(shown, 'Usage question: a player never asked sees the card', shown ? (await p.textContent('#udAskT')).slice(0, 90) : 'no card');
+      await p.tap('#udNo', { timeout: 4000 }); await sleep(600);
+      row(!(await p.$('#udAsk')) && saved.join() === 'false', 'Usage question: "Not now" puts the card away and saves the answer', `saved ${saved.join() || 'nothing'}`);
+      row(hog.length === 0, 'Usage question: nothing is asked of PostHog before a Yes or after "Not now"', `${hog.length} requests`);
+      row(p.__errs.length === 0, 'Usage question: no script errors', p.__errs.join(' | ') || 'none');
+    }
+  } catch (e) { row(false, 'Usage question checks', String(e.message || e).split('\n')[0]); }
+  await p.__ctx.close();
+}
+if (process.env.CT_PROGRESS) console.error('[section: lesson links]', Math.round((Date.now() - t0) / 1000), 's');
+try {
+  const prod = { id: 9201, shelf: 'product', product: 'core-chord-formula', module: 'Module 1', position: 2, title: 'Link test course lesson', seconds: 100, vault: false, words: '<p>Words.</p>', downloads: [], links: [], practice_tool: null, practice_setting: null, practice_bpm: null, summary: null, chords: null, free: false };
+  const token = () => { const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url'); const exp = Math.floor(Date.now() / 1000) + 3600; return b64({ alg: 'HS256', typ: 'JWT' }) + '.' + b64({ sub: BUYER.id, email: BUYER.email, role: 'authenticated', aud: 'authenticated', exp }) + '.click-test'; };
+  const user = { id: BUYER.id, aud: 'authenticated', role: 'authenticated', email: BUYER.email, app_metadata: {}, user_metadata: {} };
+  const errs = [];
+  async function linkCase({ signedIn = true, owns = true } = {}) {
+    const c = await browser.newContext({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
+    if (signedIn) await c.addInitScript(({ key, access, user }) => { try { if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ access_token: access, token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, refresh_token: 'click-test-refresh', user })); } catch (_) {} }, { key: SB_KEY, access: token(), user });
+    const J = (r, body) => r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }, body: JSON.stringify(body) });
+    await c.route('**/*', async r => {
+      const req = r.request(), u = req.url(), m = req.method();
+      if (/\/\.netlify\/scripts\/cdp|app\.netlify\.com\/cdp/.test(u)) return r.abort();
+      if (/iframe\.mediadelivery\.net\//.test(u)) return r.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html>' });
+      if (/assets\.mediadelivery\.net\/playerjs\//.test(u)) return r.fulfill({ status: 200, contentType: 'text/javascript', body: 'window.playerjs={Player:function(){this.on=this.off=this.setCurrentTime=function(){}}};' });
+      if (/supabase\.co\/(auth|rest)\/v1\//.test(u)) {
+        if (m === 'OPTIONS') return J(r, {});
+        if (/\/rpc\/my_products/.test(u)) { await sleep(1200); return J(r, owns ? ['core-chord-formula'] : []); } // the course arrives late
+        if (/\/rest\/v1\/lessons\?/.test(u)) return J(r, /product=not\.is\.null/.test(u) ? (owns ? [prod] : []) : WALK_LESSONS);
+        if (/\/rpc\/lesson_play/.test(u)) return J(r, { ok: true, signed: true, expires: Math.floor(Date.now() / 1000) + 21600, url: 'https://iframe.mediadelivery.net/embed/825533/link-test?token=x&expires=1' });
+        if (/\/auth\/v1\/verify/.test(u)) return J(r, { access_token: token(), token_type: 'bearer', expires_in: 3600, refresh_token: 'click-test-refresh', user });
+        return r.fulfill(buyerAnswer(req));
+      }
+      if (['GET', 'HEAD', 'OPTIONS'].includes(m)) return r.continue();
+      held++; return r.fulfill({ status: 201, contentType: 'application/json', body: '[]' });
+    });
+    const open = async url => { const p = await c.newPage(); p.on('pageerror', e => errs.push(String(e.message || e).split('\n')[0])); await p.goto(url, { waitUntil: 'load' }); return p; };
+    return { c, open };
+  }
+  const at = p => p.evaluate(() => ({ tab: (document.querySelector('.tab.active') || {}).id, title: (document.querySelector('#t-lesson.active h2') || {}).textContent || '', gate: document.getElementById('loginGate').style.display === 'flex', hash: location.hash, tuner: !!document.querySelector('#tunerView.show'), kept: Object.keys(localStorage).filter(k => k.indexOf('lg-wanted-lesson') === 0).map(k => { try { return JSON.parse(localStorage.getItem(k)); } catch (_) { return { id: '?', at: 0 }; } }).sort((x, y) => x.at - y.at).map(v => v.id).join(',') }));
+  const settle = async (p, tab) => { await p.waitForFunction(t => (document.querySelector('.tab.active') || {}).id === t && !Object.keys(localStorage).some(k => k.indexOf('lg-wanted-lesson') === 0), tab, { timeout: 8000 }).catch(() => {}); await sleep(300); return at(p); };
+  const say = a => `tab ${a.tab}, "${a.title}", gate ${a.gate}, address "${a.hash}"`;
+  // a tab the player is not looking at, and looking at it again (every page of a test browser counts as in front)
+  const look = (p, on) => p.evaluate(on => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (on ? 'visible' : 'hidden') }); Object.defineProperty(document, 'hidden', { configurable: true, get: () => !on }); document.dispatchEvent(new Event('visibilitychange')); }, on);
+  const emailed = () => base + `#access_token=${token()}&expires_in=3600&refresh_token=click-test-refresh&token_type=bearer&type=magiclink`;
+  const codeSignIn = async p => { await p.fill('#siEmail', BUYER.email); await p.tap('#siSend'); await p.waitForSelector('#siCode', { timeout: 8000 }); await p.fill('#siCode', '123456'); await p.tap('#siVerify'); await p.waitForFunction(() => document.getElementById('loginGate').dataset.screen === 'moved', null, { timeout: 10000 }); };
+
+  let k = await linkCase(), p = await k.open(base + '#lesson-9101'), a = await settle(p, 't-lesson');
+  row(a.tab === 't-lesson' && a.title === 'Walk test lesson one' && !a.gate && a.hash === '', 'Lesson link: signed in, a club lesson the player may watch opens', say(a));
+  await p.evaluate(() => { switchTab('home'); location.hash = 'lesson-9201'; }); a = await settle(p, 't-lesson');
+  row(a.title === 'Link test course lesson' && !!(await p.$('#flFrame')), 'Lesson link: followed on an open app, a course lesson that loads late opens with its player', say(a));
+  for (const [id, what] of [[9102, 'a locked lesson'], [424242, 'an unknown number']]) {
+    await p.evaluate(h => { switchTab('home'); location.hash = h; }, 'lesson-' + id); await sleep(2000); a = await at(p);
+    row(a.tab === 't-lessons' && !a.gate && !a.kept && (await p.$$('#t-lessons .fl-row')).length >= 3, `Lesson link: ${what} stays on the Lessons tab`, say(a));
+  }
+  await p.evaluate(() => { switchTab('home'); location.hash = 'lessons'; }); await sleep(600); a = await at(p);
+  row(a.tab === 't-lessons', 'Lesson link: #lessons still opens the Lessons tab', say(a));
+  await p.evaluate(() => { location.hash = 'tuner'; }); await sleep(900); a = await at(p);
+  row(a.tuner, 'Lesson link: #tuner still opens the tuner', `tuner ${a.tuner}`);
+  await k.c.close();
+
+  k = await linkCase({ owns: false }); p = await k.open(base + '#lesson-9201'); await sleep(3000); a = await at(p);
+  row(a.tab === 't-lessons' && !a.title && !a.kept, "Lesson link: a course lesson the player doesn't own stays on the Lessons tab", say(a));
+  await k.c.close();
+
+  k = await linkCase({ signedIn: false }); p = await k.open(base + '#lesson-9201'); await sleep(1500); a = await at(p);
+  row(a.gate && a.tab === 't-lessons' && !!a.kept, 'Lesson link: signed out, the gate shows and the lesson is kept', say(a));
+  await codeSignIn(p); a = await settle(p, 't-lesson');
+  await p.tap('#siBody .sibtn'); await sleep(300); a = await at(p);
+  row(!a.gate && a.tab === 't-lesson' && a.title === 'Link test course lesson', 'Lesson link: after the 6-digit code, "Back to the app" shows the lesson', say(a));
+  await k.c.close();
+
+  k = await linkCase({ signedIn: false }); p = await k.open(base + '#lesson-9201'); await sleep(1500);
+  // the emailed link: a new tab on the app's address without the lesson, the session in the hash
+  const mail = await k.open(emailed());
+  a = await settle(mail, 't-lesson');
+  row(!a.gate && a.title === 'Link test course lesson' && !a.kept, 'Lesson link: after the emailed link, which drops the lesson from the address, it opens', say(a));
+  await k.c.close();
+
+  k = await linkCase({ signedIn: false });
+  await k.c.addInitScript(() => { try { if (!sessionStorage.getItem('click-test-old')) { sessionStorage.setItem('click-test-old', '1'); localStorage.setItem('lg-wanted-lesson:clicktestold', JSON.stringify({ id: 9101, at: Date.now() - 61 * 60000 })); } } catch (_) {} });
+  p = await k.open(emailed()); await p.waitForFunction(() => document.getElementById('loginGate').style.display !== 'flex', null, { timeout: 8000 }).catch(() => {}); await sleep(2000); a = await at(p);
+  row(!a.gate && a.tab === 't-home' && !a.title && !a.kept, 'Lesson link: a lesson kept over an hour ago is forgotten, the emailed link opens Home', say(a));
+  await k.c.close();
+
+  // ----- two tabs (outside check round 3): a tab never erases or takes a lesson another tab was asked for -----
+  // 1. the first tab is asked for a lesson signed out; the library, then another lesson, open in a second tab;
+  //    the emailed sign-in link (a third tab) must still open the first tab's lesson
+  k = await linkCase({ signedIn: false }); p = await k.open(base + '#lesson-9201'); await sleep(1500); await look(p, false);
+  const lib = await k.open(base + '#lessons'); await sleep(1500); a = await at(lib);
+  row(a.gate && a.tab === 't-lessons' && a.kept === '9201', 'Lesson link, two tabs: the library opened in a second tab leaves the first tab\'s lesson waiting', say(a) + `, waiting "${a.kept}"`);
+  await lib.evaluate(() => { location.hash = 'lesson-9101'; }); await sleep(700); const both = (await at(lib)).kept;
+  await lib.evaluate(() => { location.hash = 'lessons'; }); await sleep(700); a = await at(lib);
+  row(both === '9201,9101' && a.kept === '9201', 'Lesson link, two tabs: the second tab asking for its own lesson, then the library, forgets only its own', `waiting "${both}", then "${a.kept}"`);
+  await look(lib, false);
+  const mail2 = await k.open(emailed()); a = await settle(mail2, 't-lesson');
+  row(!a.gate && a.title === 'Link test course lesson' && !a.kept, 'Lesson link, two tabs: the emailed link still opens the first tab\'s lesson', say(a) + `, waiting "${a.kept}"`);
+  await look(lib, true); await sleep(2000); a = await at(lib);
+  row(!a.gate && a.tab === 't-lessons' && !a.title, 'Lesson link, two tabs: the library tab, signed in from the other tab, stays on the library', say(a));
+  await k.c.close();
+
+  // 2. the first tab is asked for a lesson signed out; the plain app opens in a second tab and the player signs in there
+  k = await linkCase({ signedIn: false }); p = await k.open(base + '#lesson-9201'); await sleep(1500); await look(p, false);
+  const plain = await k.open(base); await sleep(1500); a = await at(plain);
+  row(a.gate && a.tab === 't-home' && a.kept === '9201', 'Lesson link, two tabs: the plain app opened in a second tab starts on Home behind the gate', say(a) + `, waiting "${a.kept}"`);
+  await codeSignIn(plain); await plain.tap('#siBody .sibtn'); await sleep(2500); a = await at(plain);
+  row(!a.gate && a.tab === 't-home' && !a.title && a.kept === '9201', 'Lesson link, two tabs: signing in on the plain app opens no lesson and leaves the first tab\'s waiting', say(a) + `, waiting "${a.kept}"`);
+  await look(p, true); a = await settle(p, 't-lesson');
+  row(!a.gate && a.title === 'Link test course lesson' && !a.kept, 'Lesson link, two tabs: the first tab opens its lesson when the player goes back to it', say(a) + `, waiting "${a.kept}"`);
+  a = await at(plain);
+  row(a.tab === 't-home' && !a.title, 'Lesson link, two tabs: the plain app still shows Home after that', say(a));
+  await k.c.close();
+
+  // 3. the tab that was asked reloads while signed out (a phone that dropped the tab while the player read the code)
+  k = await linkCase({ signedIn: false }); p = await k.open(base + '#lesson-9201'); await sleep(1500);
+  await p.reload({ waitUntil: 'load' }); await sleep(1500); a = await at(p);
+  row(a.gate && a.tab === 't-lessons' && a.hash === '' && a.kept === '9201', 'Lesson link: the same tab reloading signed out keeps its lesson', say(a) + `, waiting "${a.kept}"`);
+  await codeSignIn(p); a = await settle(p, 't-lesson'); await p.tap('#siBody .sibtn'); await sleep(300); a = await at(p);
+  row(!a.gate && a.tab === 't-lesson' && a.title === 'Link test course lesson' && !a.kept, 'Lesson link: after that reload, the 6-digit code still opens the lesson', say(a));
+  await k.c.close();
+  // C5: the portal's "More from Lean Guitarist" button opens #more as a fresh page load
+  const moreAt = pg => pg.evaluate(() => ({ tab: (document.querySelector('.tab.active') || {}).id, nav: (document.querySelector('#nav .on') || {}).id, hash: location.hash, gate: gateOpen(), cards: document.querySelectorAll('#t-more .c5-card a.c5-btn').length }));
+  k = await linkCase({ owns: false }); p = await k.open(base + '#more'); await p.waitForFunction(() => document.querySelectorAll('#t-more .c5-card a.c5-btn').length > 5, null, { timeout: 9000 }).catch(() => {}); a = await moreAt(p);
+  row(a.tab === 't-more' && a.nav === 'nav-lessons' && a.hash === '' && !a.gate && a.cards === 6, 'Offers: #more opened from cold, signed in, shows the offers under Lessons', JSON.stringify(a));
+  await k.c.close();
+  k = await linkCase({ signedIn: false, owns: false }); p = await k.open(base + '#more'); await sleep(1500); const g0 = await moreAt(p);
+  await codeSignIn(p); await p.waitForFunction(() => document.querySelectorAll('#t-more .c5-card a.c5-btn').length > 5, null, { timeout: 9000 }).catch(() => {}); await p.tap('#siBody .sibtn').catch(() => {}); await sleep(400); a = await moreAt(p);
+  row(g0.gate && a.tab === 't-more' && !a.gate && a.cards === 6, 'Offers: #more opened signed out shows the offers once the 6-digit code signs the player in', JSON.stringify([g0, a]));
+  await k.c.close();
+  // signed out, a lesson link and then #more in the same tab: the newest request wins, both as a fresh load and as a change of address
+  for (const fresh of [true, false]) {
+    k = await linkCase({ signedIn: false }); p = await k.open(base + '#lesson-9201'); await sleep(1200);
+    const waited = await p.evaluate(() => LGDeepLink.wanted());
+    if (fresh) { await p.goto('about:blank'); await p.goto(base + '#more', { waitUntil: 'load' }); } else await p.evaluate(() => { location.hash = '#more'; });
+    await sleep(1200); await codeSignIn(p); await p.waitForFunction(() => document.querySelectorAll('#t-more .c5-card a.c5-btn').length > 3, null, { timeout: 9000 }).catch(() => {}); await p.tap('#siBody .sibtn').catch(() => {}); await sleep(3000); a = await moreAt(p);
+    row(waited === 9201 && a.tab === 't-more' && !a.gate, `Offers: #more after a waiting lesson link, same tab (${fresh ? 'fresh load' : 'address changed'}): More shows, not the lesson`, JSON.stringify([waited, a]));
+    await k.c.close();
+  }
+  row(!errs.length, 'Lesson link: no script error', errs.length ? errs.slice(0, 3).join(' | ') : 'none');
+} catch (e) { row(false, 'Lesson links', String(e.message || e).split('\n')[0]); }
+
 const ee = allErrs();
 row(true, 'Page loads refused by the host', refused.loads ? `${refused.loads} refused and loaded again on a later try (Netlify limiting repeated loads)` : 'none');
 row(ee.length === 0, 'Error log over the whole run', (ee.length ? ee.length + ' errors; different ones: ' + [...new Set(ee)].slice(0, 5).join(' | ') : 'empty') + (cutByReload ? `; ${cutByReload} save(s) cancelled by the test's own page reload, not counted` : ''));
@@ -2425,7 +3174,7 @@ const heldTxt = `${held} writes held back in the browser${heldHosts.size ? ' (' 
 console.log(`\nClick test (${arg}, ${base}), ${SAMPLE ? 'long lists sampled' : 'every row'}, ${rows.length} rows, ${screens} screens, ${heldTxt}, ${secs} s\n`);
 for (const [s, c, what] of rows) console.log(`${s}  ${c.padEnd(w)}  ${what}`);
 // the failures again at the end, so they show even when a long log is cut
-if (failed) { console.log(`\n${failed} control(s) failed:`); for (const [s, c, what] of rows) if (s === 'FAIL') console.log(`FAIL  ${c}  ${what}`); }
+if (failed) { console.log(`\n${failed} control(s) failed:`); for (const [s, c, what] of rows) if (s === 'FAIL') console.log(`FAIL  ${c}  ${what}`); if (strayLoads.length) console.log(`\nPage loads outside fresh(), last 20 of ${strayLoads.length}:\n${strayLoads.slice(-20).join('\n')}`); }
 else console.log('\nEvery control works.');
 if (process.env.GITHUB_STEP_SUMMARY) {
   writeFileSync(process.env.GITHUB_STEP_SUMMARY, `### Click test (${arg}): ${failed ? failed + ' failed' : 'every control works'}\n\n${base}, ${rows.length} rows, ${screens} screens, ${heldTxt}, ${secs} s\n\n| Result | Control | What it did |\n|---|---|---|\n` + rows.map(r => `| ${r[0]} | ${r[1].replace(/\|/g, '/')} | ${r[2].replace(/\|/g, '/')} |`).join('\n') + '\n', { flag: 'a' });

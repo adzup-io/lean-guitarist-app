@@ -52,4 +52,24 @@ eq("23. a Course that is a select option still works", out.rows[3].product, "rhy
 eq("24. the club card is what the job sent before", { id: out.rows[0].id, order: out.rows[0].order, title: out.rows[0].title, seconds: out.rows[0].seconds, status: out.rows[0].status, video_id: out.rows[0].video_id, app_tools: out.rows[0].app_tools },
   { id: 1, order: 1, title: "Guitar Basics", seconds: 600, status: "Hosted", video_id: "v1", app_tools: ["tuner"] });
 
+// the two club lessons held by exercise
+const held = L.c2HoldLessons(L.c2Cards([
+  base({ id: 25, Exercises: "121 to 123" }), base({ id: 108, Exercises: " 121  TO 123 " }), base({ id: 26, Exercises: "124 to 127" }),
+  base({ id: 27, Exercises: "127A" }), base({ id: 110, Exercises: "127a" }), base({ id: 59, Exercises: "242 to 244" }), base({ id: 60, Exercises: "245 to 248" }),
+  base({ id: 5, Exercises: null }), base({ id: 6, Exercises: "127A", Status: { value: "Card written" } }),
+  base({ id: 75, Course: "Core Chord Formula", Exercises: "127A" })
+]).rows).map(r => [r.id, r.status]);
+eq("25. every copy of exercises 121 to 123 and 127A is held; no other card changes", held,
+  [[25, "Held"], [108, "Held"], [26, "Hosted"], [27, "Held"], [110, "Held"], [59, "Hosted"], [60, "Hosted"], [5, "Hosted"], [6, "Card written"], [75, "Hosted"]]);
+
+// one of each club lesson
+const same = o => base(Object.assign({ "Lesson title": "Open Chords", Exercises: "10 to 12", Order: "7.000" }, o));
+const one = rows => L.c2OneOfEach(L.c2HoldLessons(L.c2Cards(rows).rows)).map(r => [r.id, r.status]);
+eq("26. the lowest row of a repeated club lesson is shown, whatever order the cards come in", one([same({ id: 93, "Lesson title": " open  chords " }), same({ id: 10 }), same({ id: 200 })]),
+  [[93, "Held"], [10, "Hosted"], [200, "Held"]]);
+eq("27. another title, exercises or order is another lesson", one([same({ id: 10 }), same({ id: 11, "Lesson title": "Barre Chords" }), same({ id: 12, Exercises: "13" }), same({ id: 13, Order: "8.000" })]),
+  [[10, "Hosted"], [11, "Hosted"], [12, "Hosted"], [13, "Hosted"]]);
+eq("28. if the first card is not Hosted the next one shows; course cards are left alone", one([same({ id: 10, Status: { value: "Card written" } }), same({ id: 93 }), same({ id: 75, Course: "Core Chord Formula" }), same({ id: 76, Course: "Core Chord Formula" })]),
+  [[10, "Card written"], [93, "Hosted"], [75, "Hosted"], [76, "Hosted"]]);
+
 console.log(fails ? "\n" + fails + " FAILED" : "\nALL PASSED"); process.exit(fails ? 1 : 0);
