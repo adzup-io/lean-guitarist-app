@@ -87,10 +87,11 @@ function f9Down(p) {
    "one" and "two" stay words: "one small thing", "the two chords". */
 const F9_ONES = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(' ');
 const F9_TENS = 'twenty thirty forty fifty sixty seventy eighty ninety'.split(' ');
-const F9_NUMWORD = new RegExp('\\b(?:(' + F9_TENS.join('|') + ')(?:[- ](' + F9_ONES.slice(1, 10).join('|') + '))?|(' + F9_ONES.slice(3).join('|') + ')|(hundred))\\b', 'gi');
+const F9_NUMWORD = new RegExp('\\b(?:(?:(' + F9_ONES.slice(1, 10).join('|') + ')[- ])?(hundred)|(' + F9_TENS.join('|') + ')(?:[- ](' + F9_ONES.slice(1, 10).join('|') + '))?|(' + F9_ONES.slice(3).join('|') + '))\\b', 'gi');
 function f9Digits(t) {
-  return t.replace(F9_NUMWORD, (m, ten, one, small, hundred) => String(hundred ? 100 : small ? F9_ONES.indexOf(small.toLowerCase())
-    : (F9_TENS.indexOf(ten.toLowerCase()) + 2) * 10 + (one ? F9_ONES.indexOf(one.toLowerCase()) : 0)));
+  const at = w => w ? F9_ONES.indexOf(w.toLowerCase()) : 0;
+  return t.replace(F9_NUMWORD, (m, times, hundred, ten, one, small) => String(hundred ? (at(times) || 1) * 100 : small ? at(small)
+    : (F9_TENS.indexOf(ten.toLowerCase()) + 2) * 10 + at(one)));
 }
 /* The wording rules for a note written by the AI model. Returns '' when it may be
    shown, else the rule it broke. */
@@ -107,7 +108,8 @@ function f9NoteOk(text, p) {
   if (F9_BANNED.test(t)) return 'a banned word';
   const sentences = t.split(/[.!]+(?:\s|$)/).filter(s => s.trim()).length;
   if (sentences < 1 || sentences > 3) return sentences + ' sentences';
-  const ok = f9Allowed(p), nums = f9Digits(t).match(/\d+(?:\.\d+)?/g) || [];
+  const ok = f9Allowed(p), said = /\d/.test(p.l) ? t.split(p.l).join(' ') : t, /* the 7 in "G7" is a name, not a score */
+    nums = f9Digits(said).match(/\d+(?:\.\d+)?/g) || [];
   for (const n of nums) if (!ok[String(Math.round(Number(n)))]) return 'a number that is not in the facts: ' + n;
   if (!nums.length) return 'no number from the facts';
   if (f9Down(p) && F9_UPWORDS.test(t.replace(F9_UPSAFE, ''))) return 'says better when today is below last time';
