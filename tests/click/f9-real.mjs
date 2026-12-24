@@ -141,7 +141,7 @@ row(t === AI, 'Drill, 16 taps, the n8n job answers: its note shows under the res
 row(/written by AI/i.test(await txt('#drResult .f9-note .k')), 'and it is labelled as written by AI', await txt('#drResult .f9-note .k'));
 const sent = calls.length ? JSON.parse(calls[0].body) : {};
 row(calls.length === 1 && calls[0].auth === 'Bearer f9-click-test-token', 'One request went to n8n, with the sign-in token in the header', calls.length + ' ' + (calls[0] || {}).auth);
-row(JSON.stringify(Object.keys(sent).sort()) === '["f","id","k","l","v"]' && sent.k === 'drill' && sent.l === 'G-C' && JSON.stringify(sent.f) === JSON.stringify({ days7: 4, v: 16, ear: 0, n: 1, prev: 14, best: 14, avg: 14 }),
+row(JSON.stringify(Object.keys(sent).sort()) === '["f","id","k","l","v"]' && sent.k === 'drill' && sent.l === 'G-C' && JSON.stringify(sent.f) === JSON.stringify({ v: 16, ear: 0, n: 1, prev: 14, best: 14, avg: 14 }),
   'What was sent: the kind, the chord pair and whole numbers only (16 today, 1 earlier score, last 14, best 14, average 14, 4 practice days in 7)', calls.length ? calls[0].body : '');
 row(calls.length === 1 && !/example\.com|Test|f9-click-test@/.test(calls[0].body) && Object.values(sent.f || {}).every(Number.isInteger), 'No email, no name and no text in it');
 if (shots) await p.screenshot({ path: shots + '/f9-drill-ai-note.png', fullPage: true });

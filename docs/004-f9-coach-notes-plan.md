@@ -99,7 +99,7 @@ The app sends n8n this, and nothing else:
 
 ```json
 { "v": 1, "id": "<the measurement's id>", "k": "drill", "l": "G-C",
-  "f": { "days7": 3, "v": 25, "ear": 0, "n": 3, "prev": 22, "best": 22, "avg": 18 } }
+  "f": { "v": 25, "ear": 0, "n": 3, "prev": 22, "best": 22, "avg": 18 } }
 ```
 
 - `f9PayloadOk` is the gate. It runs on the phone before sending and again in n8n, from the same

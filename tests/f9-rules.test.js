@@ -20,16 +20,16 @@ const hist = [drill(1, "2026-12-01", "G-C", 14), drill(2, "2026-12-03", "G-C", 1
 const now = drill(9, "2026-12-08", "G-C", 25);
 const P = E.f9Payload(now, hist.concat([now]), "2026-12-08");
 eq("1. drill facts: today 25, 3 earlier scores for this pair, last 22, best 22, average 18, 3 days in the last 7",
-  P, { v: 1, id: ID(9), k: "drill", l: "G-C", f: { days7: 3, v: 25, ear: 0, n: 3, prev: 22, best: 22, avg: 18 } });
-eq("2. a first score has no prev, best or average", E.f9Payload(drill(9, "2026-12-08", "C-Em", 9), [], "2026-12-08").f, { days7: 1, v: 9, ear: 0, n: 0 });
+  P, { v: 1, id: ID(9), k: "drill", l: "G-C", f: { v: 25, ear: 0, n: 3, prev: 22, best: 22, avg: 18 } });
+eq("2. a first score has no prev, best or average", E.f9Payload(drill(9, "2026-12-08", "C-Em", 9), [], "2026-12-08").f, { v: 9, ear: 0, n: 0 });
 eq("3. counted by ear is sent as ear 1", E.f9Payload(drill(9, "2026-12-08", "G-C", 12, { by_ear: true }), [], "2026-12-08").f.ear, 1);
 const ch = [check(1, "2026-12-01", "G", 6, 3, ["A", "high E"], [], ["low E"]), check(2, "2026-12-02", "G", 6, 4, ["A"], ["B"], []), check(3, "2026-12-04", "G", 6, 6)];
 const chNow = check(9, "2026-12-08", "G", 6, 5, ["A"]);
 eq("4. chord check facts: 5 of 6 rang, 1 muted, the A string (2) fails most, last time 6, best 6, 1 clean of the latest 4",
-  E.f9Payload(chNow, ch, "2026-12-08"), { v: 1, id: ID(9), k: "chordcheck", l: "G", f: { days7: 3, strings: 6, rings: 5, muted: 1, wrong: 0, missed: 0, n: 3, weak: 2, prev: 6, best: 6, of5: 4, clean5: 1 } });
+  E.f9Payload(chNow, ch, "2026-12-08"), { v: 1, id: ID(9), k: "chordcheck", l: "G", f: { strings: 6, rings: 5, muted: 1, wrong: 0, missed: 0, n: 3, weak: 2, prev: 6, best: 6, of5: 4, clean5: 1 } });
 const st = [strum(1, "2026-12-06", 30, 48, 10, 6, 2, 80)];
 eq("5. strum facts (F8's numbers): 39 of 48 on the beat is 81%, 5 early, 3 late, 1 missed, 90 beats a minute; before 63%",
-  E.f9Payload(strum(9, "2026-12-08", 39, 48, 5, 3, 1, 90), st, "2026-12-08"), { v: 1, id: ID(9), k: "strum", l: "", f: { days7: 2, on: 39, of: 48, pct: 81, early: 5, late: 3, missed: 1, n: 1, bpm: 90, prev: 63, best: 63 } });
+  E.f9Payload(strum(9, "2026-12-08", 39, 48, 5, 3, 1, 90), st, "2026-12-08"), { v: 1, id: ID(9), k: "strum", l: "", f: { on: 39, of: 48, pct: 81, early: 5, late: 3, missed: 1, n: 1, bpm: 90, prev: 63, best: 63 } });
 eq("6. no note for a kind that saves no numbers yet (tuning, take), or for broken numbers",
   [E.f9Payload({ id: ID(9), d: "2026-12-08", k: "tuning", l: "", n: { cents: 3 } }, [], "2026-12-08"), E.f9Payload({ id: ID(9), d: "2026-12-08", k: "take", l: "", n: { s: 30 } }, [], "2026-12-08"),
     E.f9Payload(drill(9, "2026-12-08", "G-C", NaN), [], "2026-12-08"), E.f9Payload(drill(9, "2026-12-08", "A-B", 10), [], "2026-12-08"), E.f9Payload(null, [], "2026-12-08")], [null, null, null, null, null]);
@@ -104,7 +104,7 @@ eq("54. improvements: G chord 59% to 100%, strum timing 50% to 75%, G-C 16 to 24
 eq("55. the lines the player reads", imp.map(E.f9ImprovedLine), ["G chord: 59% to 100% of strings ringing since 1 December.", "Strum timing: 50% to 75% of strums on the beat since 6 December.", "G \u2194 C changes: 16 to 24 a minute since 1 December."]);
 eq("56. nothing to show with one day of scores, or none", [E.f9Improved([drill(1, "2026-12-08", "G-C", 10), drill(2, "2026-12-08", "G-C", 20)]), E.f9Improved([]), E.f9Improved(null)], [[], [], []]);
 eq("57. at most 5 lines", E.f9Improved(["G-C", "G-D", "C-D", "G-Em", "C-Em", "D-Em"].reduce((a, p, i) => a.concat([drill(20 + i, "2026-12-01", p, 10), drill(40 + i, "2026-12-08", p, 12 + i)]), [])).length, 5);
-eq("58. days practised in the last 7 counts each day once, today included", [E.f9Days7(hist, "2026-12-08"), E.f9Days7([], "2026-12-08"), E.f9Days7(hist, "2026-12-20")], [3, 1, 1]);
+yes("58. how many days a player practised is not sent: the numbers are the exercise's own scores only", !("days7" in P.f) && E.f9PayloadOk(Object.assign({}, P, { f: Object.assign({}, P.f, { days7: 3 }) })) === "unknown key days7");
 
 /* ---------- the n8n draft holds the same rules ---------- */
 const M = require("../tools/n8n/f9-coach-note.make.js");
@@ -164,12 +164,26 @@ yes("75. n8n: the app is answered before the row is saved, and a saved note skip
   order["Note passes the wording rules?"].main[0][0].node === "Send the note" && order["Send the note"].main[0].map(x => x.node).join() === "Write down the cost,Save the note" && !order["Save the note"] &&
   order["Note already saved?"].main[0][0].node === "Send the saved note" && order["Note already saved?"].main[1][0].node === "This month");
 eq("76. n8n: the AI service gets 5 seconds to answer", [wf.nodes.find(n => n.name === "Write the note (Kie)").parameters.options.timeout, M.KIE_LIMIT_MS], [5000, 5000]);
+/* a service of ours that fails ends the run as failed, after the player has an answer; everything normal ends quietly */
+const alarm = others => { try { runAll("Raise a failed service", {}, others); return ""; } catch (e) { return String(e.message); } };
+const mayNote = "May this player have a note?", cap = "Under the monthly cap?", chk = "Check the note", okReads = reads(real, [{ buyer: "b@x.com" }], []);
+const noKey = [{ statusCode: 401, body: { message: "Invalid API key" } }, { statusCode: 401, body: {} }, { statusCode: 401, body: {} }, { statusCode: 401, body: {} }];
+const timeouts = [{ error: "timeout" }, { error: "timeout" }, { error: "timeout" }, { error: "timeout" }];
+yes("91. n8n: Supabase refusing our key, timing out or failing one read raises the alarm, with no token or email in it",
+  [noKey, timeouts, okReads.slice(0, 3)].every(r => { const g = gate(me, r), a = alarm({ [mayNote]: g }); return g.why === "could not check" && /Supabase did not answer/.test(a) && !/b@x|Bearer/.test(a); }));
+yes("92. n8n: the AI service failing, or a spend that cannot be counted, raises the alarm",
+  /AI service gave no note: Credits insufficient/.test(alarm({ [mayNote]: gate(me, okReads), [cap]: { fault: "" }, [chk]: runNode(chk, { msg: "Credits insufficient" }, ctx) })) && /could not be counted/.test(alarm({ [mayNote]: gate(me, okReads), [cap]: { fault: "the AI spend this month could not be counted" } })));
+eq("93. n8n: a bad token, a non-buyer, the daily cap, a good note and a refused wording end quietly",
+  [gate(me, reads({ message: "invalid JWT" }, [], [])), gate(me, reads(real, [], [])), gate(me, reads(real, [{ buyer: "b@x.com" }], full))].map(g => alarm({ [mayNote]: g })).concat(alarm({ [mayNote]: gate(me, okReads), [cap]: { fault: "" }, [chk]: good }),
+    alarm({ [mayNote]: gate(me, okReads), [cap]: { fault: "" }, [chk]: runNode(chk, kie("You made 99 changes, wonderful. Keep going and stay clean."), ctx) })), ["", "", "", "", ""]);
+yes("94. n8n: every way out that can follow a failure ends at the alarm, and no run is kept with the player's sign-in in it",
+  wf.connections["No note"].main[0][0].node === "Raise a failed service" && wf.connections["Write down the cost"].main[0][0].node === "Raise a failed service" && wf.settings.saveDataErrorExecution === "none" && wf.settings.saveDataSuccessExecution === "none" && !!wf.settings.errorWorkflow);
 
 /* ---------- a lower score is never called progress ---------- */
 const facts = (k, l, f) => ({ v: 1, id: ID(9), k, l, f });
-const dDown = facts("drill", "G-C", { v: 20, n: 3, prev: 22, best: 25, avg: 21, days7: 3 }), dUp = facts("drill", "G-C", { v: 25, n: 3, prev: 22, best: 22, avg: 18, days7: 3 }), dLevel = facts("drill", "G-C", { v: 22, n: 3, prev: 22, best: 25, days7: 3 });
-const cDown = facts("chordcheck", "G", { strings: 6, rings: 5, muted: 1, weak: 2, n: 3, prev: 6, best: 6, days7: 3 }), cUp = facts("chordcheck", "G", { strings: 6, rings: 6, n: 3, prev: 5, best: 6, days7: 3 }), cLevel = facts("chordcheck", "G", { strings: 6, rings: 5, n: 3, prev: 5, best: 6, days7: 3 });
-const sDown = facts("strum", "", { on: 30, of: 48, pct: 63, n: 2, prev: 81, best: 81, days7: 3 }), sUp = facts("strum", "", { on: 39, of: 48, pct: 81, n: 2, prev: 63, best: 63, days7: 3 }), sLevel = facts("strum", "", { on: 39, of: 48, pct: 81, n: 2, prev: 81, best: 81, days7: 3 });
+const dDown = facts("drill", "G-C", { v: 20, n: 3, prev: 22, best: 25, avg: 21 }), dUp = facts("drill", "G-C", { v: 25, n: 3, prev: 22, best: 22, avg: 18 }), dLevel = facts("drill", "G-C", { v: 22, n: 3, prev: 22, best: 25 });
+const cDown = facts("chordcheck", "G", { strings: 6, rings: 5, muted: 1, weak: 2, n: 3, prev: 6, best: 6 }), cUp = facts("chordcheck", "G", { strings: 6, rings: 6, n: 3, prev: 5, best: 6 }), cLevel = facts("chordcheck", "G", { strings: 6, rings: 5, n: 3, prev: 5, best: 6 });
+const sDown = facts("strum", "", { on: 30, of: 48, pct: 63, n: 2, prev: 81, best: 81 }), sUp = facts("strum", "", { on: 39, of: 48, pct: 81, n: 2, prev: 63, best: 63 }), sLevel = facts("strum", "", { on: 39, of: 48, pct: 81, n: 2, prev: 81, best: 81 });
 const DOWN = "says better when today is below last time";
 eq("77. drill: 'up' and 'progress' are refused when today (20) is below last time (22), allowed when above (25) or level (22)",
   [E.f9NoteOk("You hit 20 changes on G-C today, up on last time. Keep each change clean.", dDown), E.f9NoteOk("20 changes on G-C today, solid progress. Keep each change clean.", dDown),
@@ -186,7 +200,7 @@ eq("80. a lower score said plainly passes; 'keep it up' is not a claim about the
     E.f9NoteOk("20 changes on G-C today, a new best. Keep each change clean.", dDown), E.f9NoteOk("20 changes on G-C today, 2 more than last time. Keep each change clean.", dDown)], ["", "", DOWN, DOWN]);
 eq("80a. strumming words are not claims about the score: 'up strums', 'down-up' and 'ahead of the beat' pass at 63 percent after 81",
   [E.f9NoteOk("63 percent of strums on the beat today, under last time. Watch the up strums and keep the tempo steady.", sDown), E.f9NoteOk("63 percent on the beat today. Keep the down-up motion even and do not rush ahead of the beat.", sDown)], ["", ""]);
-eq("81. a first score has no last time, so nothing is refused for it", E.f9NoteOk("9 changes on G-C today, a good start and already getting better. Keep each change clean.", facts("drill", "G-C", { v: 9, n: 0, days7: 1 })), "");
+eq("81. a first score has no last time, so nothing is refused for it", E.f9NoteOk("9 changes on G-C today, a good start and already getting better. Keep each change clean.", facts("drill", "G-C", { v: 9, n: 0 })), "");
 
 /* ---------- paid AI stops at US$10 a month, counted by the job ---------- */
 const MON = runNode("This month", {}, {});

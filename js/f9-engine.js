@@ -26,11 +26,11 @@ const F9_CHORD = /^[A-G][#b]?(?:m|maj|min|sus|dim|aug|add|[0-9]|[#b]){0,5}$/;
 const F9_STRINGS = ['low E', 'A', 'D', 'G', 'B', 'high E'];
 /* per kind: key -> [lowest, highest] (whole numbers), or a list of allowed codes */
 const F9_KEYS = {
-  drill: { v: [0, 400], ear: [0, 1], n: [0, 5000], prev: [0, 400], best: [0, 400], avg: [0, 400], days7: [0, 7] },
+  drill: { v: [0, 400], ear: [0, 1], n: [0, 5000], prev: [0, 400], best: [0, 400], avg: [0, 400] },
   chordcheck: { strings: [1, 6], rings: [0, 6], muted: [0, 6], wrong: [0, 6], missed: [0, 6], weak: [1, 6],
-    n: [0, 5000], prev: [0, 6], best: [0, 6], clean5: [0, 5], of5: [0, 5], days7: [0, 7] },
+    n: [0, 5000], prev: [0, 6], best: [0, 6], clean5: [0, 5], of5: [0, 5] },
   strum: { on: [0, 5000], of: [1, 5000], early: [0, 5000], late: [0, 5000], missed: [0, 5000], bpm: [20, 300],
-    n: [0, 5000], prev: [0, 100], best: [0, 100], pct: [0, 100], days7: [0, 7] },
+    n: [0, 5000], prev: [0, 100], best: [0, 100], pct: [0, 100] },
 };
 const F9_NEEDS = { drill: ['v', 'n'], chordcheck: ['strings', 'rings', 'n'], strum: ['on', 'of', 'pct', 'n'] };
 function f9Int(x, lo, hi) { return typeof x === 'number' && isFinite(x) && Math.floor(x) === x && x >= lo && x <= hi; }
@@ -110,13 +110,6 @@ function f9NoteOk(text, p) {
 /* Entries are the app's measurement entries (js/drill.js): {id, d, k, l, n, t, at}. */
 function f9Sort(a) { return a.slice().sort((x, y) => String(x.at || x.d).localeCompare(String(y.at || y.d))); }
 function f9AddDays(ymd, n) { const p = String(ymd).split('-').map(Number); return new Date(Date.UTC(p[0], p[1] - 1, p[2]) + n * 86400000).toISOString().slice(0, 10); }
-/* days in the 7 ending today with at least one measured exercise, today included */
-function f9Days7(all, today) {
-  const from = f9AddDays(today, -6), seen = {};
-  (all || []).forEach(e => { if (e && e.d >= from && e.d <= today) seen[e.d] = 1; });
-  seen[today] = 1;
-  return Math.min(7, Object.keys(seen).length);
-}
 function f9Pct(on, of) { return of > 0 ? Math.round(100 * on / of) : 0; }
 function f9Count(x) { return Array.isArray(x) ? x.length : (typeof x === 'number' && isFinite(x) ? Math.round(x) : 0); }
 /* entry: the measurement just saved. all: every measurement the player has on this
@@ -126,7 +119,7 @@ function f9Payload(entry, all, today) {
   if (!entry || !entry.n || typeof entry.n !== 'object') return null;
   const day = today || entry.d, n = entry.n;
   const before = f9Sort((all || []).filter(e => e && e.id !== entry.id && e.k === entry.k && e.n && typeof e.n === 'object'));
-  const f = { days7: f9Days7(all, day) };
+  const f = {};
   let label = '';
   if (entry.k === 'drill') {
     if (!isFinite(n.changes)) return null;
@@ -231,5 +224,5 @@ function f9ImprovedLine(x) {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { F9_V, F9_PAIRS, F9_STRINGS, F9_KEYS, f9PayloadOk, f9Allowed, f9NoteOk, f9Payload, f9RuleNote, f9Improved, f9ImprovedLine, f9Days7 };
+  module.exports = { F9_V, F9_PAIRS, F9_STRINGS, F9_KEYS, f9PayloadOk, f9Allowed, f9NoteOk, f9Payload, f9RuleNote, f9Improved, f9ImprovedLine };
 }

@@ -134,7 +134,7 @@
         : '<p class="f9-empty">Nothing to show yet. Play the chord drill or the chord check on two different days and your improvements show here.</p>') +
       (last ? '<p class="f9-last"><b>Your latest coach note</b> ' + h(last.text) + "</p>" : "") +
       (aiReady() ? '<div class="f9-switch ph-no-capture"><span id="f9AiLbl">AI coach notes</span><button type="button" class="f9-sw ph-no-capture" id="f9AiSw" role="switch" aria-checked="' + (aiAnswer() === "yes") + '" aria-labelledby="f9AiLbl" onclick="LGCoach.toggle()"></button></div>' +
-        '<p class="f9-small">On: the chords and your scores from the chord drill and chord check go to an AI service that writes your note, never your name, email or any sound. Off: the app writes your notes on this device.</p>' : "") +
+        '<p class="f9-small">On: the chords and your scores from the chord drill and chord check go to an AI service that writes your note, never your name, email or any sound. Off: the app writes your notes on this device. The switch is for this device only.</p>' : "") +
       '<p class="f9-small">Worked out from your scores only. Coach notes never record or send sound.</p>';
   }
 

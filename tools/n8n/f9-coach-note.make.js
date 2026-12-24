@@ -53,7 +53,6 @@ const PROMPT = [
   '- k "drill": the 1-minute chord-change drill. l is the chord pair. v = changes this minute; ear 1 = counted by the microphone; n = earlier scores for this pair; prev = the last one; best = the best one; avg = the average of the last 5.',
   '- k "chordcheck": the string-by-string chord check. l is the chord. strings = strings in the chord; rings = strings that rang; muted, wrong, missed = how many did not, and why; weak = the string that fails most often lately, as a number: 1 = low E, 2 = A, 3 = D, 4 = G, 5 = B, 6 = high E. Name that string by its letter ("the A string"), never by its number or position; n = earlier checks of this chord; prev = strings that rang last time; best = the most that rang; clean5 of of5 = fully clean checks among the latest.',
   '- k "strum": strumming with the live coach. on of of = strums on the beat; pct = that as a percentage; early, late, missed = the others; bpm = beats a minute; n = earlier runs; prev and best = earlier percentages.',
-  '- days7 = days in the last 7 with a measured exercise, today included.',
   'Answer with the note only.',
 ].join('\n');
 
@@ -98,9 +97,12 @@ const buyer = rows(rs[1]), counted = rows(rs[2]), saved = rows(rs[3]);
 /* the player is who Supabase says the token belongs to, and the reads were made for that player */
 const me = /^[0-9a-f-]{36}$/.test(String(who.id || '')) && who.id === claim.sub && String(who.email || '').toLowerCase() === claim.email;
 const note = saved && saved[0] && typeof saved[0].saved === 'string' && saved[0].saved ? saved[0].saved : null;
-const why = !me ? 'not signed in' : !buyer || !counted || !saved ? 'could not check' : !buyer.some(r => r && r.buyer) ? 'not on the buyer list'
+/* our own service failing is not the player's fault: it gets its own reason, and the last step raises it */
+const down = !buyer || !counted || !saved || !rs[0] || !(rs[0].statusCode < 500);
+const fault = down ? 'Supabase did not answer (' + [0, 1, 2, 3].map(i => (rs[i] && rs[i].statusCode) || 'no answer').join(', ') + ')' : '';
+const why = down ? 'could not check' : !me ? 'not signed in' : !buyer.some(r => r && r.buyer) ? 'not on the buyer list'
   : note ? '' : counted.filter(r => r && r.counted).length >= ${DAILY_CAP} ? 'daily cap' : '';
-return [{ json: { ok: !why, why, saved: why ? null : note, who: me ? { id: who.id } : null } }];`;
+return [{ json: { ok: !why, why, fault, saved: why ? null : note, who: me ? { id: who.id } : null } }];`;
 
 const setAside = `/* the month in Brisbane (UTC+10, no daylight saving) */
 return [{ json: { month: new Date(Date.now() + 36000000).toISOString().slice(0, 7), usd: ${RESERVE_USD}, state: 'set aside' } }];`;
@@ -113,7 +115,7 @@ const id = Number.isInteger(mine.id) ? mine.id : -1;
 const sound = id > 0 && rows.some(r => r.id === id) && rows.every(r => r.month === month && typeof r.usd === 'number' && isFinite(r.usd) && r.usd >= 0);
 const total = sound ? Math.round(rows.reduce((a, r) => a + r.usd, 0) * 1e6) / 1e6 : null;
 const why = !sound ? 'could not count the spend' : total > ${MONTH_CAP_USD} ? 'monthly cap' : '';
-return [{ json: { ok: !why, why, total, rowId: id, usd: 0, state: why || 'set aside' } }];`;
+return [{ json: { ok: !why, why, fault: sound ? '' : 'the AI spend this month could not be counted', total, rowId: id, usd: 0, state: why || 'set aside' } }];`;
 
 const ask = `const p = $('Check the numbers').first().json.payload;
 const PROMPT = ${JSON.stringify(PROMPT)};
@@ -131,11 +133,18 @@ const why = text ? f9NoteOk(text, p) : String((r.error && (r.error.message || r.
 const usage = r.usage || {};
 const credits = r.credits_consumed;
 const told = typeof credits === 'number' && isFinite(credits) && credits >= 0;
-return [{ json: { ok: !why, why, note: why ? null : text,
+return [{ json: { ok: !why, why, fault: text ? '' : 'the AI service gave no note: ' + why, note: why ? null : text,
   row: why ? null : { id: p.id, user_id: who.id, day: new Date().toISOString().slice(0, 10), kind: p.k, label: p.l, note: text, source: 'ai', model: '${MODEL} (Kie)' },
   rowId: $('Under the monthly cap?').first().json.rowId,
   usd: told ? Math.round(credits * ${CREDIT_USD} * 1e6) / 1e6 : ${RESERVE_USD}, state: (why ? 'refused: ' + why : 'sent').slice(0, 120) + (told ? '' : ' (cost not reported)'),
   tokens_in: usage.input_tokens || 0, tokens_out: usage.output_tokens || 0 } }];`;
+
+/* The player already has an answer. A failed service (Supabase, the spend count, the AI) ends the run as failed, so the
+   error handler records it. A bad sign-in, a non-buyer, a cap and a wording refusal are normal and end quietly. */
+const alarm = `const fault = n => { try { return $(n).first().json.fault || ''; } catch (e) { return ''; } };
+const faults = ['May this player have a note?', 'Under the monthly cap?', 'Check the note'].map(fault).filter(Boolean);
+if (faults.length) throw new Error('Coach note: ' + faults.join('; ').slice(0, 300) + '. The player got the note the app writes itself.');
+return [];`;
 
 const N = (id, name, type, typeVersion, x, y, parameters, extra) => Object.assign({ id, name, type, typeVersion, position: [x, y], parameters }, extra || {});
 const http = (id, name, x, y, parameters, extra) => N(id, name, 'n8n-nodes-base.httpRequest', 4.2, x, y, parameters, Object.assign({ onError: 'continueRegularOutput', alwaysOutputData: true }, extra || {}));
@@ -185,7 +194,8 @@ nodes.push(
   iff('f9-23', 'Ask the AI?', 2640, 0, '={{ $json.ok }}'),
   respond('f9-24', 'No note (monthly cap)', 2860, 200, 200, '={{ { note: null, why: $json.why } }}'),
   table('f9-25', 'Write down the cost', 3960, 200, { operation: 'update', matchType: 'allConditions',
-    filters: { conditions: [{ keyName: 'id', condition: 'eq', keyValue: '={{ $json.rowId }}' }] }, columns: cols({ usd: '={{ $json.usd }}', state: '={{ $json.state }}' }) }),
+    filters: { conditions: [{ keyName: 'id', condition: 'eq', keyValue: '={{ $json.rowId }}' }] }, columns: cols({ usd: '={{ $json.usd }}', state: '={{ $json.state }}' }) }, { alwaysOutputData: true }),
+  N('f9-26', 'Raise a failed service', 'n8n-nodes-base.code', 2, 4180, 200, { jsCode: alarm }),
 );
 /* the paid part sits to the right of the monthly cap */
 const MOVE = { 'Ask': 2860, 'Write the note (Kie)': 3080, 'Check the note': 3300, 'Note passes the wording rules?': 3520, 'No note (rules write it)': 3740, 'Send the note': 3740, 'Save the note': 3960 };
@@ -198,12 +208,14 @@ const links = [link('From the app', 'Check the numbers'), link('Check the number
   link('This month', 'Set aside the cost'), link('Set aside the cost', 'Read the month'), link('Read the month', 'Under the monthly cap?'), link('Under the monthly cap?', 'Ask the AI?'),
   link('Ask the AI?', 'Ask', 0), link('Ask the AI?', 'No note (monthly cap)', 1), link('No note (monthly cap)', 'Write down the cost'), link('Ask', 'Write the note (Kie)'), link('Write the note (Kie)', 'Check the note'),
   link('Check the note', 'Note passes the wording rules?'), link('Note passes the wording rules?', 'Send the note', 0), link('Note passes the wording rules?', 'No note (rules write it)', 1),
-  link('Send the note', 'Write down the cost'), link('Send the note', 'Save the note'), link('No note (rules write it)', 'Write down the cost')];
+  link('Send the note', 'Write down the cost'), link('Send the note', 'Save the note'), link('No note (rules write it)', 'Write down the cost'),
+  link('No note', 'Raise a failed service'), link('Write down the cost', 'Raise a failed service')];
 const connections = {};
 links.forEach(l => { const c = (connections[l.from] = connections[l.from] || { main: [] }); while (c.main.length <= l.out) c.main.push([]); c.main[l.out].push({ node: l.to, type: 'main', index: 0 }); });
 
 const workflow = { name: 'LEA112 | App - coach note (on each exercise)', nodes, connections,
-  settings: { executionOrder: 'v1', saveDataSuccessExecution: 'none', saveDataErrorExecution: 'all', executionTimeout: 20, timezone: 'Australia/Brisbane', errorWorkflow: ERROR_JOB, availableInMCP: true }, tags: [{ name: 'LEA112' }] };
+  /* no run is kept, a failed one included: it would hold the player's sign-in. The error handler keeps the reason. */
+  settings: { executionOrder: 'v1', saveDataSuccessExecution: 'none', saveDataErrorExecution: 'none', executionTimeout: 20, timezone: 'Australia/Brisbane', errorWorkflow: ERROR_JOB, availableInMCP: true }, tags: [{ name: 'LEA112' }] };
 const out = JSON.stringify(workflow, null, 2) + '\n';
 if (require.main === module) { fs.writeFileSync(path.join(__dirname, 'f9-coach-note.json'), out); console.log('wrote tools/n8n/f9-coach-note.json: ' + nodes.length + ' nodes'); }
 module.exports = { out, workflow, SHARED, PROMPT, DAILY_CAP, MONTH_CAP_USD, RESERVE_USD, CREDIT_USD, WEBHOOK_PATH, MODEL, KIE_LIMIT_MS };
