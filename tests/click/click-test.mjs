@@ -736,15 +736,17 @@ try {
     const want = []; for (let s = 0; s < 8; s++) { want.push(s); if (dirOf(s) === dirOf(s + 1)) want.push(s + 0.5); }
     return { missing: want.filter(x => !seen.has(x)), types, bad, frames: tr.length }; }; });
   const live = [];
-  for (let i = 0; i < 6; i++) {
+  // the 6 patterns, then the test's own same-way pattern in The Rock Drive's place: the half-way returns, live
+  for (const i of [0, 1, 2, 3, 4, 5, 'same']) { if (i === 'same') { await swap(true); await liveRun(2, 'same-way pairs (test only)'); await swap(false); } else await liveRun(i); }
+  async function liveRun(i, label) {
     await page.locator('#patbtn-' + i).scrollIntoViewIfNeeded(); await page.tap('#patbtn-' + i); await sleep(300);
     const r = await page.evaluate(async i => { const e = document.querySelector('#pat-' + PATTERNS[i].id + ' input[type=range]'); e.value = 60; e.dispatchEvent(new Event('input'));
       await new Promise(r => setTimeout(r, 300)); svView.trace = []; await new Promise(r => setTimeout(r, 5000)); const tr = svView.trace; svView.trace = null; return window.__svLive(svView, tr); }, i);
     await page.tap('#patbtn-' + i); await sleep(200);
-    live.push(Object.assign({ id: await page.evaluate(i => PATTERNS[i].id, i) }, r));
+    live.push(Object.assign({ id: label || await page.evaluate(i => PATTERNS[i].id, i) }, r));
   }
-  const ok = live.every(r => !r.missing.length && !r.bad.length && r.frames > 200);
-  row(ok, 'Strum: all 6 patterns playing at 60 bpm, touching or in the air at every crossing',
+  const ok = live.length === 7 && live[6].types.return > 0 && live.every(r => !r.missing.length && !r.bad.length && r.frames > 200);
+  row(ok, 'Strum: all 6 patterns and the same-way test one playing at 60 bpm, touching or in the air at every crossing',
     live.map(r => `${r.id}: ${Object.entries(r.types).map(([t, n]) => t + ' ' + n).join(', ')}` + (r.missing.length ? `, not seen ${r.missing.join(' ')}` : '') + (r.bad.length ? `, wrong ${r.bad.length}: ${r.bad.slice(0, 2).join('; ')}` : '')).join(' | '));
   { const sk = await page.evaluate(() => encodeURIComponent(songKey(SONGS[0])));
     await swap(true);   // the test's own same-way pattern, so half-way returns are seen here too
