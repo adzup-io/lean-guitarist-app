@@ -16,6 +16,8 @@ eq("5. a bump's lesson or a club lesson recommends nothing", [key({ product: "fi
 eq("6. each line is a question, with no price in it", [M.c5RecFor(ccf("Module 3")).why, M.c5RecFor(ccf("Module 4")).why].map(w => /\?$/.test(w) && !/\$/.test(w)), [true, true]);
 eq("7. https addresses pass", [M.c5Url("https://link.fastpaydirect.com/payment-link/6b0e5ba921a48a3872d2add4"), M.c5Url("  https://leanguitarist.com/club-checkout ")], ["https://link.fastpaydirect.com/payment-link/6b0e5ba921a48a3872d2add4", "https://leanguitarist.com/club-checkout"]);
 eq("8. anything else is refused", [M.c5Url("http://leanguitarist.com"), M.c5Url("javascript:alert(1)"), M.c5Url('https://x.com/"onclick=1'), M.c5Url("https://x.com/a b"), M.c5Url(""), M.c5Url(null)], ["", "", "", "", "", ""]);
-eq("8b. the Coaching Room is held at Opening soon, and nothing else is", M.C5_SOON, ["coaching-room"]);
+eq("8b. the Coaching Room and the teacher check are held, and nothing else is", M.C5_SOON, ["coaching-room", "teacher-check"]);
+eq("8c. the 4 teacher checks and Same Day Guitarist are never shown", M.C5_NEVER, ["same-day-guitarist", "teacher-check-4"]);
+eq("8d. the held teacher check has no price, date, Zoom or teacher's name in its words", [M.C5_SOON_AS["teacher-check"].name, M.C5_SOON_AS["teacher-check"].button, M.C5_SOON_AS["teacher-check"].price, /\$|\d|zoom|minute|joakim/i.test(Object.values(M.C5_SOON_AS["teacher-check"]).slice(0, 3).join(" "))], ["Personalized teacher check", "Coming soon", 0, false]);
 eq("9. the course keys are the access keys", M.C5_COURSES, ["core-chord-formula", "finger-autopilot", "rhythm-range-system"]);
 console.log(fails ? "\n" + fails + " FAILED" : "\nALL PASSED"); process.exit(fails ? 1 : 0);

@@ -279,7 +279,11 @@ const LGOnboard=(()=>{
   function tcHtml(){
     const u=uid();
     if(!u || madeFor!==u || !madeAt || typeof LGAssess==="undefined" || !LGAssess.openSingle) return "";
-    if(flag("tc_hide") || planTicks()<OB_TC_TICKS || Date.now()-madeAt < OB_TC_DAYS*86400000) return "";
+    const soon=!!(LGAssess.soon&&LGAssess.soon()); /* held at "Coming soon" (js/more.js): its own "Got it", so the real card can still show later */
+    if(flag(soon?"tc_soon":"tc_hide") || planTicks()<OB_TC_TICKS || Date.now()-madeAt < OB_TC_DAYS*86400000) return "";
+    if(soon) return '<div class="card ob-tc"><span class="k">Coming soon</span><b>'+esc(C5_SOON_AS["teacher-check"].name)+'</b>'+
+      '<small>'+esc(C5_SOON_AS["teacher-check"].line)+'</small>'+
+      '<div class="ob-rmbtns"><button class="btn ghost" type="button" onclick="obTeacherHide()">Got it</button></div></div>';
     const c=LGAssess.cfg, price=LGAssess.price?LGAssess.price():""; /* from the offers table (js/more.js); left out until it has loaded */
     return '<div class="card ob-tc"><span class="k">'+esc(c.name)+(price?' &middot; '+esc(price):'')+'</span>'+
       '<b>A week in. Want a teacher\'s eye on your playing?</b>'+
@@ -288,7 +292,7 @@ const LGOnboard=(()=>{
       '<button class="btn ghost" type="button" onclick="obTeacherHide()">Not now</button></div></div>';
   }
   function tcOpen(){ setFlag("tc_hide","opened"); LGAssess.openSingle(); if(typeof renderHome==="function") renderHome(); }
-  function tcHide(){ setFlag("tc_hide","no"); if(typeof renderHome==="function") renderHome(); }
+  function tcHide(){ setFlag(LGAssess.soon&&LGAssess.soon()?"tc_soon":"tc_hide","no"); if(typeof renderHome==="function") renderHome(); }
 
   /* ---------- the session ---------- */
   /* js/account.js calls this when the buyer check and the progress merge have passed. The
