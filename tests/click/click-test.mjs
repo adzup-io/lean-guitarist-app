@@ -2611,7 +2611,8 @@ try {
   row(/part of Core Chord Formula/.test(t) && /bought it/.test(t) && !(await p.$('#flFrame')), 'Course: a refused video address shows the course lock, not the club card', t.slice(0, 140));
   keys = ['finger-autopilot']; refuse = false; member = false;
   await show();
-  t = await txt('#t-lessons');
+  const shelfText = () => p.evaluate(() => [...document.querySelectorAll('#t-lessons .c2-shelf')].map(e => e.innerText).join(' ').replace(/\s+/g, ' ').trim());
+  t = await shelfText(); // the shelves only: the club card below them names Core Chord Formula too
   row(/Finger Autopilot/.test(t) && /0 of 1 done/.test(t) && !/Core Chord Formula/.test(t) && !/Getting started with your pick/.test(t) && !/Rhythm Range/.test(t), 'Course: a Finger Autopilot owner sees only that bump', t.slice(0, 140));
   keys = []; member = true;
   await show();
@@ -2627,7 +2628,7 @@ try {
     member = on; keys = on ? ['finger-autopilot', 'core-chord-formula'] : ['finger-autopilot'];
     await p.evaluate(async () => { await LGClub.refresh(); switchTab('lessons'); });
     for (let i = 0; i < 40 && await p.evaluate(() => LGCourse.owns('core-chord-formula')) !== on; i++) await sleep(100);
-    await sleep(300); return txt('#t-lessons');
+    await sleep(300); return shelfText();
   };
   member = false; keys = ['finger-autopilot'];
   await show();
@@ -2637,7 +2638,7 @@ try {
   t = await txt('#t-lesson');
   row(/Your downloads/.test(t) && !/Keep them forever/.test(t), 'Course: no "keep them forever" on a course that may have come with the Club', t.slice(0, 100));
   t = await clubTurn(false);
-  row(!/of 8 done/.test(t) && !/Included while/.test(t) && /Finger Autopilot/.test(t), 'Course: when the Club ends the course goes, and what they bought stays', t.slice(0, 160));
+  row(!/Core Chord Formula/.test(t) && /Finger Autopilot/.test(t), 'Course: when the Club ends the course goes, and what they bought stays', t.slice(0, 160));
 } catch (e) { row(false, 'Course shelves', String(e.message || e).split('\n')[0]); }
 
 // ---------- 13. every offer in the app (C5) ----------
