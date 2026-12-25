@@ -1,14 +1,18 @@
 name: App click test
 
 # The click test for the Lean Guitarist app (tests/click/click-test.mjs). Method: adzup-framework
-# Framework/App_Build/Live_Test_Gate.md (27 Nov 2026): nothing is called tested until every control
-# was clicked in a real browser with no script error. Four runs:
-#   1. every pull request: a local copy of the branch, served on the test machine (merge only when green)
-#   2. every Netlify preview: the preview address, reported on the pull request as "Click test (Netlify preview)"
-#   3. straight after every deploy of main: app.leanguitarist.com, once it serves the merged files
-#   4. every morning at 6am Brisbane: app.leanguitarist.com again; a failure is an item on the Adzup desk
+# Framework/App_Build/Live_Test_Gate.md. Four runs:
+#   1. every pull request: the full click test, every control clicked in a real browser, on a local copy of the
+#      branch served on the test machine (merge only when green)
+#   2. every Netlify preview: the light check of the preview address, "Screen check (Netlify preview)"
+#   3. after every deploy of main: the light check of app.leanguitarist.com, once Netlify has deployed the commit
+#   4. every morning at 6am Brisbane: the light check of app.leanguitarist.com; a failure is an item on the Adzup desk
+# The light check shows every screen once and fails on a script error; it presses no buttons. Runs 2 to 4 were the
+# full test until 25 Dec 2026: it loads the app afresh for every control, and on Netlify those loads used up a
+# month's credits, which stopped every live update. Never point the full test at a Netlify address from here.
+# A pull request that changes nothing the app serves takes [skip netlify] in its title: no preview, no live update.
 # Every run is read only: the test answers sign-in and save requests itself, so no email is sent and
-# nothing is written to Supabase. The table of controls is in each run's summary.
+# nothing is written to Supabase. The table is in each run's summary.
 
 on:
   pull_request:
@@ -49,7 +53,7 @@ jobs:
         run: node click-test.mjs local
 
   preview:
-    name: Click test (Netlify preview)
+    name: Screen check (Netlify preview)
     permissions:
       contents: read
       statuses: write
@@ -78,13 +82,13 @@ jobs:
         working-directory: .
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh api repos/${{ github.repository }}/statuses/$SHA -f state=pending -f context="Click test (Netlify preview)" -f description="Clicking every control on $PREVIEW" -f target_url="$RUN"
+        run: gh api repos/${{ github.repository }}/statuses/$SHA -f state=pending -f context="Screen check (Netlify preview)" -f description="Opening every screen of $PREVIEW" -f target_url="$RUN"
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - name: Every screen of the preview loads with no script error and every control does something
+      - name: Every screen of the preview loads with no script error (the light check, no buttons pressed)
         id: test
         run: node click-test.mjs "$PREVIEW"
       - name: Report the result on the pull request (also when an earlier step broke, so it never stays pending)
@@ -94,14 +98,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if [ "${{ steps.test.outcome }}" = "success" ]; then S=success; D="Every control works on the preview"; else S=failure; D="A control failed on the preview: see the table"; fi
-          gh api repos/${{ github.repository }}/statuses/$SHA -f state=$S -f context="Click test (Netlify preview)" -f description="$D" -f target_url="$RUN"
+          if [ "${{ steps.test.outcome }}" = "success" ]; then S=success; D="Every screen of the preview loads"; else S=failure; D="A screen failed on the preview: see the table"; fi
+          gh api repos/${{ github.repository }}/statuses/$SHA -f state=$S -f context="Screen check (Netlify preview)" -f description="$D" -f target_url="$RUN"
 
   live:
-    name: Click test (app.leanguitarist.com)
-    if: github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    name: Screen check (app.leanguitarist.com)
+    # a push marked [skip netlify] is not deployed, so there is nothing new to check
+    if: (github.event_name == 'push' && !contains(github.event.head_commit.message, '[skip netlify]')) || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
-    timeout-minutes: 60   # up to 15 of it waiting for Netlify
+    timeout-minutes: 30   # up to 15 of it waiting for Netlify
     concurrency:
       group: live
       cancel-in-progress: false
@@ -112,28 +117,40 @@ jobs:
       URL: ${{ inputs.url || 'https://app.leanguitarist.com/' }}
     steps:
       - uses: actions/checkout@v4
-      - name: Wait until app.leanguitarist.com serves this commit's app files (Netlify deploys on its own)
+      - name: Wait until Netlify has deployed this commit, then compare the live files once
         if: github.event_name == 'push'
         working-directory: .
+        # The wait asks Netlify's own list of deploys, which costs nothing. It used to download every app file
+        # up to 60 times (25 Dec 2026).
         run: |
-          files=$(ls index.html sw.js manifest.webmanifest css/*.css js/*.js)
+          API="https://api.netlify.com/api/v1/sites/leanguitar.netlify.app/deploys?per_page=30"
+          state=none
           for i in $(seq 1 60); do
+            state=$(curl -fsS --max-time 20 "$API" 2>/dev/null | jq -r --arg c "$GITHUB_SHA" '[.[] | select(.context == "production" and .commit_ref == $c)][0] | if . == null then "none" elif .skipped then "skipped" else .state end' 2>/dev/null) || state=none
+            [ -n "$state" ] || state=none
+            case "$state" in
+              ready) echo "Netlify deployed this commit (after $((i*15-15)) s)"; break ;;
+              skipped|error) echo "::error::Netlify did not deploy this commit ($state), so the live app is still the version before it. Usual cause: the month's credits are used up (app.netlify.com/projects/leanguitar/deploys)"; exit 1 ;;
+            esac
+            sleep 15
+          done
+          [ "$state" = ready ] || { echo "::error::Netlify did not deploy this commit within 15 minutes (last state: $state): app.netlify.com/projects/leanguitar/deploys"; exit 1; }
+          for try in 1 2 3; do
             stale=""
-            for f in $files; do
-              # a failed fetch (a file not on the old deploy, a network blip) only means "not yet"
+            for f in index.html sw.js manifest.webmanifest css/*.css js/*.js; do
               curl -fsS --max-time 20 "${URL}${f}?ct=${GITHUB_SHA}" -o /tmp/live 2>/dev/null || echo "fetch failed" > /tmp/live
               # Netlify adds its own snippet (PostHog) just before </body> in index.html, so that file only has to
               # start with the repo's copy up to </body>; every other file must match byte for byte
               python3 -c 'import sys; a=open(sys.argv[1],"rb").read(); b=open(sys.argv[2],"rb").read(); ok = b.startswith(a.split(b"</body>")[0]) if sys.argv[1].endswith(".html") else a == b; sys.exit(0 if ok else 1)' "$f" /tmp/live || stale="$stale $f"
             done
-            if [ -z "$stale" ]; then echo "The live app serves this commit's files (after $((i*15-15)) s)"; exit 0; fi
-            echo "Not deployed yet:$stale"; sleep 15
+            [ -z "$stale" ] && { echo "The live app serves this commit's files"; exit 0; }
+            echo "Different on the live app:$stale"; sleep 20
           done
-          echo "::error::app.leanguitarist.com did not serve this commit's files within 15 minutes: the Netlify deploy failed or is stuck (app.netlify.com/projects/leanguitar/deploys)"; exit 1
+          echo "::error::Netlify says this commit is deployed, but the live app serves other files:$stale"; exit 1
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - name: Every screen of the live app loads with no script error and every control does something (read only)
+      - name: Every screen of the live app loads with no script error (the light check, no buttons pressed)
         run: node click-test.mjs "$URL"
