@@ -168,7 +168,7 @@ const LGTCVideo=(()=>{
   const kept=who=>store("readonly",s=>s.get(who)).then(r=>r||null,()=>null);
   const drop=who=>store("readwrite",s=>s.delete(who)).catch(()=>{});
 
-  const SAY={signed_out:"Sign in again to carry on.",no_signal:"The signal dropped. Your video is still on this device.",no_camera:"We couldn't find a camera here. You can upload a video instead.",
+  const SAY={signed_out:"Sign in again to carry on.",try_later:"We couldn't check that just now. Wait a minute, then try again.",closed:"Teacher checks aren't open right now. If you've paid, email info@leanguitarist.com.",not_yours:"This video isn't on your account any more.",no_signal:"The signal dropped. Your video is still on this device.",no_camera:"We couldn't find a camera here. You can upload a video instead.",
     not_allowed:"The camera is blocked. Allow the camera and microphone for this app in your browser's settings, or upload a video instead.",camera_busy:"The camera didn't start. Close other apps that use it, then try again.",
     too_short:"That recording was too short. Try again.",no_player:"The video player didn't load. Check your connection and try again.",no_video:"The video didn't load. Check your connection and try again."};
   const words=e=>SAY[(e&&e.code)||e]||"Something didn't work. Check your connection and try again.";

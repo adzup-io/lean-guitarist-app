@@ -24,3 +24,4 @@
 .tt-foot,.tt-row{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center}.tt-foot{border-top:1px solid var(--line);margin-top:20px;padding-top:16px}.tt .tt-foot .tc-small{margin:0}
 .tt-two{display:grid;grid-template-columns:1fr 1fr;gap:28px 40px}.tt-two>*{min-width:0}
 @media(max-width:760px){.tt-two{grid-template-columns:1fr}.tt-q{grid-template-columns:1fr;gap:8px}.tt-q .btn{width:100%}}
+.tt header{position:static} /* the video needs the room */

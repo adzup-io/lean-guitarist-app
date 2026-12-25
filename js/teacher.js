@@ -69,7 +69,7 @@ const SUPABASE_ANON_KEY="sb_publishable_GYbkCWBZGaTBjsRzyVhwgA_xPHX-jPD";
   async function saveMsg(){ const c=S.c, t=c.message; clearTimeout(S.saveT); if(S.saved) return; try{ await V.rpc(sb,"tc_message_save",{p_check:c.id,p_text:t}); if(c.message===t){ S.saved=true; const e=$("ttSaved"); if(e) e.textContent="Saved"; } }catch(e){ const x=$("ttSaved"); if(x) x.textContent="Not saved yet. Check your connection."; throw e; } }
   const pick=()=>'<label class="btn ghost">Upload a video<input type="file" accept="video/*" id="ttFile" class="tc-hide"></label>';
   function drawVid(m){
-    const e=$("ttVid"), c=S.c; if(!e) return; if(S.url){ URL.revokeObjectURL(S.url); S.url=""; }
+    const e=$("ttVid"), c=S.c; if(!e) return; if($("ttSay")) $("ttSay").textContent=""; if(S.url){ URL.revokeObjectURL(S.url); S.url=""; }
     if(S.sending){ e.innerHTML='<div class="tc-bar"><i id="ttBar"></i></div><p id="ttUp" role="status">Sending your video...</p>'; return; }
     if(S.blob){ S.url=URL.createObjectURL(S.blob); e.innerHTML='<video class="tc-vid" controls playsinline></video>'+(m?bad(m):"")+'<div class="tt-row">'+btn("Use this video","use")+btn("Record again","rec","ghost")+btn("Remove","unpick","ghost")+"</div>"; e.querySelector("video").src=S.url; return; }
     if(c.reply){ e.innerHTML='<div id="ttPlay"><p><b>Ready, '+tcTime(c.reply_secs||0)+'</b></p></div><div class="tt-row">'+btn("Play it","playreply","ghost")+btn("Record again","rec","ghost")+btn(S.sure==="rm"?"Yes, remove it":"Remove","rmreply","ghost")+"</div>"; return; }

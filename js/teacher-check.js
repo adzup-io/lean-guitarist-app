@@ -197,8 +197,10 @@ const LGTeacherCheck=(()=>{
     b.addEventListener("input",e=>{ if(e.target.id==="tcName"){ const had=!!(S.pend&&S.pend.name); fill(); if(had!==!!S.pend.name) pay(); } });
     new MutationObserver(()=>{ if(shown()) show(); else if(!S.sending){ if(S.view==="check") fill(); clean(); S.view=""; } }).observe(sec,{attributes:true,attributeFilter:["class"]});
     document.addEventListener("visibilitychange",()=>{ if(!document.hidden&&shown()&&S.view==="check"&&S.until>Date.now()) paid(true); });
-    /* once signed in: is there feedback to open? */
-    let tries=0; const first=()=>{ if(uid()) load(true).then(()=>{ const h=$("t-home"); if(h&&h.classList.contains("active")&&homeHtml()&&typeof renderHome==="function") renderHome(); }); else if(++tries<60) setTimeout(first,2000); }; setTimeout(first,1500);
+    /* once signed in: is there feedback to open? And the emails' address, #teacher-check, opens this tab */
+    let tries=0, want=location.hash==="#teacher-check"; const jump=()=>{ want=false; history.replaceState(null,"",location.pathname+location.search); switchTab("tcheck"); };
+    window.addEventListener("hashchange",()=>{ if(location.hash!=="#teacher-check") return; if(uid()) jump(); else want=true; });
+    const first=()=>{ if(uid()){ if(want) return jump(); load(true).then(()=>{ const h=$("t-home"); if(h&&h.classList.contains("active")&&homeHtml()&&typeof renderHome==="function") renderHome(); }); } else if(++tries<900) setTimeout(first,2000); }; setTimeout(first,1500);
   }
   return {on,show,button,homeHtml};
 })();
