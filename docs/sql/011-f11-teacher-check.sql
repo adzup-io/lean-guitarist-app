@@ -43,7 +43,7 @@ create table if not exists public.tc_checks (
   created_at timestamptz not null default now(),
   due_at timestamptz, sent_at timestamptz, opened_at timestamptz,
   delete_after timestamptz,          -- the videos go on or after this moment
-  warned_at timestamptz,             -- the email a week before
+  mailed jsonb not null default '{}'::jsonb,   -- which emails have gone, and when
   videos_deleted_at timestamptz,
   report_reason text check (report_reason is null or char_length(report_reason) <= 500)
 );
@@ -156,7 +156,7 @@ declare me text := public.tc_teacher(); begin
   return (select coalesce(jsonb_agg(x order by x->>'sent_at' nulls first, x->>'due_at'), '[]'::jsonb) from (
     select jsonb_build_object('id', c.id, 'name', c.first_name, 'note', c.note, 'secs', c.secs, 'status', c.status, 'due_at', c.due_at, 'sent_at', c.sent_at, 'mine', coalesce(c.teacher = me, false),
       'new_replies', (select count(*) from public.tc_notes n join public.tc_replies r on r.note_id = n.id where n.check_id = c.id and r.sender = 'student')) x
-    from public.tc_checks c where c.status in ('waiting','reviewing','sent') and c.user_id is not null and (c.teacher is null or c.teacher = me) and (c.sent_at is null or c.sent_at > now() - interval '90 days')) q);
+    from public.tc_checks c where c.status in ('waiting','reviewing','sent') and c.user_id is not null and (c.teacher is null or c.teacher = me) and (c.sent_at is not null or coalesce(c.delete_after > now(), true)) and (c.sent_at is null or c.sent_at > now() - interval '90 days')) q);
 end $$;
 
 create or replace function public.tc_open(p_check uuid) returns jsonb language plpgsql security definer set search_path = '' as $$
@@ -232,6 +232,27 @@ declare c public.tc_checks; begin
   return jsonb_build_object('id', c.id, 'status', c.status, 'upload_id', c.upload_id);
 end $$;
 
+-- the student's paid check still waiting for its video, so a second try never needs a second payment
+create or replace function public.tc_waiting_upload(p_user uuid) returns uuid language sql stable security definer set search_path = '' as $$
+  select id from public.tc_checks where user_id = p_user and status = 'uploading' and coalesce(delete_after > now(), true) order by created_at limit 1 $$;
+
+-- of these payments, the ones that have not started a check
+create or replace function public.tc_unused(p_payments text[]) returns jsonb language sql stable security definer set search_path = '' as $$
+  select coalesce(jsonb_agg(x), '[]'::jsonb) from (select distinct x from unnest(p_payments) x where x <> '' and not exists (select 1 from public.tc_checks c where c.payment_id = x)) q $$;
+
+-- the emails due now. Only the n8n job can read this: it holds addresses.
+create or replace function public.tc_mail() returns jsonb language sql stable security definer set search_path = '' as $$
+  with live as (select c.*, u.email as student, (select t.name from public.tc_teachers t where t.email = c.teacher) as teacher_name from public.tc_checks c join auth.users u on u.id = c.user_id where c.videos_deleted_at is null and coalesce(c.delete_after > now(), true)),
+  due as (
+    select 'teacher_new' as kind, l.*, (select jsonb_agg(t.email) from public.tc_teachers t where t.active) as send_to from live l where l.status = 'waiting'
+    union all select 'teacher_due', l.*, case when l.teacher is not null then jsonb_build_array(l.teacher) else (select jsonb_agg(t.email) from public.tc_teachers t where t.active) end from live l where l.status in ('waiting','reviewing') and l.due_at < now() + interval '1 day'
+    union all select 'student_ready', l.*, jsonb_build_array(l.student) from live l where l.status = 'sent'
+    union all select 'student_warn', l.*, jsonb_build_array(l.student) from live l where l.status = 'sent' and l.delete_after < now() + interval '7 days')
+  select coalesce(jsonb_agg(jsonb_build_object('check', d.id, 'kind', d.kind, 'to', d.send_to, 'name', d.first_name, 'due_at', d.due_at, 'delete_after', d.delete_after, 'teacher', d.teacher_name) || case when d.kind = 'student_ready' then jsonb_build_object('message', d.message, 'comments', (select count(*) from public.tc_notes n where n.check_id = d.id), 'reply', d.r_playback_id is not null) else '{}'::jsonb end), '[]'::jsonb)
+  from due d where d.send_to is not null and not d.mailed ? d.kind $$;
+create or replace function public.tc_mailed(p_check uuid, p_kind text) returns void language sql security definer set search_path = '' as $$
+  update public.tc_checks set mailed = mailed || jsonb_build_object(p_kind, now()) where id = p_check $$;
+
 -- who may play what, for the signed link: a video id, or nothing
 create or replace function public.tc_playable(p_user uuid, p_email text, p_check uuid, p_which text) returns text language sql stable security definer set search_path = '' as $$
   select case when p_which = 'reply' then c.r_playback_id else c.playback_id end from public.tc_checks c
@@ -283,12 +304,14 @@ create or replace function public.tc_to_delete() returns jsonb language sql stab
       from public.tc_checks c where c.videos_deleted_at is null and (c.delete_after <= now() or c.user_id is null)),
     'trash', (select coalesce(jsonb_agg(jsonb_build_object('id', t.id, 'asset', t.asset_id, 'upload', t.upload_id)), '[]'::jsonb) from public.tc_trash t),
     -- paid for and never answered: never deleted quietly, always raised
-    'late', (select coalesce(jsonb_agg(c.id), '[]'::jsonb) from public.tc_checks c where c.user_id is not null and c.sent_at is null and c.status <> 'reported'
+    'late', (select coalesce(jsonb_agg(c.id), '[]'::jsonb) from public.tc_checks c where c.user_id is not null and c.sent_at is null and c.status <> 'reported' and c.delete_after is null
       and coalesce(c.due_at, c.created_at + interval '2 days') < now())) $$;
 -- called only after Mux has confirmed the videos are gone
 create or replace function public.tc_deleted(p_check uuid) returns void language sql security definer set search_path = '' as $$
   update public.tc_notes set shapes = '[]'::jsonb where check_id = p_check;
   update public.tc_checks set videos_deleted_at = now(), asset_id = null, playback_id = null, upload_id = null, r_asset_id = null, r_playback_id = null, r_upload_id = null where id = p_check $$;
+
+create or replace function public.tc_trash_done(p_id bigint) returns void language sql security definer set search_path = '' as $$ delete from public.tc_trash where id = p_id $$;
 
 -- what each function is for: the app's own list, and nothing else
 do $$ declare f record; begin

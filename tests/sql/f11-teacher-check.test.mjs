@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'; import { fileURLToPath } from 'node:url'
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..'); const db = new PGlite();
 let fails = 0; const ok = (c, m, x = '') => { console.log((c ? 'PASS ' : 'FAIL ') + m + (c || !x ? '' : '  ' + x)); if (!c) fails++; };
 await db.exec(`create role anon; create role authenticated; create role service_role bypassrls;
-create schema auth; create table auth.users(id uuid primary key);
+create schema auth; create table auth.users(id uuid primary key, email text);
 create function auth.jwt() returns jsonb language sql stable as $$ select coalesce(nullif(current_setting('request.jwt.claims', true),''),'{}')::jsonb $$;
 create function auth.uid() returns uuid language sql stable as $$ select nullif(auth.jwt()->>'sub','')::uuid $$;
 grant usage on schema auth, public to anon, authenticated, service_role; grant execute on all functions in schema auth to anon, authenticated, service_role;`);
@@ -16,7 +16,7 @@ const as = async (who, s, p) => { await db.exec(`set role ${who.role}`); await d
 const no = async (who, s, p) => { try { await as(who, s, p); return ''; } catch (e) { return e.message; } };
 const one = async (who, s, p) => { const r = (await as(who, s, p))[0]; return r && Object.values(r)[0]; };
 const U = n => '00000000-0000-0000-0000-00000000000' + n;
-await db.exec(`insert into auth.users values ('${U(1)}'),('${U(2)}'),('${U(3)}'),('${U(4)}'); insert into public.tc_teachers values ('teach@x.com','Jo',true),('other@x.com','Al',true)`);
+await db.exec(`insert into auth.users values ('${U(1)}','sam@x.com'),('${U(2)}','eve@x.com'),('${U(3)}','teach@x.com'),('${U(4)}','other@x.com'); insert into public.tc_teachers values ('teach@x.com','Jo',true),('other@x.com','Al',true)`);
 const sam = { role: 'authenticated', sub: U(1), email: 'sam@x.com' }, eve = { role: 'authenticated', sub: U(2), email: 'eve@x.com' }, T = { role: 'authenticated', sub: U(3), email: 'Teach@x.com' }, T2 = { role: 'authenticated', sub: U(4), email: 'other@x.com' }, anon = { role: 'anon' }, job = { role: 'service_role' };
 const start = 'select public.tc_start($1,$2,$3,$4,$5,$6)', S = [U(1), 'Sam', 'My G to C change', 'pay_1', true, true];
 ok(/not open yet/.test(await no(job, start, S)), 'nothing can start while it is not on sale');
@@ -63,5 +63,22 @@ const c2 = await mk(U(2), 'pay_2', 'u2'); await as(T2, 'select public.tc_open($1
 ok(await one(job, `select public.tc_playable('${U(2)}','eve@x.com',$1,'video')`, [c2]) === null && (await one(T2, 'select public.tc_queue()')).length === 0 && (await one(eve, 'select public.tc_mine()'))[0].status === 'reported', 'a reported video is hidden from everyone at once'); await db.exec(`update public.tc_checks set delete_after = now() - interval '1 minute' where id = '${c2}'`); ok((await one(job, 'select public.tc_to_delete()')).checks.some(x => x.id === c2), 'and deleted a day later');
 const c3 = await mk(U(2), 'pay_3', 'u3'); await db.exec(`update public.tc_checks set due_at = now() - interval '1 hour' where id = '${c3}'`); d = await one(job, 'select public.tc_to_delete()'); ok(d.late.join() === c3 && !d.checks.some(x => x.id === c3), 'paid and late: raised, never quietly deleted');
 await db.exec(`delete from auth.users where id = '${U(2)}'`); ok((await one(job, 'select public.tc_to_delete()')).checks.some(x => x.id === c3) && (await one(T, 'select public.tc_queue()')).every(x => x.id !== c3), 'closing the account hides the video and sends it to the clean-up');
+/* what the n8n jobs ask */
+for (const f of [`tc_waiting_upload('${U(1)}')`, `tc_unused(array['p'])`, 'tc_mail()', `tc_mailed('${U(1)}','x')`, 'tc_trash_done(1)']) ok(/permission denied/.test(await no(sam, 'select public.' + f)) && /permission denied/.test(await no(T, 'select public.' + f)) && /permission denied/.test(await no(anon, 'select public.' + f)), 'only the job may call ' + f.split('(')[0]);
+const w1 = (await one(job, start, [U(1), 'Sam', '', 'pay_w', true, true])).id; ok(await one(job, 'select public.tc_waiting_upload($1)', [U(1)]) === w1 && await one(job, 'select public.tc_waiting_upload($1)', [U(4)]) === null, 'a paid check still waiting for its video is found, and only its owner\'s');
+ok((await one(job, 'select public.tc_unused($1)', [['pay_w', 'pay_new', 'pay_new', '']])).join() === 'pay_new', 'a payment that started a check is not offered again');
+ok(!(await one(job, 'select public.tc_mail()')).some(x => x.check === w1), 'no email while a video is still uploading');
+await as(job, `select public.tc_upload_set($1,'video','uw')`, [w1]); await one(job, `select public.tc_video_ready('uw','aw','pw',60,1.78,null)`);
+const mail = async k => (await one(job, 'select public.tc_mail()')).filter(x => x.check === w1).map(x => x.kind).sort().join();
+let e = (await one(job, 'select public.tc_mail()')).filter(x => x.check === w1); ok(e.length === 1 && e[0].kind === 'teacher_new' && e[0].to.sort().join() === 'other@x.com,teach@x.com' && !/sam@/.test(JSON.stringify(e)), 'a new video: both teachers are told, without the student\'s address');
+await as(job, `select public.tc_mailed($1,'teacher_new')`, [w1]); ok(await mail() === '', 'and only once');
+await db.exec(`update public.tc_checks set due_at = now() + interval '20 hours' where id = '${w1}'`); await as(T, 'select public.tc_open($1)', [w1]);
+e = (await one(job, 'select public.tc_mail()')).filter(x => x.check === w1); ok(e.length === 1 && e[0].kind === 'teacher_due' && e[0].to.join() === 'teach@x.com', 'the day before it is due, the teacher reviewing it is reminded'); await as(job, `select public.tc_mailed($1,'teacher_due')`, [w1]);
+await as(T, save, [w1, null, 3, null, 'Nice', '[]']); await as(T, 'select public.tc_message_save($1,$2)', [w1, 'Well done']); await as(T, 'select public.tc_send($1)', [w1]);
+e = (await one(job, 'select public.tc_mail()')).filter(x => x.check === w1); ok(e.length === 1 && e[0].kind === 'student_ready' && e[0].to.join() === 'sam@x.com' && e[0].message === 'Well done' && e[0].comments === 1 && e[0].reply === false && e[0].teacher === 'Jo', 'feedback sent: the student is told, with the message', JSON.stringify(e)); await as(job, `select public.tc_mailed($1,'student_ready')`, [w1]); ok(await mail() === '', 'nothing more until near the end');
+await db.exec(`update public.tc_checks set delete_after = now() + interval '6 days' where id = '${w1}'`); ok(await mail() === 'student_warn', 'a week before the videos go, the student is told');
+await db.exec(`update public.tc_checks set delete_after = now() - interval '1 minute' where id = '${w1}'`); ok(await mail() === '', 'no email about videos that are gone');
+const w2 = await mk(U(1), 'pay_w2', 'uw2'); await as(sam, 'select public.tc_delete_video($1)', [w2]); ok((await one(T, 'select public.tc_queue()')).every(x => x.id !== w2) && !(await one(job, 'select public.tc_mail()')).some(x => x.check === w2) && !(await one(job, 'select public.tc_to_delete()')).late.includes(w2), 'a video the student deleted before the review: out of the queue, no emails, never late');
+const tr = (await one(job, 'select public.tc_to_delete()')).trash; await as(job, 'select public.tc_trash_done($1)', [tr[0].id]); ok((await one(job, 'select public.tc_to_delete()')).trash.length === tr.length - 1, 'a deleted leftover leaves the trash list');
 await db.exec(`update public.tc_teachers set active = false where email = 'teach@x.com'`); ok(/teachers only/.test(await no(T, 'select public.tc_queue()')), 'a teacher who is switched off sees nothing');
 console.log(fails ? `\n${fails} FAILED` : '\nALL PASS'); process.exit(fails ? 1 : 0);

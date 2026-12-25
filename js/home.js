@@ -57,6 +57,7 @@ function renderHome(){
     ${typeof flTodayCard==="function"?flTodayCard():""}
     ${typeof LGMore!=="undefined"?LGMore.homeHtml():""}
     ${ob?LGOnboard.lesson1Html("home"):""}
+    ${typeof LGTeacherCheck!=="undefined"?LGTeacherCheck.homeHtml():""}
     ${ob?LGOnboard.tcHtml():""}
     ${typeof rtHomeCard==="function"?rtHomeCard():""}
     ${typeof msHomeHtml==="function"?msHomeHtml(S):""}

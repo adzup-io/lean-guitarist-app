@@ -143,7 +143,7 @@ const LGMore=(()=>{
       '<div class="c5-body"><h3>'+esc(o.name)+'</h3>'+(extra||'<p>'+esc(o.line)+'</p>')+
       (tip===o.key&&!own?'<p class="c5-tip" role="status">'+(o.soon?"This one isn\'t open yet.":"Tap the button below to get it.")+'</p>':"")+
       (!own&&late(o.key)?'<p class="c5-tip c5-late" role="status">Already paid? Email us at '+esc(C5_HELP)+' before buying again.</p>':"")+
-      (own?openBtn(o):C5_SOON_AS[o.key]&&o.soon?'<p class="c5-soon">'+esc(o.button)+'</p>':o.soon?'<button class="btn c5-btn" type="button" disabled>Opening soon</button>':'<a class="btn c5-btn" href="'+esc(o.url)+'" target="_blank" rel="noopener" onclick="c5Go('+esc(JSON.stringify(o.key))+')" onauxclick="if(event.button===1)c5Go('+esc(JSON.stringify(o.key))+')">'+esc(o.button)+'</a>'+
+      (own?openBtn(o):C5_SOON_AS[o.key]&&o.soon&&typeof LGTeacherCheck!=="undefined"&&LGTeacherCheck.on()?LGTeacherCheck.button():C5_SOON_AS[o.key]&&o.soon?'<p class="c5-soon">'+esc(o.button)+'</p>':o.soon?'<button class="btn c5-btn" type="button" disabled>Opening soon</button>':'<a class="btn c5-btn" href="'+esc(o.url)+'" target="_blank" rel="noopener" onclick="c5Go('+esc(JSON.stringify(o.key))+')" onauxclick="if(event.button===1)c5Go('+esc(JSON.stringify(o.key))+')">'+esc(o.button)+'</a>'+
         (o.note?'<p class="c5-note">'+esc(o.note)+'</p>':""))+
       '</div></div>';
   }
