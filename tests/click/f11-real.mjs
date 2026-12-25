@@ -18,7 +18,7 @@ await db.exec(`create role anon; create role authenticated; create role service_
 create function auth.jwt() returns jsonb language sql stable as $$ select coalesce(nullif(current_setting('request.jwt.claims', true),''),'{}')::jsonb $$;
 create function auth.uid() returns uuid language sql stable as $$ select nullif(auth.jwt()->>'sub','')::uuid $$;
 grant usage on schema auth, public to anon, authenticated, service_role; grant execute on all functions in schema auth to anon, authenticated, service_role;`);
-await db.exec(readFileSync(join(ROOT, 'docs/sql/011-f11-teacher-check.sql'), 'utf8'));
+await db.exec(readFileSync(join(ROOT, 'docs/sql/012-f11-teacher-check.sql'), 'utf8'));
 const people = { sam: { id: U(1), email: 'sam@example.com' }, eve: { id: U(2), email: 'eve@example.com' }, jo: { id: U(3), email: 'jo@example.com' } };
 for (const p of Object.values(people)) await db.query('insert into auth.users values ($1,$2)', [p.id, p.email]);
 await db.query(`insert into public.tc_teachers values ('jo@example.com','Jo',true)`);

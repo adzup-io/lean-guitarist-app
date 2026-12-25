@@ -46,7 +46,7 @@ stand-ins for Mux, GoHighLevel, Resend and sign-in. It is not part of the pull r
 | Teacher's page | `teacher.html`, `js/teacher.js` |
 | The review screen both use | `js/tc-review.js`, `css/tc-review.css` |
 | Filming, uploading, playing | `js/tc-video.js` |
-| Tables, rules, who may do what | `docs/sql/011-f11-teacher-check.sql` (**not run yet**) |
+| Tables, rules, who may do what | `docs/sql/012-f11-teacher-check.sql` (**not run yet**) |
 | Three n8n jobs: videos, clean-up, emails | `tools/n8n/f11-teacher-check.make.js` writes the `.json`. In n8n since 25 December 2026, unpublished: `WgKVMlAFlpNbpjNG`, `v2oLLADQ6nPGCOVJ`, `QI5NVwNow7SClmbt` |
 
 - The app reads no table directly. It calls `tc_` functions that check who is asking; only n8n's server key can start

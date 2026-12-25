@@ -1,4 +1,4 @@
-// F11 database test: runs docs/sql/011-f11-teacher-check.sql in an in-memory Postgres (PGlite) and checks who can do what.
+// F11 database test: runs docs/sql/012-f11-teacher-check.sql in an in-memory Postgres (PGlite) and checks who can do what.
 //   cd tests/sql && npm i && node f11-teacher-check.test.mjs
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync } from 'node:fs'; import { fileURLToPath } from 'node:url'; import { dirname, join } from 'node:path';
@@ -9,7 +9,7 @@ create schema auth; create table auth.users(id uuid primary key, email text);
 create function auth.jwt() returns jsonb language sql stable as $$ select coalesce(nullif(current_setting('request.jwt.claims', true),''),'{}')::jsonb $$;
 create function auth.uid() returns uuid language sql stable as $$ select nullif(auth.jwt()->>'sub','')::uuid $$;
 grant usage on schema auth, public to anon, authenticated, service_role; grant execute on all functions in schema auth to anon, authenticated, service_role;`);
-const sql = readFileSync(join(ROOT, 'docs', 'sql', '011-f11-teacher-check.sql'), 'utf8');
+const sql = readFileSync(join(ROOT, 'docs', 'sql', '012-f11-teacher-check.sql'), 'utf8');
 await db.exec(sql); await db.exec(sql); const chk = (await db.query(sql.slice(sql.lastIndexOf('select (select count(*) from pg_class')))).rows[0];
 ok(Number(chk.tables) === 6 && Number(chk.app_functions) === 14 && chk.on_sale === false, 'the SQL runs twice; its own check: 6 tables, 14 app functions, not on sale', JSON.stringify(chk));
 const as = async (who, s, p) => { await db.exec(`set role ${who.role}`); await db.query(`select set_config('request.jwt.claims', $1, false)`, [JSON.stringify(who)]); try { return (await db.query(s, p)).rows; } finally { await db.exec('reset role'); } };

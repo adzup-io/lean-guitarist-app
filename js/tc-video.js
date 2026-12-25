@@ -2,7 +2,7 @@
    Used by the student's screens (js/teacher-check.js) and the teacher's page (teacher.html, js/teacher.js).
 
      LGTCVideo.api(sb, body)        one call to the n8n job, with the person's own sign-in
-     LGTCVideo.rpc(sb, name, args)  one database function (docs/sql/011-f11-teacher-check.sql)
+     LGTCVideo.rpc(sb, name, args)  one database function (docs/sql/012-f11-teacher-check.sql)
      LGTCVideo.send(blob, url, onShare, signal)   uploads in pieces and carries on after a lost signal
      LGTCVideo.play(video, url)     plays Mux's stream (iPhone and Mac by themselves, others through hls.js)
      LGTCVideo.length(file)         seconds, or null when this browser can't tell

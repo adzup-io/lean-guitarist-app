@@ -9,7 +9,7 @@
    gone in 24 hours) and every email goes to Resend's test inbox. No key is in this file: the credentials
    are named, and the Mux ones have no id until Cliff has made the account.
    The webhook's address is public. The lock is the person's own sign-in, checked by Supabase, then the
-   database's rules (docs/sql/011-f11-teacher-check.sql). Mux's messages are checked by their signature. */
+   database's rules (docs/sql/012-f11-teacher-check.sql). Mux's messages are checked by their signature. */
 const fs = require('fs'), path = require('path');
 const LIVE = false;
 const SUPABASE = 'https://xoyatbnihfnbovnstewu.supabase.co', ANON = 'sb_publishable_GYbkCWBZGaTBjsRzyVhwgA_xPHX-jPD';
