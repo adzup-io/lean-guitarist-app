@@ -100,7 +100,7 @@ function c0OrderId(details) {
 }
 /* The four printables. Sold on their own they give just the printable, never the app (Cliff, 25 Dec 2026:
    "a printable gives just the printable. The app comes with any course or the Club."). */
-const C0_PRINTABLES = ['sore-finger-survival-kit', 'daily-practice-tracker', 'campfire-ready-checklist', 'strumming-pattern-guide'];
+const C0_PRINTABLES = ['sore-finger-survival-kit', 'daily-practice-tracker', 'campfire-ready-checklist', 'strumming-pattern-guide', 'lg-printables'];
 /* The printable's own name, or the name of its access offer ("Sore Finger Survival Kit access (buyers)"). */
 function c0IsPrintable(key) {
   return C0_PRINTABLES.some(p => key === p || key === p + '-access' || key === p + '-access-buyers');
