@@ -1,6 +1,6 @@
 /* Core Chord Formula Toolkit - offline service worker */
 /* NOTE: bump CACHE on every deploy that changes a precached asset. */
-const CACHE = "ccf-toolkit-v57";
+const CACHE = "ccf-toolkit-v58";
 
 /* Filled in on Netlify at every deploy by tools/stamp-build.js; always empty in the repo.
    BUILD is also in index.html (<meta name="app-build">) and added to CACHE there.

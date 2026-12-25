@@ -22,7 +22,7 @@ function playChordName(name){ ensureAudio(); const t=ctx.currentTime; chordNoteF
 
 function renderSongbook(){
   const el=document.getElementById("sbList"); if(!el) return;
-  let h='<div class="sbsectlbl">Ready to play (public domain)</div>';
+  let h='<div class="sbsectlbl">Ready to play: old songs</div>';
   SB_SONGS.forEach((s,i)=>{ h+='<button class="sbcard" onclick="openPD('+i+')"><div><div class="t">'+esc(s.title)+'</div><div class="a">'+esc(s.author||"")+'</div></div><span class="k">'+esc(s.key||"")+((typeof smTuneFor==="function"&&smTuneFor(s.title))?'<span class="tunetag">&#9835; Tune</span>':'')+'</span></button>'; });
   el.innerHTML=h;
 }
