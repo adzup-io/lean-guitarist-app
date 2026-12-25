@@ -1,0 +1,23 @@
+/* F9: the coach note under an exercise's result, and "what your coach has seen improve". */
+.f9-note{margin-top:14px;padding:12px 14px;border-left:4px solid #048c0d;background:#f3f8f3;border-radius:8px;text-align:left}
+.f9-note .k{margin-bottom:4px}
+.f9-note .f9-text{margin:0;font-size:15px;line-height:1.45;color:#141414}
+.f9-note .f9-wait{margin-top:6px;font-style:italic}
+.f9-improve{margin-top:16px}
+.f9-improve h3{margin:2px 0 8px;font-size:18px}
+.f9-list{margin:0 0 8px;padding-left:20px}
+.f9-list li{margin:4px 0;line-height:1.4}
+.f9-empty,.f9-last{margin:0 0 8px;line-height:1.45}
+.f9-last b{display:block;font-size:13px;color:#6b6258;font-weight:700}
+.f9-small{margin:0;font-size:12.5px;color:#6b6258}
+.f9-ask{margin-top:10px;padding:12px 14px;border:1px solid var(--line,#e3ddd6);border-radius:8px;text-align:left}
+.f9-ask p{margin:0 0 10px;font-size:14px;line-height:1.45}
+.f9-btns{display:flex;gap:10px}
+.f9-btns .btn{flex:1;justify-content:center}
+.f9-switch{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:12px 0 6px;font-size:15px}
+.f9-sw{width:44px;height:26px;border-radius:999px;border:none;background:#c9c2b8;position:relative;flex:0 0 auto;padding:0}
+.f9-sw::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:left .15s}
+.f9-sw[aria-checked="true"]{background:var(--green,#048c0d)}
+.f9-sw[aria-checked="true"]::after{left:21px}
+.f9-sw:focus-visible{outline:3px solid var(--blue,#1a5fb4);outline-offset:2px}
+.f9-small+.f9-small{margin-top:6px}
