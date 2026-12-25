@@ -68,4 +68,15 @@ eq("28. an app email with no purchases of its own", m.get("new@x.com"), ["core-c
 eq("29. no purchases anywhere: no entry", m.has("none@x.com"), false);
 eq("30. the order email keeps its own", m.get("order@x.com"), ["core-chord-formula", "finger-autopilot"]);
 
+/* A printable on its own does not open the app (Cliff, 25 Dec 2026) */
+const only = (text, keys) => L.c0PrintablesOnly(text, keys);
+eq("31. one printable, or all four in separate orders: printables only", [only("Sore Finger Survival Kit", ["sore-finger-survival-kit"]), only("Sore Finger Survival Kit, Daily Practice Tracker, Campfire Ready Checklist, Strumming Pattern Guide @ $58", [])], [true, true]);
+eq("32. two printables in one order, with prices", only("Daily Practice Tracker @ $37 + Campfire Ready Checklist ($49)", []), true);
+eq("33. the access offer's name counts as the printable", [only("Sore Finger Survival Kit access", []), only("Daily Practice Tracker access (buyers)", [])], [true, true]);
+eq("34. a printable and a course: keeps the app, in one order or two", [only("Core Chord Formula + Sore Finger Survival Kit", []), only("Sore Finger Survival Kit, Core Chord Formula", []), only("Sore Finger Survival Kit", ["core-chord-formula", "sore-finger-survival-kit"])], [false, false, false]);
+eq("35. a refunded course still on the record: as before, they keep the app", only("Core Chord Formula, Sore Finger Survival Kit", ["sore-finger-survival-kit"]), false);
+eq("36. every course, coaching and Same Day Guitarist: not printables", ["Core Chord Formula", "CCF - Core Chord Formula ($9FE)", "Finger Autopilot", "Rhythm Range System @ $12", "Same Day Guitarist", "1 on 1 coaching"].map(x => only(x, [])), [false, false, false, false, false, false]);
+eq("37. no name, or a name we do not know: as before, they keep the app", [only("", []), only(null, null), only("Something New", []), only("Sore Finger Survival Kit Plus Course", []), only("Sore Finger Survival Kit, Something New", [])], [false, false, false, false, false]);
+eq("38. a Club payment on the record: as before, buying a printable takes nothing away", [only("Lean Guitarist Club @ $57", []), only("Lean Guitarist Club @ $57, Sore Finger Survival Kit", ["sore-finger-survival-kit"])], [false, false]);
+
 console.log(fails ? `\n${fails} FAILED` : "\nALL PASSED"); process.exit(fails ? 1 : 0);
