@@ -30,8 +30,12 @@ traps live in that playbook and in `Framework/App_Build/Live_Test_Gate.md`.
 ## The checks on every pull request
 
 - **Unit tests** (`node tests/<name>.test.js`, each exits 1 on a failure): the workflow "App unit tests".
-- **Click test, local copy**: `tests/click/click-test.mjs`, the workflow "App click test". It also
-  runs on each Netlify preview, after every deploy of `main` and every morning on the live app.
+- **Click test, local copy**: `tests/click/click-test.mjs`, the workflow "App click test". Each
+  Netlify preview, the live app after every deploy of `main`, and the live app every morning get
+  only its light check (every screen shown once, no buttons pressed). Never run the full test
+  against a Netlify address: it uses up the credits every live update needs (25 Dec 2026).
+- A pull request that changes nothing the app serves takes `[skip netlify]` in its title: Netlify
+  then builds no preview, and no live update (15 credits) once merged.
 - `main` requires both to pass, takes pull requests only and refuses forced pushes.
 
 ## Rules for a change
