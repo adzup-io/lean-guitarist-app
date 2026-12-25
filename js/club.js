@@ -194,9 +194,9 @@ function clubDate(d){ return d.getDate()+" "+CLUB_MONTHS[d.getMonth()]+" "+d.get
 function clubLine(){
   const end=LGClub.endDate(), st=LGClub.status();
   if(!LGClub.isMember()){
-    if(LGClub.isFounder()&&LGClub.isGranted()) return "You're a founding member: the app is free for you. Joakim's lesson library is open for you."; /* FD */
-    if(LGClub.isGranted()) return "Joakim's lesson library is open for you."; /* FD */
-    if(LGClub.isFounder()) return "You're a founding member: the app is free for you. Joakim's lesson library is a paid upgrade."; /* FD */
+    if(LGClub.isFounder()&&LGClub.isGranted()) return "You're a founding member: the app is free for you. The full lesson library is open for you."; /* FD */
+    if(LGClub.isGranted()) return "The full lesson library is open for you."; /* FD */
+    if(LGClub.isFounder()) return "You're a founding member: the app is free for you. The full lesson library is a paid upgrade."; /* FD */
     if(end && end<=new Date()) return "Your Lean Guitarist Club membership ended on "+clubDate(end)+".";
     return "You're not in the Lean Guitarist Club yet.";
   }
