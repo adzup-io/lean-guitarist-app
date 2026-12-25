@@ -78,5 +78,6 @@ eq("35. a refunded course still on the record: as before, they keep the app", on
 eq("36. every course, coaching and Same Day Guitarist: not printables", ["Core Chord Formula", "CCF - Core Chord Formula ($9FE)", "Finger Autopilot", "Rhythm Range System @ $12", "Same Day Guitarist", "1 on 1 coaching"].map(x => only(x, [])), [false, false, false, false, false, false]);
 eq("37. no name, or a name we do not know: as before, they keep the app", [only("", []), only(null, null), only("Something New", []), only("Sore Finger Survival Kit Plus Course", []), only("Sore Finger Survival Kit, Something New", [])], [false, false, false, false, false]);
 eq("38. a Club payment on the record: as before, buying a printable takes nothing away", [only("Lean Guitarist Club @ $57", []), only("Lean Guitarist Club @ $57, Sore Finger Survival Kit", ["sore-finger-survival-kit"])], [false, false]);
+eq("39. the printables funnel's own name, used when the order cannot be read: a printable", [only("LG printables", ["lg-printables"]), only("LG printables, Core Chord Formula", []), only("LG printables, Something New", [])], [true, false, false]);
 
 console.log(fails ? `\n${fails} FAILED` : "\nALL PASSED"); process.exit(fails ? 1 : 0);
