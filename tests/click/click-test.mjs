@@ -16,7 +16,7 @@
 //
 // On an address it is the light check: the app is loaded three times (signed in, signed out, and once for the
 // service worker), every screen is shown once and a script error fails it; it presses no buttons. The full
-// test loads the app afresh for every control, and on Netlify those loads used up a month's credits, which stops
+// test loads the app afresh for every control, and on Netlify those loads used up about half of a month's credits, which stops
 // every live update (25 Dec 2026). CT_CLICK=1 clicks every control on an address: only when Cliff asks for it.
 //
 // Read only everywhere: the requests that would send a sign-in email or write to Supabase are
