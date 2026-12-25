@@ -26,11 +26,12 @@ let nodes, links, x;
 const add = (name, type, v, parameters, extra) => { nodes.push(Object.assign({ id: 'n' + (nodes.length + 1), name, type: 'n8n-nodes-base.' + type, typeVersion: v, position: [(x = x + 1) * 220, (extra && extra.y) || 0], parameters }, extra && extra.more)); return name; };
 const link = (a, b, out = 0) => { const m = (links[a] = links[a] || { main: [] }).main; while (m.length <= out) m.push([]); m[out].push({ node: b, type: 'main', index: 0 }); };
 const chain = (...n) => n.reduce((a, b) => (link(a, b), b));
+/* n8n cuts a thrown message at a colon and a space, so no message here has one */
 const code = (name, jsCode, y) => add(name, 'code', 2, { jsCode }, { y });
 const http = (name, method, url, cred, o = {}) => add(name, 'httpRequest', 4.2, Object.assign({ method, url }, cred ? { authentication: 'genericCredentialType', genericAuthType: Object.keys(cred)[0] } : {},
   o.headers ? { sendHeaders: true, headerParameters: { parameters: Object.entries(o.headers).map(([name, value]) => ({ name, value })) } } : {},
   o.body ? { sendBody: true, specifyBody: 'json', jsonBody: o.body } : {}, { options: { timeout: 20000, response: { response: { fullResponse: true, neverError: true, ...(o.text ? { responseFormat: 'text' } : {}) } } } }),
-  { y: o.y, more: Object.assign({ onError: 'continueRegularOutput' }, o.retry ? { retryOnFail: true, maxTries: 3, waitBetweenTries: 2000 } : {}, cred ? { credentials: cred } : {}) });
+  { y: o.y, more: Object.assign({ onError: 'continueRegularOutput' }, cred ? { credentials: cred } : {}) });
 const rpc = (name, y) => http(name, 'POST', `={{ '${SUPABASE}/rest/v1/rpc/' + $json.fn }}`, C.sb, { body: '={{ JSON.stringify($json.args) }}', y });
 const iff = (name, left, y) => add(name, 'if', 2.2, { conditions: { options: { caseSensitive: true, leftValue: '', typeValidation: 'loose', version: 2 }, combinator: 'and', conditions: [{ id: 'c' + nodes.length, leftValue: `={{ ${left} }}`, rightValue: true, operator: { type: 'boolean', operation: 'true', singleValue: true } }] }, options: {} }, { y });
 const answer = (name, y) => add(name, 'respondToWebhook', 1.1, { respondWith: 'json', responseBody: '={{ JSON.stringify($json.body) }}', options: { responseCode: '={{ $json.status }}', responseHeaders: { entries: [{ name: 'Cache-Control', value: 'no-store' }] } } }, { y });
@@ -72,18 +73,18 @@ if (q.action === 'start' && r.body) return [{ json: { next: 'upload', check: r.b
 return [{ json: { next: 'pay' } }];`);
   iff('Look for a payment?', "$json.next === 'pay'");
   const G = { Accept: 'application/json', Version: '2021-07-28' }, y = -200;
-  http('Find the student in GHL', 'POST', 'https://services.leadconnectorhq.com/contacts/search', C.ghl, { y, retry: true, headers: G, body: `={{ JSON.stringify({ locationId: '${LOC}', pageLimit: 5, filters: [{ field: 'email', operator: 'eq', value: $('Check the request').first().json.email }] }) }}` });
+  http('Find the student in GHL', 'POST', 'https://services.leadconnectorhq.com/contacts/search', C.ghl, { y, headers: G, body: `={{ JSON.stringify({ locationId: '${LOC}', pageLimit: 5, filters: [{ field: 'email', operator: 'eq', value: $('Check the request').first().json.email }] }) }}` });
   code('Pick the student', HELP + `const r = read($input.first().json), q = $('Check the request').first().json;
 const c = ((r.body && r.body.contacts) || []).find(k => String(k.email || '').trim().toLowerCase() === q.email);
 return [{ json: { contactId: c ? c.id : 'none', fault: r.ok ? '' : 'GHL contacts answered ' + r.code } }];`, y);
-  http('Read their payments', 'GET', `={{ 'https://services.leadconnectorhq.com/payments/transactions?altId=${LOC}&altType=location&limit=100&paymentMode=${LIVE ? 'live' : 'test'}&contactId=' + encodeURIComponent($json.contactId) }}`, C.ghl, { y, retry: true, headers: G });
+  http('Read their payments', 'GET', `={{ 'https://services.leadconnectorhq.com/payments/transactions?altId=${LOC}&altType=location&limit=100&paymentMode=${LIVE ? 'live' : 'test'}&contactId=' + encodeURIComponent($json.contactId) }}`, C.ghl, { y, headers: G });
   code('Paid orders', HELP + `const r = read($input.first().json), p = $('Pick the student').first().json;
 const fault = p.fault || (r.ok || p.contactId === 'none' ? '' : 'GHL payments answered ' + r.code);
 /* only money that arrived and was not given back, in the right mode */
 const ids = [...new Set(((r.body && r.body.data) || []).filter(t => p.contactId !== 'none' && t.contactId === p.contactId && t.status === 'succeeded' && !!t.liveMode === ${LIVE}
   && Number(t.amountRefunded || 0) === 0 && t.entityType === 'order' && t.entityId).map(t => t.entityId))];
 return (ids.length ? ids : ['none']).map(id => ({ json: { id, fault } }));`, y);
-  http('Read each order', 'GET', `={{ 'https://services.leadconnectorhq.com/payments/orders/' + $json.id + '?altId=${LOC}&altType=location' }}`, C.ghl, { y, retry: true, headers: G });
+  http('Read each order', 'GET', `={{ 'https://services.leadconnectorhq.com/payments/orders/' + $json.id + '?altId=${LOC}&altType=location' }}`, C.ghl, { y, headers: G });
   code('Orders for a teacher check', HELP + `const asked = $('Paid orders').all().map(i => i.json), got = $input.all().map(i => read(i.json));
 const fault = asked[0].fault || (asked[0].id === 'none' || got.every(r => r.ok) ? '' : 'GHL orders answered ' + got.map(r => r.code).join(', '));
 const has = o => { const s = JSON.stringify(o || {}); return s.includes('${PRODUCT}') && s.includes('${PRICE}'); };
@@ -118,7 +119,7 @@ return out(200, { ok: true, id: m.args.p_check, upload: m.url });`);
 if (!t) return down('The play link could not be signed');
 return out(200, { ok: true, url: 'https://stream.mux.com/' + p + '.m3u8?token=' + t });`, 200);
   answer('Answer', 400);
-  code('Raise a fault', `const f = $input.first().json.fault; if (f) throw new Error('Teacher check: ' + f); return [];`, 400);
+  code('Raise a fault', `const f = $input.first().json.fault; if (f) throw new Error('Teacher check - ' + String(f).replace(/:(\\s|$)/g, ' - ')); return [];`, 400);
   chain('Request from the app', 'Check the sign-in', 'Check the request', 'Can we go on?', 'Ask the database', 'What next', 'Look for a payment?', 'Find the student in GHL', 'Pick the student', 'Read their payments', 'Paid orders', 'Read each order', 'Orders for a teacher check', 'Which are unused', 'Is it paid?', 'Start a check?', 'Start the check', 'Started', 'Upload?', 'Make the upload address', 'Address made', 'Address there?', 'Keep the upload id', 'Upload answer', 'Answer', 'Raise a fault');
   link('Can we go on?', 'Answer', 1); link('Look for a payment?', 'Upload?', 1); link('Start a check?', 'Answer', 1); link('Address there?', 'Answer', 1); link('Upload?', 'Sign a play link?', 1); link('Sign a play link?', 'Sign the link'); link('Sign a play link?', 'Answer', 1); chain('Sign the link', 'Link answer', 'Answer');
 
@@ -144,7 +145,7 @@ return [{ json: { next: 'save', fn: 'tc_video_ready', args: { p_upload: upload, 
   rpc('Save the video', z);
   code('Saved', HELP + `const r = read($input.first().json); /* anything but a 200 makes Mux send it again */
 return r.ok ? out(200, { ok: true }) : down('tc_video_ready answered ' + r.code + ' ' + r.why);`, z);
-  answer('Answer Mux', z); code('Raise a Mux fault', `const f = $input.first().json.fault; if (f) throw new Error('Teacher check, Mux message: ' + f); return [];`, z);
+  answer('Answer Mux', z); code('Raise a Mux fault', `const f = $input.first().json.fault; if (f) throw new Error('Teacher check, Mux message - ' + String(f).replace(/:(\\s|$)/g, ' - ')); return [];`, z);
   chain('Message from Mux', 'Read the message', 'Work out the signature', 'Really from Mux?', 'Something to save?', 'Save the video', 'Saved', 'Answer Mux', 'Raise a Mux fault'); link('Something to save?', 'Answer Mux', 1);
 });
 
@@ -153,7 +154,7 @@ const cleanup = job('LEA112 | App - teacher check: delete old videos (hourly) DR
   add('Every hour', 'scheduleTrigger', 1.2, { rule: { interval: [{ field: 'hours', hoursInterval: 1, triggerAtMinute: 20 }] } });
   code('Ask what must go', `return [{ json: { fn: 'tc_to_delete', args: {} } }];`);
   rpc('What must go');
-  code('One line each', HELP + `const r = read($input.first().json); if (!r.ok) throw new Error('Teacher check clean-up: the database answered ' + r.code);
+  code('One line each', HELP + `const r = read($input.first().json); if (!r.ok) throw new Error('Teacher check clean-up - the database answered ' + r.code);
 const L = [], put = (kind, id, owner) => { if (id && /^[A-Za-z0-9]{6,80}$/.test(id)) L.push({ json: { kind, id, owner, method: kind === 'asset' ? 'DELETE' : 'PUT', url: 'https://api.mux.com/video/v1/' + (kind === 'asset' ? 'assets/' + id : 'uploads/' + id + '/cancel') } }); };
 for (const c of r.body.checks) { c.assets.forEach(a => put('asset', a, 'c' + c.id)); if (!c.assets.length) c.uploads.forEach(u => put('upload', u, 'c' + c.id)); if (!c.assets.length && !c.uploads.length) L.push({ json: { kind: 'none', id: '', owner: 'c' + c.id, method: 'GET', url: 'https://api.mux.com/video/v1/uploads?limit=1' } }); }
 for (const t of r.body.trash) { if (t.asset) put('asset', t.asset, 't' + t.id); else put('upload', t.upload, 't' + t.id); }
@@ -164,15 +165,15 @@ return L;`);
 const asked = $('One line each').all().map(i => i.json), got = $input.all().map(i => i.json), owners = {};
 asked.forEach((a, n) => { const s = got[n] && got[n].statusCode, ok = a.kind === 'asset' ? [200, 204, 404].includes(s) : a.kind === 'upload' ? [200, 201, 403, 404].includes(s) : s === 200; owners[a.owner] = (owners[a.owner] !== false) && ok; });
 const done = Object.entries(owners).filter(o => o[1]);
-if (!done.length && asked.length) throw new Error('Teacher check clean-up: nothing could be deleted at Mux. It tries again next hour.');
+if (!done.length && asked.length) throw new Error('Teacher check clean-up - nothing could be deleted at Mux. It tries again next hour.');
 return done.map(([o]) => ({ json: o[0] === 'c' ? { fn: 'tc_deleted', args: { p_check: o.slice(1) } } : { fn: 'tc_trash_done', args: { p_id: Number(o.slice(1)) } } }));`);
   rpc('Record it');
   code('Raise what failed', `const n = $('What is gone').all().length, bad = $input.all().filter(i => ![200, 204].includes(i.json.statusCode)).length;
 const all = new Set($('One line each').all().map(i => i.json.owner)).size;
-if (bad || n < all) throw new Error('Teacher check clean-up: ' + (all - n + bad) + ' of ' + all + ' could not be deleted. It tries again next hour.'); return [];`);
+if (bad || n < all) throw new Error('Teacher check clean-up - ' + (all - n + bad) + ' of ' + all + ' could not be deleted. It tries again next hour.'); return [];`);
   chain('Every hour', 'Ask what must go', 'What must go', 'One line each', 'Delete it at Mux', 'What is gone', 'Record it', 'Raise what failed');
   code('Late reviews, once a day', HELP + `const r = read($input.first().json), h = new Date(Date.now() + 36000000).getUTCHours();
-if (h === 8 && r.ok && r.body.late.length) throw new Error('Teacher check: ' + r.body.late.length + ' paid review(s) are late: ' + r.body.late.join(', ')); return [];`, 240);
+if (h === 8 && r.ok && r.body.late.length) throw new Error('Teacher check - ' + r.body.late.length + ' paid review(s) are late, numbers ' + r.body.late.join(', ')); return [];`, 240);
   link('What must go', 'Late reviews, once a day');
 });
 
@@ -182,7 +183,7 @@ const emails = job('LEA112 | App - teacher check: emails (every 10 min) DRAFT, o
   code('Ask what is due', `return [{ json: { fn: 'tc_mail', args: {} } }];`);
   rpc('Emails due');
   code('Write them', HELP + `const LIVE = ${LIVE}; /* false: every email goes to Resend's test inbox, never to a person */
-const r = read($input.first().json); if (!r.ok) throw new Error('Teacher check emails: the database answered ' + r.code);
+const r = read($input.first().json); if (!r.ok) throw new Error('Teacher check emails - the database answered ' + r.code);
 const E = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const day = d => new Date(d).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'America/New_York' });
 const clean = s => String(s || '').replace(/[\\r\\n]+/g, ' ').trim();
@@ -198,11 +199,11 @@ return r.body.map(m => {
 });`);
   http('Send it', 'POST', 'https://api.resend.com/emails', C.resend, { headers: { 'Idempotency-Key': '={{ $json.idem }}' }, body: '={{ JSON.stringify($json.body) }}' });
   code('Which went', `const w = $('Write them').all().map(i => i.json), sent = $input.all().map((i, n) => ({ ok: [200, 201].includes(i.json.statusCode), m: w[n] })).filter(s => s.ok);
-if (!sent.length && w.length) throw new Error('Teacher check emails: none of ' + w.length + ' could be sent. It tries again in 10 minutes.');
+if (!sent.length && w.length) throw new Error('Teacher check emails - none of ' + w.length + ' could be sent. It tries again in 10 minutes.');
 return sent.map(s => ({ json: { fn: 'tc_mailed', args: { p_check: s.m.check, p_kind: s.m.kind } } }));`);
   rpc('Record it');
   code('Raise what failed', `const w = $('Write them').all().length, ok = $input.all().filter(i => [200, 204].includes(i.json.statusCode)).length;
-if (ok < w) throw new Error('Teacher check emails: ' + (w - ok) + ' of ' + w + ' not sent or not recorded. It tries again in 10 minutes; the same email is never sent twice.'); return [];`);
+if (ok < w) throw new Error('Teacher check emails - ' + (w - ok) + ' of ' + w + ' not sent or not recorded. It tries again in 10 minutes; the same email is never sent twice.'); return [];`);
   chain('Every 10 minutes', 'Ask what is due', 'Emails due', 'Write them', 'Send it', 'Which went', 'Record it', 'Raise what failed');
 });
 

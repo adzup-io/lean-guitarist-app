@@ -228,9 +228,6 @@
      }
     },
     "onError": "continueRegularOutput",
-    "retryOnFail": true,
-    "maxTries": 3,
-    "waitBetweenTries": 2000,
     "credentials": {
      "httpHeaderAuth": {
       "id": "vzOuOUWwodCfWos3",
@@ -289,9 +286,6 @@
      }
     },
     "onError": "continueRegularOutput",
-    "retryOnFail": true,
-    "maxTries": 3,
-    "waitBetweenTries": 2000,
     "credentials": {
      "httpHeaderAuth": {
       "id": "vzOuOUWwodCfWos3",
@@ -350,9 +344,6 @@
      }
     },
     "onError": "continueRegularOutput",
-    "retryOnFail": true,
-    "maxTries": 3,
-    "waitBetweenTries": 2000,
     "credentials": {
      "httpHeaderAuth": {
       "id": "vzOuOUWwodCfWos3",
@@ -775,7 +766,7 @@
      400
     ],
     "parameters": {
-     "jsCode": "const f = $input.first().json.fault; if (f) throw new Error('Teacher check: ' + f); return [];"
+     "jsCode": "const f = $input.first().json.fault; if (f) throw new Error('Teacher check - ' + String(f).replace(/:(\\s|$)/g, ' - ')); return [];"
     }
    },
    {
@@ -963,7 +954,7 @@
      760
     ],
     "parameters": {
-     "jsCode": "const f = $input.first().json.fault; if (f) throw new Error('Teacher check, Mux message: ' + f); return [];"
+     "jsCode": "const f = $input.first().json.fault; if (f) throw new Error('Teacher check, Mux message - ' + String(f).replace(/:(\\s|$)/g, ' - ')); return [];"
     }
    }
   ],
@@ -1504,7 +1495,7 @@
      0
     ],
     "parameters": {
-     "jsCode": "const out = (status, body, fault) => [{ json: { next: 'answer', status, body, fault: fault || '' } }];\nconst read = r => { let b = r && r.body; if (typeof b === 'string') { try { b = JSON.parse(b); } catch (e) {} } return { ok: !!r && (r.statusCode === 200 || r.statusCode === 201 || r.statusCode === 204), code: (r && r.statusCode) || 0, body: b, why: (b && b.message) || '' }; };\nconst down = what => out(503, { ok: false, error: 'try_later' }, what);\nconst r = read($input.first().json); if (!r.ok) throw new Error('Teacher check clean-up: the database answered ' + r.code);\nconst L = [], put = (kind, id, owner) => { if (id && /^[A-Za-z0-9]{6,80}$/.test(id)) L.push({ json: { kind, id, owner, method: kind === 'asset' ? 'DELETE' : 'PUT', url: 'https://api.mux.com/video/v1/' + (kind === 'asset' ? 'assets/' + id : 'uploads/' + id + '/cancel') } }); };\nfor (const c of r.body.checks) { c.assets.forEach(a => put('asset', a, 'c' + c.id)); if (!c.assets.length) c.uploads.forEach(u => put('upload', u, 'c' + c.id)); if (!c.assets.length && !c.uploads.length) L.push({ json: { kind: 'none', id: '', owner: 'c' + c.id, method: 'GET', url: 'https://api.mux.com/video/v1/uploads?limit=1' } }); }\nfor (const t of r.body.trash) { if (t.asset) put('asset', t.asset, 't' + t.id); else put('upload', t.upload, 't' + t.id); }\nreturn L;"
+     "jsCode": "const out = (status, body, fault) => [{ json: { next: 'answer', status, body, fault: fault || '' } }];\nconst read = r => { let b = r && r.body; if (typeof b === 'string') { try { b = JSON.parse(b); } catch (e) {} } return { ok: !!r && (r.statusCode === 200 || r.statusCode === 201 || r.statusCode === 204), code: (r && r.statusCode) || 0, body: b, why: (b && b.message) || '' }; };\nconst down = what => out(503, { ok: false, error: 'try_later' }, what);\nconst r = read($input.first().json); if (!r.ok) throw new Error('Teacher check clean-up - the database answered ' + r.code);\nconst L = [], put = (kind, id, owner) => { if (id && /^[A-Za-z0-9]{6,80}$/.test(id)) L.push({ json: { kind, id, owner, method: kind === 'asset' ? 'DELETE' : 'PUT', url: 'https://api.mux.com/video/v1/' + (kind === 'asset' ? 'assets/' + id : 'uploads/' + id + '/cancel') } }); };\nfor (const c of r.body.checks) { c.assets.forEach(a => put('asset', a, 'c' + c.id)); if (!c.assets.length) c.uploads.forEach(u => put('upload', u, 'c' + c.id)); if (!c.assets.length && !c.uploads.length) L.push({ json: { kind: 'none', id: '', owner: 'c' + c.id, method: 'GET', url: 'https://api.mux.com/video/v1/uploads?limit=1' } }); }\nfor (const t of r.body.trash) { if (t.asset) put('asset', t.asset, 't' + t.id); else put('upload', t.upload, 't' + t.id); }\nreturn L;"
     }
    },
    {
@@ -1550,7 +1541,7 @@
      0
     ],
     "parameters": {
-     "jsCode": "/* gone: Mux deleted it, or no longer has it. An upload that can't be cancelled (403) already became a video:\n   Mux's own message about that video brings it back here to be deleted. Anything else is tried again next hour. */\nconst asked = $('One line each').all().map(i => i.json), got = $input.all().map(i => i.json), owners = {};\nasked.forEach((a, n) => { const s = got[n] && got[n].statusCode, ok = a.kind === 'asset' ? [200, 204, 404].includes(s) : a.kind === 'upload' ? [200, 201, 403, 404].includes(s) : s === 200; owners[a.owner] = (owners[a.owner] !== false) && ok; });\nconst done = Object.entries(owners).filter(o => o[1]);\nif (!done.length && asked.length) throw new Error('Teacher check clean-up: nothing could be deleted at Mux. It tries again next hour.');\nreturn done.map(([o]) => ({ json: o[0] === 'c' ? { fn: 'tc_deleted', args: { p_check: o.slice(1) } } : { fn: 'tc_trash_done', args: { p_id: Number(o.slice(1)) } } }));"
+     "jsCode": "/* gone: Mux deleted it, or no longer has it. An upload that can't be cancelled (403) already became a video:\n   Mux's own message about that video brings it back here to be deleted. Anything else is tried again next hour. */\nconst asked = $('One line each').all().map(i => i.json), got = $input.all().map(i => i.json), owners = {};\nasked.forEach((a, n) => { const s = got[n] && got[n].statusCode, ok = a.kind === 'asset' ? [200, 204, 404].includes(s) : a.kind === 'upload' ? [200, 201, 403, 404].includes(s) : s === 200; owners[a.owner] = (owners[a.owner] !== false) && ok; });\nconst done = Object.entries(owners).filter(o => o[1]);\nif (!done.length && asked.length) throw new Error('Teacher check clean-up - nothing could be deleted at Mux. It tries again next hour.');\nreturn done.map(([o]) => ({ json: o[0] === 'c' ? { fn: 'tc_deleted', args: { p_check: o.slice(1) } } : { fn: 'tc_trash_done', args: { p_id: Number(o.slice(1)) } } }));"
     }
    },
    {
@@ -1598,7 +1589,7 @@
      0
     ],
     "parameters": {
-     "jsCode": "const n = $('What is gone').all().length, bad = $input.all().filter(i => ![200, 204].includes(i.json.statusCode)).length;\nconst all = new Set($('One line each').all().map(i => i.json.owner)).size;\nif (bad || n < all) throw new Error('Teacher check clean-up: ' + (all - n + bad) + ' of ' + all + ' could not be deleted. It tries again next hour.'); return [];"
+     "jsCode": "const n = $('What is gone').all().length, bad = $input.all().filter(i => ![200, 204].includes(i.json.statusCode)).length;\nconst all = new Set($('One line each').all().map(i => i.json.owner)).size;\nif (bad || n < all) throw new Error('Teacher check clean-up - ' + (all - n + bad) + ' of ' + all + ' could not be deleted. It tries again next hour.'); return [];"
     }
    },
    {
@@ -1611,7 +1602,7 @@
      240
     ],
     "parameters": {
-     "jsCode": "const out = (status, body, fault) => [{ json: { next: 'answer', status, body, fault: fault || '' } }];\nconst read = r => { let b = r && r.body; if (typeof b === 'string') { try { b = JSON.parse(b); } catch (e) {} } return { ok: !!r && (r.statusCode === 200 || r.statusCode === 201 || r.statusCode === 204), code: (r && r.statusCode) || 0, body: b, why: (b && b.message) || '' }; };\nconst down = what => out(503, { ok: false, error: 'try_later' }, what);\nconst r = read($input.first().json), h = new Date(Date.now() + 36000000).getUTCHours();\nif (h === 8 && r.ok && r.body.late.length) throw new Error('Teacher check: ' + r.body.late.length + ' paid review(s) are late: ' + r.body.late.join(', ')); return [];"
+     "jsCode": "const out = (status, body, fault) => [{ json: { next: 'answer', status, body, fault: fault || '' } }];\nconst read = r => { let b = r && r.body; if (typeof b === 'string') { try { b = JSON.parse(b); } catch (e) {} } return { ok: !!r && (r.statusCode === 200 || r.statusCode === 201 || r.statusCode === 204), code: (r && r.statusCode) || 0, body: b, why: (b && b.message) || '' }; };\nconst down = what => out(503, { ok: false, error: 'try_later' }, what);\nconst r = read($input.first().json), h = new Date(Date.now() + 36000000).getUTCHours();\nif (h === 8 && r.ok && r.body.late.length) throw new Error('Teacher check - ' + r.body.late.length + ' paid review(s) are late, numbers ' + r.body.late.join(', ')); return [];"
     }
    }
   ],
@@ -1788,7 +1779,7 @@
      0
     ],
     "parameters": {
-     "jsCode": "const out = (status, body, fault) => [{ json: { next: 'answer', status, body, fault: fault || '' } }];\nconst read = r => { let b = r && r.body; if (typeof b === 'string') { try { b = JSON.parse(b); } catch (e) {} } return { ok: !!r && (r.statusCode === 200 || r.statusCode === 201 || r.statusCode === 204), code: (r && r.statusCode) || 0, body: b, why: (b && b.message) || '' }; };\nconst down = what => out(503, { ok: false, error: 'try_later' }, what);\nconst LIVE = false; /* false: every email goes to Resend's test inbox, never to a person */\nconst r = read($input.first().json); if (!r.ok) throw new Error('Teacher check emails: the database answered ' + r.code);\nconst E = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;');\nconst day = d => new Date(d).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'America/New_York' });\nconst clean = s => String(s || '').replace(/[\\r\\n]+/g, ' ').trim();\nreturn r.body.map(m => {\n  const who = clean(m.name) || 'A student', T = m.kind.startsWith('teacher'), go = T ? 'https://app.leanguitarist.com/teacher.html' : 'https://app.leanguitarist.com/#teacher-check';\n  const has = m.comments ? m.comments + (m.comments === 1 ? ' comment' : ' comments') + ' on your video' + (m.reply ? ' and a video reply' : '') : 'a video reply';\n  const w = { teacher_new: ['A new video to review from ' + who, ['A new video is ready for you to review.', 'It is due by ' + day(m.due_at) + '.'], 'Open the video'],\n    teacher_due: [who + \"'s video is due by \" + day(m.due_at), ['This one is still waiting for your feedback.'], 'Open the video'],\n    student_ready: ['Your personalized teacher check is ready', ['Hi ' + (clean(m.name) || 'there') + ',', String(m.message || ''), 'Your teacher left ' + has + '.', 'Your videos are deleted on ' + day(m.delete_after) + '. Your written comments stay in the app.'], 'See my feedback'],\n    student_warn: ['Your teacher check videos are deleted on ' + day(m.delete_after), ['Hi ' + (clean(m.name) || 'there') + ',', \"Watch your feedback again before then if you'd like to. Your teacher's written comments stay in the app.\"], 'See my feedback'] }[m.kind];\n  const html = '<div style=\"font-family:Helvetica,Arial,sans-serif;font-size:16px;line-height:1.55;color:#141414;max-width:560px\">' + w[1].map(p => '<p style=\"white-space:pre-wrap\">' + E(p) + '</p>').join('') + '<p><a href=\"' + go + '\" style=\"display:inline-block;background:#d30e0f;color:#fff;text-decoration:none;font-weight:bold;padding:12px 18px;border-radius:8px\">' + w[2] + '</a></p><p style=\"font-size:13px;color:#6b6258\">Lean Guitarist. Questions? Email info@leanguitarist.com.</p></div>';\n  return { json: { check: m.check, kind: m.kind, idem: 'lea112-tc-' + m.kind + '-' + m.check, body: { from: 'Lean Guitarist <app@leanguitarist.com>', to: LIVE ? m.to : ['delivered+teacher-check@resend.dev'], reply_to: 'info@leanguitarist.com', subject: (LIVE ? '' : '[TEST] ') + w[0].slice(0, 180), html, text: w[1].join('\\n\\n') + '\\n\\n' + w[2] + ': ' + go, tags: [{ name: 'category', value: 'teacher_check' }, { name: 'send', value: 'tc-' + m.kind.replace('_', '-') }] } } };\n});"
+     "jsCode": "const out = (status, body, fault) => [{ json: { next: 'answer', status, body, fault: fault || '' } }];\nconst read = r => { let b = r && r.body; if (typeof b === 'string') { try { b = JSON.parse(b); } catch (e) {} } return { ok: !!r && (r.statusCode === 200 || r.statusCode === 201 || r.statusCode === 204), code: (r && r.statusCode) || 0, body: b, why: (b && b.message) || '' }; };\nconst down = what => out(503, { ok: false, error: 'try_later' }, what);\nconst LIVE = false; /* false: every email goes to Resend's test inbox, never to a person */\nconst r = read($input.first().json); if (!r.ok) throw new Error('Teacher check emails - the database answered ' + r.code);\nconst E = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;');\nconst day = d => new Date(d).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'America/New_York' });\nconst clean = s => String(s || '').replace(/[\\r\\n]+/g, ' ').trim();\nreturn r.body.map(m => {\n  const who = clean(m.name) || 'A student', T = m.kind.startsWith('teacher'), go = T ? 'https://app.leanguitarist.com/teacher.html' : 'https://app.leanguitarist.com/#teacher-check';\n  const has = m.comments ? m.comments + (m.comments === 1 ? ' comment' : ' comments') + ' on your video' + (m.reply ? ' and a video reply' : '') : 'a video reply';\n  const w = { teacher_new: ['A new video to review from ' + who, ['A new video is ready for you to review.', 'It is due by ' + day(m.due_at) + '.'], 'Open the video'],\n    teacher_due: [who + \"'s video is due by \" + day(m.due_at), ['This one is still waiting for your feedback.'], 'Open the video'],\n    student_ready: ['Your personalized teacher check is ready', ['Hi ' + (clean(m.name) || 'there') + ',', String(m.message || ''), 'Your teacher left ' + has + '.', 'Your videos are deleted on ' + day(m.delete_after) + '. Your written comments stay in the app.'], 'See my feedback'],\n    student_warn: ['Your teacher check videos are deleted on ' + day(m.delete_after), ['Hi ' + (clean(m.name) || 'there') + ',', \"Watch your feedback again before then if you'd like to. Your teacher's written comments stay in the app.\"], 'See my feedback'] }[m.kind];\n  const html = '<div style=\"font-family:Helvetica,Arial,sans-serif;font-size:16px;line-height:1.55;color:#141414;max-width:560px\">' + w[1].map(p => '<p style=\"white-space:pre-wrap\">' + E(p) + '</p>').join('') + '<p><a href=\"' + go + '\" style=\"display:inline-block;background:#d30e0f;color:#fff;text-decoration:none;font-weight:bold;padding:12px 18px;border-radius:8px\">' + w[2] + '</a></p><p style=\"font-size:13px;color:#6b6258\">Lean Guitarist. Questions? Email info@leanguitarist.com.</p></div>';\n  return { json: { check: m.check, kind: m.kind, idem: 'lea112-tc-' + m.kind + '-' + m.check, body: { from: 'Lean Guitarist <app@leanguitarist.com>', to: LIVE ? m.to : ['delivered+teacher-check@resend.dev'], reply_to: 'info@leanguitarist.com', subject: (LIVE ? '' : '[TEST] ') + w[0].slice(0, 180), html, text: w[1].join('\\n\\n') + '\\n\\n' + w[2] + ': ' + go, tags: [{ name: 'category', value: 'teacher_check' }, { name: 'send', value: 'tc-' + m.kind.replace('_', '-') }] } } };\n});"
     }
    },
    {
@@ -1845,7 +1836,7 @@
      0
     ],
     "parameters": {
-     "jsCode": "const w = $('Write them').all().map(i => i.json), sent = $input.all().map((i, n) => ({ ok: [200, 201].includes(i.json.statusCode), m: w[n] })).filter(s => s.ok);\nif (!sent.length && w.length) throw new Error('Teacher check emails: none of ' + w.length + ' could be sent. It tries again in 10 minutes.');\nreturn sent.map(s => ({ json: { fn: 'tc_mailed', args: { p_check: s.m.check, p_kind: s.m.kind } } }));"
+     "jsCode": "const w = $('Write them').all().map(i => i.json), sent = $input.all().map((i, n) => ({ ok: [200, 201].includes(i.json.statusCode), m: w[n] })).filter(s => s.ok);\nif (!sent.length && w.length) throw new Error('Teacher check emails - none of ' + w.length + ' could be sent. It tries again in 10 minutes.');\nreturn sent.map(s => ({ json: { fn: 'tc_mailed', args: { p_check: s.m.check, p_kind: s.m.kind } } }));"
     }
    },
    {
@@ -1893,7 +1884,7 @@
      0
     ],
     "parameters": {
-     "jsCode": "const w = $('Write them').all().length, ok = $input.all().filter(i => [200, 204].includes(i.json.statusCode)).length;\nif (ok < w) throw new Error('Teacher check emails: ' + (w - ok) + ' of ' + w + ' not sent or not recorded. It tries again in 10 minutes; the same email is never sent twice.'); return [];"
+     "jsCode": "const w = $('Write them').all().length, ok = $input.all().filter(i => [200, 204].includes(i.json.statusCode)).length;\nif (ok < w) throw new Error('Teacher check emails - ' + (w - ok) + ' of ' + w + ' not sent or not recorded. It tries again in 10 minutes; the same email is never sent twice.'); return [];"
     }
    }
   ],
