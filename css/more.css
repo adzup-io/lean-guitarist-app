@@ -11,6 +11,7 @@ button.c5-pic{cursor:pointer}
 .c5-body h3{font-size:16px;margin:0 0 4px;color:var(--ink)}
 .c5-body p{margin:0 0 10px;color:var(--muted);font-size:13.5px;line-height:1.45}
 .c5-btn{text-decoration:none;justify-content:center;min-height:44px}
+.c5-soon{margin:6px 0 0 !important;color:var(--ink) !important;font-weight:700}
 .c5-note{margin:6px 0 0 !important;font-size:12.5px !important}
 .c5-tip{color:var(--ink) !important;font-weight:600}
 .c5-link{display:flex;width:100%;align-items:center;justify-content:space-between;text-align:left;cursor:pointer;font:inherit;color:inherit;margin-top:6px}

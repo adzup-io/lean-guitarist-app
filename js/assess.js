@@ -28,6 +28,9 @@ const AS_CFG={
 const AS_USD="Charged in US dollars.";
 
 const LGAssess=(()=>{
+  /* Held at "Coming soon" (Cliff, 25 Dec 2026; the switch is C5_SOON in js/more.js): the lesson page shows one card with
+     no price or button, no checkpoint card shows, and neither offers sheet opens. */
+  function soon(){ return typeof C5_SOON!=="undefined" && C5_SOON.includes(AS_CFG.single.key); }
   function member(){ return typeof LGClub!=="undefined" && LGClub.isMember(); }
   function uid(){ return (typeof sbUser!=="undefined" && sbUser && sbUser.id) || ""; }
   /* the last exercise number a lesson reaches: "11 to 15" -> 15, "10a" -> 10, null -> 0 */
@@ -87,6 +90,8 @@ const LGAssess=(()=>{
   /* ---------- the lesson page slot ---------- */
   function slotHtml(l){
     if(!member()||!l) return "";
+    if(soon()) return '<div class="card as-card" id="asLesson"><div class="k">Coming soon</div><h3>'+esc(C5_SOON_AS[AS_CFG.single.key].name)+'</h3>'+
+      '<p>'+esc(C5_SOON_AS[AS_CFG.single.key].line)+'</p></div>';
     const c=checkpointOf(l);
     if(c && LGLessons.isDone(l.id) && skipped().indexOf(c)<0){
       const i=AS_CFG.checkpoints.indexOf(c)+1;
@@ -140,7 +145,7 @@ const LGAssess=(()=>{
     if(s.classList.contains("as-single")) openSingle(); else open();
   }
   function open(){
-    if(!member()) return;
+    if(!member()||soon()) return;
     sheetSig=sig();
     sheet('<div class="k as-sheet">'+esc(AS_CFG.name)+'</div>'+
       '<h2 class="gateh" id="siTitle">Get a teacher\'s plan for your next level</h2>'+
@@ -151,6 +156,7 @@ const LGAssess=(()=>{
   /* The single teacher check on its own, for any signed-in player (js/onboard.js, the day-7 card for
      players who have ticked 4 or more plan days). The same offer, price and buy link as above. */
   function openSingle(){
+    if(soon()) return;
     sheetSig=sig();
     sheet('<div class="k as-sheet as-single">'+esc(AS_CFG.name)+'</div>'+
       '<h2 class="gateh" id="siTitle">A week in. Want a teacher\'s eye on your playing?</h2>'+
@@ -234,7 +240,7 @@ const LGAssess=(()=>{
     manage(member()?manageStep:"");
   }
 
-  return { extras, refresh, sheetRefresh, open, openSingle, price:()=>live(AS_CFG.single).price, manage, leave, checkpointOf, lastEx, skip:c=>{ skip(c); refresh(); }, _clearSkips:()=>{ Object.keys(skipMem).forEach(k=>delete skipMem[k]); }, cfg:AS_CFG };
+  return { soon, extras, refresh, sheetRefresh, open, openSingle, price:()=>live(AS_CFG.single).price, manage, leave, checkpointOf, lastEx, skip:c=>{ skip(c); refresh(); }, _clearSkips:()=>{ Object.keys(skipMem).forEach(k=>delete skipMem[k]); }, cfg:AS_CFG };
 })();
 
 function asLessonExtras(l){ return LGAssess.extras(l); }

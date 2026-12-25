@@ -84,6 +84,9 @@ const browser = await chromium.launch({
 });
 let held = 0;
 const heldHosts = new Set();
+// The teacher check's hold (C5_SOON and C5_NEVER in js/more.js), taken off and put back in the page
+const TC_SELL = () => { const a = C5_SOON.indexOf('teacher-check'), b = C5_NEVER.indexOf('teacher-check-4'); if (a >= 0) C5_SOON.splice(a, 1); if (b >= 0) C5_NEVER.splice(b, 1); };
+const TC_HOLD = () => { if (!C5_SOON.includes('teacher-check')) C5_SOON.push('teacher-check'); if (!C5_NEVER.includes('teacher-check-4')) C5_NEVER.push('teacher-check-4'); };
 // C5: the offers the walk sees (public.offers, filled by n8n from the Baserow Offers list). Made-up words and
 // prices for the courses (the test checks the app shows what the table says, not the real prices); the
 // teacher check offers carry their real buy links, which section 6 checks.
@@ -1320,6 +1323,24 @@ try {
   const shipped = await p.evaluate(() => ({ live: LGAssess.cfg.live, step: !!LGAssess.cfg.practicePack, pack: LGAssess.cfg.practicePack ? LGAssess.cfg.practicePack.url : null }));
   packStep = shipped.step; packOnSale = shipped.pack === PACK_URL;
   row(shipped.live === true && (!shipped.pack || packOnSale), 'Teacher check: shipped switched on, with the practice pack ' + (!packStep ? 'taken out' : packOnSale ? 'on its $12 checkout' : 'still off'), JSON.stringify(shipped));
+  // as shipped, the teacher check is held at "Coming soon" (Cliff, 25 Dec 2026): the lesson card has no price, no button
+  // and no link, a done checkpoint lesson shows the same card, and neither offers sheet opens. The checks after these
+  // take the hold off in the page (TC_SELL), so the screens it sells from are still tested for the day it opens.
+  const heldBad = /\$|zoom|minute|joakim|\bbook\b/i;
+  srvProg = [{ lesson_id: 9102, position_s: 0, seen: '', watched_s: 0, done_at: iso(-60000), updated_at: iso(-60000) }];
+  await p.evaluate(() => LGLessons.loadProg(true));
+  for (const [id, what] of [[9103, 'a lesson page'], [9102, 'a done checkpoint lesson']]) {
+    await p.evaluate(n => flOpen(n), id); await sleep(500);
+    const h = await p.evaluate(() => { const s = document.querySelector('#asSlot'); return { text: s.innerText.replace(/\s+/g, ' ').trim(), controls: s.querySelectorAll('a,button').length }; });
+    row(/^coming soon personalized teacher check/i.test(h.text) && !heldBad.test(h.text) && !/checkpoint/i.test(h.text) && h.controls === 0, `Teacher check: held, ${what} says Coming soon with no price, button or link`, JSON.stringify(h));
+    if (id === 9103) await shot('0-coming-soon-lesson');
+  }
+  for (const f of ['asOpen', 'openSingle']) {
+    await p.evaluate(n => { n === 'asOpen' ? asOpen() : LGAssess.openSingle(); }, f); await sleep(150);
+    row(!(await gate()), `Teacher check: held, the offers sheet does not open (${f})`, String(await gate()));
+  }
+  srvProg = []; await p.evaluate(() => LGLessons.loadProg(true));
+  await p.evaluate(TC_SELL);
   await p.evaluate(() => { LGAssess.cfg.live = false; });
   const cp = await p.evaluate(() => [9101, 9102, 9103].map(id => LGAssess.checkpointOf(LGLessons.byId(id))));
   row(cp[0] === 0 && cp[1] === 10 && cp[2] === 0, 'Teacher check: the lesson reaching exercise 10 is checkpoint 1, the others are not', cp.join(', '));
@@ -1485,6 +1506,7 @@ try {
   await p.evaluate(() => { closeSignin(); LGAssess.cfg.live = false; });
   member = false; await signIn(); await p.evaluate(() => showSignin('account')); await sleep(200);
   row(!/Manage my membership/.test(await txt('#siBody')), 'Cancel steps: not offered outside the club', 'no button');
+  await p.evaluate(TC_HOLD);
   await p.evaluate(live => { closeSignin(); LGAssess.cfg.live = live; sbUser = null; accessOk = false; LGClub.refresh(); renderHome(); switchTab('home'); }, shipped.live);
   for (const re of [/\/rest\/v1\/rpc\/lesson_progress_save/, /\/rest\/v1\/practice_log/, /\/rest\/v1\/lessons\?/, /\/rest\/v1\/lesson_progress/, /\/rest\/v1\/access\?.*club_until/, /\/rest\/v1\/rpc\/lesson_play/, /iframe\.mediadelivery\.net\//, /assets\.mediadelivery\.net\/playerjs\//]) await p.unroute(re);
 } catch (e) { row(false, 'Teacher check checks', String(e.message || e).split('\n')[0]); }
@@ -2656,7 +2678,7 @@ try {
   t = await txt('#t-more');
   const tabNow = await p.evaluate(() => (document.querySelector('.tab.active') || {}).id + ' ' + (document.querySelector('#nav .on') || {}).id);
   const moreKeys = await p.evaluate(() => [...document.querySelectorAll('#t-more .c5-card')].map(c => c.dataset.offer).join(','));
-  row(tabNow === 't-more nav-lessons' && moreKeys === OFFERS_FIX.map(o => o.key).join(',') && !/Yours/.test(t), 'Offers: the More link opens More from Lean Guitarist with all 7 offers, under Lessons', tabNow + ' | ' + moreKeys);
+  row(tabNow === 't-more nav-lessons' && moreKeys === OFFERS_FIX.map(o => o.key).filter(k => k !== 'teacher-check-4').join(',') && !/Yours/.test(t), 'Offers: the More link opens More from Lean Guitarist with every offer but the 4 teacher checks (held), under Lessons', tabNow + ' | ' + moreKeys);
   const club = await p.evaluate(() => { const c = document.querySelector('#t-more .c5-card[data-offer="club"]'); return c ? c.innerText.replace(/\s+/g, ' ') : ''; });
   const foot = await txt('#t-more .c5-foot');
   row(/Prices in US dollars/.test(foot) && /info@leanguitarist\.com/.test(foot), 'Offers: More says once, under the cards, that prices are in US dollars, with the help email', foot);
@@ -2664,6 +2686,9 @@ try {
   await p.tap('#t-more .c5-card[data-offer="coaching-room"] .c5-pic'); await sleep(150);
   const gcrCard = await p.evaluate(() => { const c = document.querySelector('#t-more .c5-card[data-offer="coaching-room"]'), b = c && c.querySelector('.c5-btn'); return { text: c ? c.innerText.replace(/\s+/g, ' ') : '', off: !!(b && b.disabled), links: c ? c.querySelectorAll('a').length : -1 }; });
   row(gcrCard.off && gcrCard.links === 0 && /Opening soon/.test(gcrCard.text) && /isn't open yet/.test(gcrCard.text) && !/\$/.test(gcrCard.text), 'Offers: the Coaching Room card reads Opening soon, with no price and no checkout', JSON.stringify(gcrCard));
+  await p.tap('#t-more .c5-card[data-offer="teacher-check"] .c5-pic'); await sleep(150);
+  const tcCard = await p.evaluate(() => { const c = document.querySelector('#t-more .c5-card[data-offer="teacher-check"]'); return { text: c ? c.innerText.replace(/\s+/g, ' ') : '', links: c ? c.querySelectorAll('a').length : -1, buy: c ? c.querySelectorAll('.c5-btn').length : -1 }; });
+  row(/Personalized teacher check/.test(tcCard.text) && /Coming soon/.test(tcCard.text) && /isn't open yet/.test(tcCard.text) && tcCard.links === 0 && tcCard.buy === 0 && !/\$|zoom|minute|joakim|\bbook\b/i.test(tcCard.text), 'Offers: the teacher check card says Coming soon, with no price, no button and no checkout', JSON.stringify(tcCard));
   const mb = await linkLook(p, '#t-more .fl-back');
   row(mb === 'link', 'Offers: Lessons (back) on More shows as a link, not a grey button', mb);
   await p.tap('#t-more .fl-back'); await sleep(200);
@@ -2811,10 +2836,10 @@ try {
   const firstRead = tab => p.evaluate(async t => { const s = sbUser; sbUser = null; await LGClub.refresh(); LGCourse.reset(); Object.keys(localStorage).filter(k => k === 'lg_c2:' + s.id).forEach(k => localStorage.removeItem(k)); sbUser = s; await LGClub.refresh(); await LGCourse.load(true); await LGMore.load(true); switchTab(t); return [...document.querySelectorAll('#t-more .c5-card')].map(c => c.dataset.offer).join(','); }, tab);
   const e1 = p.__errs.length; founder = true; failAccess = true;
   const noClub = await firstRead('more');
-  row(noClub === 'finger-autopilot,rhythm-range-system,teacher-check,teacher-check-4,coaching-room', 'Offers: the club read fails, so neither the club nor Core Chord Formula is sold', noClub);
+  row(noClub === 'finger-autopilot,rhythm-range-system,teacher-check,coaching-room', 'Offers: the club read fails, so neither the club nor Core Chord Formula is sold', noClub);
   failAccess = false; founder = false; failOwned = true; keys = ['finger-autopilot'];
   const noOwned = await firstRead('more');
-  row(noOwned === 'club,teacher-check,teacher-check-4,coaching-room', 'Offers: the owned-products read fails on a new device, so no course is sold', noOwned);
+  row(noOwned === 'club,teacher-check,coaching-room', 'Offers: the owned-products read fails on a new device, so no course is sold', noOwned);
   failOwned = false; await p.evaluate(() => LGCourse.load(true)); await sleep(300);
   const nowKnown = await p.evaluate(() => [...document.querySelectorAll('#t-more .c5-card')].map(c => c.dataset.offer + (c.classList.contains('c5-own') ? ':own' : '')).join(','));
   row(/finger-autopilot:own/.test(nowKnown) && /core-chord-formula(,|$)/.test(nowKnown), 'Offers: once that read comes back, More shows the courses by itself', nowKnown);
@@ -2825,15 +2850,19 @@ try {
     const was = Object.assign({}, practiceDone); for (let d = 1; d <= 4; d++) practiceDone[d] = true;
     LGOnboard.sessionReady({ id: sbUser.id, created_at: new Date(Date.now() - 9 * 864e5).toISOString() });
     let threw = ''; try { switchTab('home'); renderHome(); } catch (e) { threw = String(e.message || e); }
-    const c = document.querySelector('#t-home .ob-tc'), out = { card: c ? c.querySelector('.k').textContent : '', threw };
+    const c = document.querySelector('#t-home .ob-tc'), out = { card: c ? c.querySelector('.k').textContent : '', text: c ? c.innerText.replace(/\s+/g, ' ').trim() : '', threw };
     for (let d = 1; d <= 4; d++) { if (was[d]) practiceDone[d] = was[d]; else delete practiceDone[d]; }
     return out;
   });
-  await show('home'); const d7 = await day7();
+  await show('home'); const d7h = await day7();
+  row(!d7h.threw && /coming soon personalized teacher check/i.test(d7h.text) && /got it$/i.test(d7h.text) && !/\$|zoom|minute/i.test(d7h.text), 'Offers: held, the day-7 card on Home says Coming soon, with no price and only Got it', JSON.stringify(d7h));
+  const d7got = await p.evaluate(() => { obTeacherHide(); const k = Object.keys(localStorage).filter(x => /tc_(soon|hide)/.test(x)); return k.join(','); }); const d7gone = await day7();
+  row(/tc_soon/.test(d7got) && !/tc_hide/.test(d7got) && d7gone.text === '', 'Offers: Got it hides that card, and leaves the real teacher check card to show once it opens', d7got);
+  await p.evaluate(TC_SELL); await show('home'); const d7 = await day7();
   row(!d7.threw && /Teacher check · \$47/.test(d7.card), 'Offers: the day-7 teacher check card on Home shows the price from the table', JSON.stringify(d7));
   offers = []; await show('home'); const d7n = await day7();
   row(!d7n.threw && d7n.card === 'Teacher check', 'Offers: with no price loaded, the day-7 card and Home still draw', JSON.stringify(d7n));
-  offers = OFFERS_FIX; await show('more');
+  await p.evaluate(TC_HOLD); offers = OFFERS_FIX; await show('more');
 
   // Core Chord Formula is never priced to a club member or a founder who does not own it
   keys = []; srvProg = []; member = true; founder = false; await show('more');
@@ -2855,7 +2884,7 @@ try {
   await p.evaluate(() => switchTab('more')); await sleep(200);
   t = await txt('#t-more');
   row(/didn't load/.test(t) && !!(await p.$('#t-more .c5-empty button')) && !/\$\d/.test(t.replace(/Prices in US dollars.*/, '')), 'Offers: More says the offers didn\'t load, with Try again and no price', t.slice(0, 110));
-  member = true; await p.evaluate(async () => { await LGClub.refresh(); asOpen(); }); await sleep(300); // the teacher check screen is for club members
+  await p.evaluate(TC_SELL); member = true; await p.evaluate(async () => { await LGClub.refresh(); asOpen(); }); await sleep(300); // the teacher check screen is for club members
   const tcDown = await txt('#siBody');
   await p.evaluate(async () => { closeSignin(); }); member = false; await p.evaluate(async () => { await LGClub.refresh(); switchTab('more'); }); await sleep(200);
   row(/didn't load\. Try again/.test(tcDown) && !/Opening soon/.test(tcDown.split('practice pack')[0]), 'Offers: the teacher check screen says the prices didn\'t load, not Opening soon', tcDown.slice(0, 120));
@@ -2869,7 +2898,7 @@ try {
   };
   member = true; await p.evaluate(() => LGClub.refresh()); const okAll = await sheetRetry('asOpen', 'all'); await p.evaluate(() => closeSignin());
   await p.evaluate(() => { const d = Date.now() + 4 * 864e5; Date.now = () => d; }); // the copy just read is out of date again
-  const okOne = await sheetRetry('', 'single'); await p.evaluate(() => closeSignin());
+  const okOne = await sheetRetry('', 'single'); await p.evaluate(() => closeSignin()); await p.evaluate(TC_HOLD);
   member = false; offers = 'FAIL'; await p.evaluate(async () => { const d = Date.now() + 4 * 864e5; Date.now = () => d; await LGClub.refresh(); await LGMore.load(true); switchTab('more'); }); await sleep(200);
   row(okAll && okOne, 'Offers: Try again on the open teacher check sheets shows the price and the buy link', `all offers ${okAll}, the single check ${okOne}`);
   p.__errs.splice(e0); // the app logs the failed read on purpose
@@ -2900,7 +2929,7 @@ try {
   // the More link names courses only when a course is on sale
   founder = false; offers = OFFERS_FIX; await show('lessons'); const withC = await txt('#t-lessons .c5-link');
   offers = OFFERS_FIX.filter(o => !['core-chord-formula', 'finger-autopilot', 'rhythm-range-system'].includes(o.key)); await show('lessons'); const noC = await txt('#t-lessons .c5-link');
-  row(/Courses, the club/.test(withC) && /The club, teacher checks and live coaching/.test(noC) && !/Courses/.test(noC), 'Offers: the More link names courses only when one is on sale', noC);
+  row(/Courses, the club/.test(withC) && /The club and what's coming soon/.test(noC) && !/Courses/.test(noC), 'Offers: the More link names courses only when one is on sale', noC);
 
   // an empty table: no card, no link, no price anywhere
   founder = false; offers = []; await show('lessons');
@@ -3049,11 +3078,11 @@ try {
   // C5: the portal's "More from Lean Guitarist" button opens #more as a fresh page load
   const moreAt = pg => pg.evaluate(() => ({ tab: (document.querySelector('.tab.active') || {}).id, nav: (document.querySelector('#nav .on') || {}).id, hash: location.hash, gate: gateOpen(), cards: document.querySelectorAll('#t-more .c5-card a.c5-btn').length }));
   k = await linkCase({ owns: false }); p = await k.open(base + '#more'); await p.waitForFunction(() => document.querySelectorAll('#t-more .c5-card a.c5-btn').length > 5, null, { timeout: 9000 }).catch(() => {}); a = await moreAt(p);
-  row(a.tab === 't-more' && a.nav === 'nav-lessons' && a.hash === '' && !a.gate && a.cards === 6, 'Offers: #more opened from cold, signed in, shows the offers under Lessons', JSON.stringify(a));
+  row(a.tab === 't-more' && a.nav === 'nav-lessons' && a.hash === '' && !a.gate && a.cards === 4, 'Offers: #more opened from cold, signed in, shows the offers under Lessons', JSON.stringify(a));
   await k.c.close();
   k = await linkCase({ signedIn: false, owns: false }); p = await k.open(base + '#more'); await sleep(1500); const g0 = await moreAt(p);
   await codeSignIn(p); await p.waitForFunction(() => document.querySelectorAll('#t-more .c5-card a.c5-btn').length > 5, null, { timeout: 9000 }).catch(() => {}); await p.tap('#siBody .sibtn').catch(() => {}); await sleep(400); a = await moreAt(p);
-  row(g0.gate && a.tab === 't-more' && !a.gate && a.cards === 6, 'Offers: #more opened signed out shows the offers once the 6-digit code signs the player in', JSON.stringify([g0, a]));
+  row(g0.gate && a.tab === 't-more' && !a.gate && a.cards === 4, 'Offers: #more opened signed out shows the offers once the 6-digit code signs the player in', JSON.stringify([g0, a]));
   await k.c.close();
   // signed out, a lesson link and then #more in the same tab: the newest request wins, both as a fresh load and as a change of address
   for (const fresh of [true, false]) {
