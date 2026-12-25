@@ -1,12 +1,12 @@
 /* Core Chord Formula Toolkit - offline service worker */
-/* NOTE: bump VERSION on every deploy that changes a precached asset. */
-const VERSION = "ccf-toolkit-v55";
+/* NOTE: bump CACHE on every deploy that changes a precached asset. */
+const CACHE = "ccf-toolkit-v55";
 
 /* Filled in on Netlify at every deploy by tools/stamp-build.js; always empty in the repo.
-   BUILD is also in index.html (<meta name="app-build">). HASHES holds each file's SHA-256. */
+   BUILD is also in index.html (<meta name="app-build">) and added to CACHE there.
+   HASHES holds each file's SHA-256. */
 const BUILD = "";
 const HASHES = {};
-const CACHE = BUILD ? VERSION + "-" + BUILD : VERSION;
 
 /* App shell. index.html is always asked for first, so a deploy reaches returning users on their
    next load. Its build says whether this phone already holds that deploy's files: then they come
