@@ -195,4 +195,19 @@ let s2 = await save(ccfOwner, 79, hexRange(24, need + 1), null); ok(!!s2.done_at
 ok((await as(ccfOwner, `select count(*)::int n from public.lesson_progress where lesson_id = 79 and done_at is not null`))[0].n === 1, 'the tick is in the account, so it shows on every device');
 ok((await as(allOwner, `select count(*)::int n from public.lesson_progress`))[0].n === 0, 'another player reads none of it');
 
+// ---- 011: the course's lessons, videos and files open for a club member, and close when the Club ends
+await db.exec(`update public.access set founder = true where email = 'plain@x.com'`);
+await db.exec(readFileSync(join(SQL, '011-club-core-chord-formula.sql'), 'utf8'));
+const COURSE = '[74,75,76,77,78,79,80,81,82,83]', COURSE_FILES = await files(ccfOwner);
+ok(JSON.stringify(await ids(clubMember)) === COURSE, '011: a club member who bought nothing reads the 10 course lessons and no bump', JSON.stringify(await ids(clubMember)));
+p = await play(clubMember, 77); ok(p.ok && /cv-77/.test(p.url), '011: ... plays a course lesson', JSON.stringify(p));
+p = await play(clubMember, 84); ok(!p.ok && p.reason === 'product', '011: ... and is refused a bump', JSON.stringify(p));
+ok(COURSE_FILES.length === 3 && JSON.stringify(await files(clubMember)) === JSON.stringify([...COURSE_FILES, 'g4-s1/p5-6.pdf', 'stages/stage-1.pdf']), '011: ... and reads the course files beside the club files', JSON.stringify(await files(clubMember)));
+for (const [c, n] of [[plain, 'a founder with no Club and no course'], [granted, 'a library opened by hand']]) {
+  p = await play(c, 77); ok(!p.ok && p.reason === 'product' && (await ids(c)).length === 0 && !(await files(c)).some(f => f.startsWith('core-chord-formula/')), '011: ' + n + ' does not get the course', JSON.stringify(p));
+}
+p = await play(lapsedOwner, 77); ok(p.ok, '011: a buyer who left the Club still plays the course');
+await db.exec(`update public.access set club_until = now() - interval '1 minute', club_status = 'cancelled' where email = 'club@x.com'`);
+p = await play(clubMember, 77); ok(!p.ok && p.reason === 'product' && (await ids(clubMember)).length === 0 && (await files(clubMember)).length === 0, '011: when the Club ends the lessons, videos and files close', JSON.stringify(p));
+
 console.log(fails ? `\n${fails} FAILED` : '\nALL PASSED'); process.exit(fails ? 1 : 0);

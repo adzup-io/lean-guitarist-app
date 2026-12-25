@@ -225,7 +225,7 @@ const LGAssess=(()=>{
     }
     /* cancel */
     sheet(head+'<h2 class="gateh" id="siTitle">Cancel my membership</h2>'+
-      '<p class="gatep">Your club lessons, weekly class and new training stay open until '+esc(clubDate(end))+', the end of the time you\'ve paid for. Your progress stays saved.</p>'+
+      '<p class="gatep">Your club lessons, weekly class and new training stay open until '+esc(clubDate(end))+', the end of the time you\'ve paid for. If the Core Chord Formula course came with your membership, it closes then too. Any course you\'ve bought stays yours, and so does your progress.</p>'+
       /* Cliff, 6 and 17 Dec 2026: said here only, before the member confirms; never a price number
          (LEA112_LGC_Product_Info.md, copy table "Leaving and rejoining"). Shown only once the rejoin
          checkout is live (CLUB_REJOIN_URL set in js/club.js): the line must not show before a rejoin
