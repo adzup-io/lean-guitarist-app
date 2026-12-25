@@ -1,0 +1,981 @@
+{
+  "name": "LEA112 | App - coach note (on each exercise)",
+  "nodes": [
+    {
+      "id": "f9-01",
+      "name": "From the app",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lea112-coach-note-4cb4bed0e782326d",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "https://app.leanguitarist.com,https://leanguitar.netlify.app,https://deploy-preview-27--leanguitar.netlify.app"
+        }
+      }
+    },
+    {
+      "id": "f9-02",
+      "name": "Check the numbers",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// ---- shared (pasted into n8n) ----\nconst F9_V = 1;\nconst F9_PAIRS = ['G-C', 'G-D', 'C-D', 'G-Em', 'C-Em', 'D-Em'];\nconst F9_CHORD = /^[A-G][#b]?(?:m|maj|min|sus|dim|aug|add|[0-9]|[#b]){0,5}$/;\nconst F9_STRINGS = ['low E', 'A', 'D', 'G', 'B', 'high E'];\n/* per kind: key -> [lowest, highest] (whole numbers), or a list of allowed codes */\nconst F9_KEYS = {\n  drill: { v: [0, 400], ear: [0, 1], n: [0, 5000], prev: [0, 400], best: [0, 400], avg: [0, 400] },\n  chordcheck: { strings: [1, 6], rings: [0, 6], muted: [0, 6], wrong: [0, 6], missed: [0, 6], weak: [1, 6],\n    n: [0, 5000], prev: [0, 6], best: [0, 6], clean5: [0, 5], of5: [0, 5] },\n  strum: { on: [0, 5000], of: [1, 5000], early: [0, 5000], late: [0, 5000], missed: [0, 5000], bpm: [20, 300],\n    n: [0, 5000], prev: [0, 100], best: [0, 100], pct: [0, 100] },\n};\nconst F9_NEEDS = { drill: ['v', 'n'], chordcheck: ['strings', 'rings', 'n'], strum: ['on', 'of', 'pct', 'n'] };\nfunction f9Int(x, lo, hi) { return typeof x === 'number' && isFinite(x) && Math.floor(x) === x && x >= lo && x <= hi; }\nfunction f9LabelOk(kind, l) {\n  if (kind === 'drill') return F9_PAIRS.indexOf(l) >= 0;\n  if (kind === 'chordcheck') return typeof l === 'string' && l.length <= 7 && F9_CHORD.test(l);\n  if (kind === 'strum') return l === '';\n  return false;\n}\n/* The gate. payload: { v, id, k, l, f }. Returns '' when it may be sent, else the reason. */\nfunction f9PayloadOk(p) {\n  if (!p || typeof p !== 'object' || Array.isArray(p)) return 'not an object';\n  const top = Object.keys(p).sort().join(',');\n  if (top !== 'f,id,k,l,v') return 'keys: ' + top;\n  if (p.v !== F9_V) return 'version';\n  if (typeof p.id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(p.id)) return 'id';\n  const keys = F9_KEYS[p.k];\n  if (!keys) return 'kind';\n  if (!f9LabelOk(p.k, p.l)) return 'label';\n  if (!p.f || typeof p.f !== 'object' || Array.isArray(p.f)) return 'facts';\n  for (const key of Object.keys(p.f)) {\n    const r = keys[key];\n    if (!r) return 'unknown key ' + String(key).slice(0, 20);\n    if (!f9Int(p.f[key], r[0], r[1])) return 'value of ' + key;\n  }\n  for (const key of F9_NEEDS[p.k]) if (!(key in p.f)) return 'missing ' + key;\n  if (p.k === 'chordcheck' && p.f.rings > p.f.strings) return 'rings above strings';\n  if (p.k === 'strum' && p.f.on > p.f.of) return 'on above of';\n  if (JSON.stringify(p).length > 600) return 'too long';\n  return '';\n}\n/* Every number a note may mention: the facts, and the gaps between today and before. */\nfunction f9Allowed(p) {\n  const f = p.f, out = {};\n  const add = x => { if (typeof x === 'number' && isFinite(x)) out[String(Math.abs(Math.round(x)))] = 1; };\n  Object.keys(f).forEach(k => add(f[k]));\n  if (p.k === 'drill') { add(f.v - (f.best == null ? f.v : f.best)); add(f.v - (f.prev == null ? f.v : f.prev)); add(f.v - (f.avg == null ? f.v : f.avg)); add(60); }\n  if (p.k === 'chordcheck') { add(f.strings - f.rings); add(f.rings - (f.prev == null ? f.rings : f.prev)); }\n  if (p.k === 'strum') { add(f.of - f.on); add(f.pct - (f.best == null ? f.pct : f.best)); add(f.pct - (f.prev == null ? f.pct : f.prev)); }\n  add(1);\n  return out;\n}\nconst F9_BANNED = /\\b(guarantee[ds]?|promise[ds]?|cure[ds]?|injur\\w*|pain\\w*|doctor|medical|therap\\w*|refund\\w*|buy|price[ds]?|subscri\\w*|upgrade[ds]?|discount\\w*|club|artificial|language model|chatbot|as an ai|i heard|i listened|recording)\\b/i;\n/* Words that say today went better than last time. A note may not use one when the facts show\n   today's figure below the last one (drill: v under prev; chord check: rings under prev; strum:\n   pct under prev). A level score is not \"below\", so the words are allowed there. */\nconst F9_UPWORDS = /\\b(progress\\w*|improv\\w*|better|up|gain\\w*|climb\\w*|higher|rose|risen|ris(?:e|es|ing)|increas\\w*|jump\\w*|new (?:best|high|mark)|best yet|more than (?:last time|before|your last))\\b/i;\nconst F9_UPSAFE = /\\b(keep (?:it |that |this )?up|warm(?:ed|ing)? up|give up|up[- ]?(?:strum|stroke)s?|down[- ](?:and[- ])?up|up[- ]and[- ]down)\\b/gi; /* \"up\" that says nothing about the score */\nfunction f9Down(p) {\n  const f = (p && p.f) || {}, today = p.k === 'drill' ? f.v : p.k === 'chordcheck' ? f.rings : p.k === 'strum' ? f.pct : null;\n  return typeof today === 'number' && typeof f.prev === 'number' && today < f.prev;\n}\n/* Numbers written as words, from three up, read as digits, so they are checked like the others.\n   \"one\" and \"two\" stay words: \"one small thing\", \"the two chords\". */\nconst F9_ONES = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(' ');\nconst F9_TENS = 'twenty thirty forty fifty sixty seventy eighty ninety'.split(' ');\nconst F9_NUMWORD = new RegExp('\\\\b(?:(?:(' + F9_ONES.slice(1, 10).join('|') + ')[- ])?(hundred)|(' + F9_TENS.join('|') + ')(?:[- ](' + F9_ONES.slice(1, 10).join('|') + '))?|(' + F9_ONES.slice(3).join('|') + '))\\\\b', 'gi');\nfunction f9Digits(t) {\n  const at = w => w ? F9_ONES.indexOf(w.toLowerCase()) : 0;\n  return t.replace(F9_NUMWORD, (m, times, hundred, ten, one, small) => String(hundred ? (at(times) || 1) * 100 : small ? at(small)\n    : (F9_TENS.indexOf(ten.toLowerCase()) + 2) * 10 + at(one)));\n}\nconst F9_BESTWORDS = /\\b(?:new (?:personal |all[- ]time )?(?:best|high|mark|record)|best (?:yet|ever))\\b/i;\nconst F9_PRESS = /\\b(press\\w*|push\\w*|squeez\\w*|firm\\w*|harder)\\b/i;\n/* The wording rules for a note written by the AI model. Returns '' when it may be\n   shown, else the rule it broke. */\nfunction f9NoteOk(text, p) {\n  if (typeof text !== 'string') return 'not text';\n  const t = text.trim();\n  if (t.length < 20 || t.length > 280) return 'length ' + t.length;\n  if (/[\\r\\n\\t]/.test(t)) return 'line break';\n  if (/[<>{}\\[\\]*_#`|\\\\~^]/.test(t)) return 'markup';\n  if (/https?:|www\\.|\\.com\\b|@/i.test(t)) return 'link or address';\n  if (/[$€£]|\\bUS\\b|\\bAUD\\b|\\bUSD\\b/.test(t)) return 'money';\n  if (/[?]/.test(t)) return 'a question';\n  if (/[^\\x20-\\x7E\\u2019\\u2014\\u2013\\u2194]/.test(t)) return 'a character outside plain text';\n  if (F9_BANNED.test(t)) return 'a banned word';\n  const sentences = t.split(/[.!]+(?:\\s|$)/).filter(s => s.trim()).length;\n  if (sentences < 1 || sentences > 3) return sentences + ' sentences';\n  const ok = f9Allowed(p), said = /\\d/.test(p.l) ? t.split(p.l).join(' ') : t, /* the 7 in \"G7\" is a name, not a score */\n    nums = f9Digits(said).match(/\\d+(?:\\.\\d+)?/g) || [];\n  for (const n of nums) if (!ok[String(Math.round(Number(n)))]) return 'a number that is not in the facts: ' + n;\n  if (!nums.length) return 'no number from the facts';\n  if (f9Down(p) && F9_UPWORDS.test(t.replace(F9_UPSAFE, ''))) return 'says better when today is below last time';\n  /* a claimed best needs today above the best before it; and the string that fails may be one that rings open, so no note says to press it */\n  const f = p.f || {}, today = p.k === 'drill' ? f.v : p.k === 'chordcheck' ? f.rings : f.pct;\n  if (F9_BESTWORDS.test(t) && typeof f.best === 'number' && !(today > f.best)) return 'claims a new best that is not one';\n  if (p.k === 'chordcheck' && F9_PRESS.test(t)) return 'says to press a string that may ring open';\n  return '';\n}\n// ---- shared (end) ----\n/* The request: the player's sign-in token in the Authorization header, the numbers in the body. */\nconst req = $input.first().json || {};\nconst auth = String((req.headers && (req.headers.authorization || req.headers.Authorization)) || '');\nconst token = /^Bearer [A-Za-z0-9._-]{20,4000}$/.test(auth) ? auth.slice(7) : '';\nlet body = req.body; try { if (typeof body === 'string') body = JSON.parse(body); } catch (e) { body = null; }\nconst why = !token ? 'no sign-in' : f9PayloadOk(body);\n/* Who the token says it is. Not trusted: it only lets the reads below go out side by side, and\n   their answers count only when Supabase's own answer names the same player. */\nlet claim = { sub: '', email: '' };\ntry {\n  const part = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');\n  const c = JSON.parse(typeof Buffer !== 'undefined' ? Buffer.from(part, 'base64').toString('utf8') : atob(part));\n  claim = { sub: String(c.sub || ''), email: String(c.email || '').toLowerCase() };\n} catch (e) {}\nreturn [{ json: { ok: !why, why, token, claim, payload: why ? null : body } }];"
+      }
+    },
+    {
+      "id": "f9-03",
+      "name": "Numbers only?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "f9-03-c",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "f9-04",
+      "name": "Refuse",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        200
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { note: null, why: $json.why } }}",
+        "options": {
+          "responseCode": 400
+        }
+      }
+    },
+    {
+      "id": "f9-05",
+      "name": "What to read",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const c = $input.first().json;\nconst UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;\nconst uid = UUID.test(c.claim.sub) ? c.claim.sub : '00000000-0000-0000-0000-000000000000';\nconst email = /^[^\\s@,()\"']{1,64}@[^\\s@,()\"']{1,190}$/.test(c.claim.email) ? c.claim.email : 'nobody@invalid.invalid';\nconst R = 'https://xoyatbnihfnbovnstewu.supabase.co/rest/v1/', plain = { hname: 'Accept', hval: 'application/json' };\nreturn [\n  { json: { url: 'https://xoyatbnihfnbovnstewu.supabase.co/auth/v1/user', hname: 'Authorization', hval: 'Bearer ' + c.token } },\n  { json: Object.assign({ url: R + 'access?select=buyer:email&limit=1&email=eq.' + encodeURIComponent(email) }, plain) },\n  { json: Object.assign({ url: R + 'coach_notes?select=counted:id&source=eq.ai&user_id=eq.' + uid + '&created_at=gte.' + encodeURIComponent(new Date(Date.now() - 86400000).toISOString()) + '&limit=41' }, plain) },\n  { json: Object.assign({ url: R + 'coach_notes?select=saved:note&id=eq.' + c.payload.id + '&user_id=eq.' + uid + '&limit=1' }, plain) },\n];"
+      }
+    },
+    {
+      "id": "f9-06",
+      "name": "Read from Supabase",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.url }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "={{ $json.hname }}",
+              "value": "={{ $json.hval }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 5000,
+          "response": {
+            "response": {
+              "neverError": true,
+              "fullResponse": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "j15CfxEN8NMd4qW6",
+          "name": "LEA112 | Supabase | app accounts"
+        }
+      }
+    },
+    {
+      "id": "f9-07",
+      "name": "May this player have a note?",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const claim = $('Check the numbers').first().json.claim || {};\nconst rs = $('Read from Supabase').all().map(i => i.json || {});\nconst body = r => { let b = r && r.body; try { if (typeof b === 'string') b = JSON.parse(b); } catch (e) { b = null; } return b; };\nconst rows = r => (r && r.statusCode === 200 && Array.isArray(body(r)) ? body(r) : null);\nconst who = (rs[0] && rs[0].statusCode === 200 && body(rs[0])) || {};\nconst buyer = rows(rs[1]), counted = rows(rs[2]), saved = rows(rs[3]);\n/* the player is who Supabase says the token belongs to, and the reads were made for that player */\nconst me = /^[0-9a-f-]{36}$/.test(String(who.id || '')) && who.id === claim.sub && String(who.email || '').toLowerCase() === claim.email;\nconst note = saved && saved[0] && typeof saved[0].saved === 'string' && saved[0].saved ? saved[0].saved : null;\n/* our own service failing is not the player's fault: it gets its own reason, and the last step raises it */\nconst down = !buyer || !counted || !saved || !rs[0] || ![200, 401, 403].includes(rs[0].statusCode);\nconst fault = down ? 'Supabase did not answer (' + [0, 1, 2, 3].map(i => (rs[i] && rs[i].statusCode) || 'no answer').join(', ') + ')' : '';\nconst why = down ? 'could not check' : !me ? 'not signed in' : !buyer.some(r => r && r.buyer) ? 'not on the buyer list'\n  : note ? '' : counted.filter(r => r && r.counted).length >= 40 ? 'daily cap' : '';\nreturn [{ json: { ok: !why, why, fault, saved: why ? null : note, who: me ? { id: who.id } : null } }];"
+      }
+    },
+    {
+      "id": "f9-08",
+      "name": "Allowed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1320,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "f9-08-c",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "f9-09",
+      "name": "No note",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1540,
+        200
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { note: null, why: $json.why } }}",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    },
+    {
+      "id": "f9-10",
+      "name": "Note already saved?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1540,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "f9-10-c",
+              "leftValue": "={{ !!$json.saved }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "f9-11",
+      "name": "Send the saved note",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1760,
+        -200
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { note: $json.saved } }}",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    },
+    {
+      "id": "f9-12",
+      "name": "Ask",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2860,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const p = $('Check the numbers').first().json.payload;\nconst PROMPT = \"You are a friendly guitar coach in a practice app for adult beginners. A player has just finished one exercise.\\nWrite ONE short coach note about it from the facts below. The facts are numbers the app counted; you did not hear the player.\\nRules:\\n- 1 to 3 short sentences, 280 characters at most, plain text, no line breaks, no lists, no emoji.\\n- Use at least one number from the facts, and no number that is not in the facts or the gap between two of them. Write numbers as digits: 5, not five.\\n- Say what went well or what moved, then one small thing to do next. Warm and plain, never gushing.\\n- Compare today with prev and best honestly. When today is lower than prev, say so kindly and plainly; never call a lower or equal score progress or an improvement.\\n- When today is lower than prev (drill: v under prev; chordcheck: rings under prev; strum: pct under prev), the note must not contain any of these words: progress, improve, improved, improving, improvement, better, up, gain, higher, climb, rise, jump, \\\"new best\\\". A note with one of them is thrown away. Name the number and one thing to work on.\\n- In a chordcheck note never tell the player to press, push or be firmer: the weak string may be one that rings open. Suggest picking that string on its own and checking that no other finger touches it.\\n- Never mention money, plans, memberships, health, pain or injury. Never promise a result. Never ask a question.\\n- Never say you are an AI, and never say you heard or recorded anything.\\nWhat the facts mean:\\n- k \\\"drill\\\": the 1-minute chord-change drill. l is the chord pair. v = changes this minute; ear 1 = counted by the microphone; n = earlier scores for this pair; prev = the last one; best = the best one; avg = the average of the last 5.\\n- k \\\"chordcheck\\\": the string-by-string chord check. l is the chord. strings = strings in the chord; rings = strings that rang; muted, wrong, missed = how many did not, and why; weak = the string that fails most often lately, as a number: 1 = low E, 2 = A, 3 = D, 4 = G, 5 = B, 6 = high E. Name that string by its letter (\\\"the A string\\\"), never by its number or position; n = earlier checks of this chord; prev = strings that rang last time; best = the most that rang; clean5 of of5 = fully clean checks among the latest.\\n- k \\\"strum\\\": strumming with the live coach. on of of = strums on the beat; pct = that as a percentage; early, late, missed = the others; bpm = beats a minute; n = earlier runs; prev and best = earlier percentages.\\nAnswer with the note only.\";\nreturn [{ json: { body: JSON.stringify({ model: 'claude-haiku-4-5', stream: false, max_tokens: 160,\n  messages: [{ role: 'user', content: [{ type: 'text', text: PROMPT + '\\nFacts: ' + JSON.stringify({ k: p.k, l: p.l, f: p.f }) }] }] }) } }];"
+      }
+    },
+    {
+      "id": "f9-13",
+      "name": "Write the note (Kie)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3080,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.kie.ai/claude/v1/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.body }}",
+        "options": {
+          "timeout": 12000,
+          "response": {
+            "response": {
+              "neverError": true,
+              "fullResponse": false,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "WBryz9tUETyY7MFG",
+          "name": "ADZ | Kie | all ai billing"
+        }
+      }
+    },
+    {
+      "id": "f9-14",
+      "name": "Check the note",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3300,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// ---- shared (pasted into n8n) ----\nconst F9_V = 1;\nconst F9_PAIRS = ['G-C', 'G-D', 'C-D', 'G-Em', 'C-Em', 'D-Em'];\nconst F9_CHORD = /^[A-G][#b]?(?:m|maj|min|sus|dim|aug|add|[0-9]|[#b]){0,5}$/;\nconst F9_STRINGS = ['low E', 'A', 'D', 'G', 'B', 'high E'];\n/* per kind: key -> [lowest, highest] (whole numbers), or a list of allowed codes */\nconst F9_KEYS = {\n  drill: { v: [0, 400], ear: [0, 1], n: [0, 5000], prev: [0, 400], best: [0, 400], avg: [0, 400] },\n  chordcheck: { strings: [1, 6], rings: [0, 6], muted: [0, 6], wrong: [0, 6], missed: [0, 6], weak: [1, 6],\n    n: [0, 5000], prev: [0, 6], best: [0, 6], clean5: [0, 5], of5: [0, 5] },\n  strum: { on: [0, 5000], of: [1, 5000], early: [0, 5000], late: [0, 5000], missed: [0, 5000], bpm: [20, 300],\n    n: [0, 5000], prev: [0, 100], best: [0, 100], pct: [0, 100] },\n};\nconst F9_NEEDS = { drill: ['v', 'n'], chordcheck: ['strings', 'rings', 'n'], strum: ['on', 'of', 'pct', 'n'] };\nfunction f9Int(x, lo, hi) { return typeof x === 'number' && isFinite(x) && Math.floor(x) === x && x >= lo && x <= hi; }\nfunction f9LabelOk(kind, l) {\n  if (kind === 'drill') return F9_PAIRS.indexOf(l) >= 0;\n  if (kind === 'chordcheck') return typeof l === 'string' && l.length <= 7 && F9_CHORD.test(l);\n  if (kind === 'strum') return l === '';\n  return false;\n}\n/* The gate. payload: { v, id, k, l, f }. Returns '' when it may be sent, else the reason. */\nfunction f9PayloadOk(p) {\n  if (!p || typeof p !== 'object' || Array.isArray(p)) return 'not an object';\n  const top = Object.keys(p).sort().join(',');\n  if (top !== 'f,id,k,l,v') return 'keys: ' + top;\n  if (p.v !== F9_V) return 'version';\n  if (typeof p.id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(p.id)) return 'id';\n  const keys = F9_KEYS[p.k];\n  if (!keys) return 'kind';\n  if (!f9LabelOk(p.k, p.l)) return 'label';\n  if (!p.f || typeof p.f !== 'object' || Array.isArray(p.f)) return 'facts';\n  for (const key of Object.keys(p.f)) {\n    const r = keys[key];\n    if (!r) return 'unknown key ' + String(key).slice(0, 20);\n    if (!f9Int(p.f[key], r[0], r[1])) return 'value of ' + key;\n  }\n  for (const key of F9_NEEDS[p.k]) if (!(key in p.f)) return 'missing ' + key;\n  if (p.k === 'chordcheck' && p.f.rings > p.f.strings) return 'rings above strings';\n  if (p.k === 'strum' && p.f.on > p.f.of) return 'on above of';\n  if (JSON.stringify(p).length > 600) return 'too long';\n  return '';\n}\n/* Every number a note may mention: the facts, and the gaps between today and before. */\nfunction f9Allowed(p) {\n  const f = p.f, out = {};\n  const add = x => { if (typeof x === 'number' && isFinite(x)) out[String(Math.abs(Math.round(x)))] = 1; };\n  Object.keys(f).forEach(k => add(f[k]));\n  if (p.k === 'drill') { add(f.v - (f.best == null ? f.v : f.best)); add(f.v - (f.prev == null ? f.v : f.prev)); add(f.v - (f.avg == null ? f.v : f.avg)); add(60); }\n  if (p.k === 'chordcheck') { add(f.strings - f.rings); add(f.rings - (f.prev == null ? f.rings : f.prev)); }\n  if (p.k === 'strum') { add(f.of - f.on); add(f.pct - (f.best == null ? f.pct : f.best)); add(f.pct - (f.prev == null ? f.pct : f.prev)); }\n  add(1);\n  return out;\n}\nconst F9_BANNED = /\\b(guarantee[ds]?|promise[ds]?|cure[ds]?|injur\\w*|pain\\w*|doctor|medical|therap\\w*|refund\\w*|buy|price[ds]?|subscri\\w*|upgrade[ds]?|discount\\w*|club|artificial|language model|chatbot|as an ai|i heard|i listened|recording)\\b/i;\n/* Words that say today went better than last time. A note may not use one when the facts show\n   today's figure below the last one (drill: v under prev; chord check: rings under prev; strum:\n   pct under prev). A level score is not \"below\", so the words are allowed there. */\nconst F9_UPWORDS = /\\b(progress\\w*|improv\\w*|better|up|gain\\w*|climb\\w*|higher|rose|risen|ris(?:e|es|ing)|increas\\w*|jump\\w*|new (?:best|high|mark)|best yet|more than (?:last time|before|your last))\\b/i;\nconst F9_UPSAFE = /\\b(keep (?:it |that |this )?up|warm(?:ed|ing)? up|give up|up[- ]?(?:strum|stroke)s?|down[- ](?:and[- ])?up|up[- ]and[- ]down)\\b/gi; /* \"up\" that says nothing about the score */\nfunction f9Down(p) {\n  const f = (p && p.f) || {}, today = p.k === 'drill' ? f.v : p.k === 'chordcheck' ? f.rings : p.k === 'strum' ? f.pct : null;\n  return typeof today === 'number' && typeof f.prev === 'number' && today < f.prev;\n}\n/* Numbers written as words, from three up, read as digits, so they are checked like the others.\n   \"one\" and \"two\" stay words: \"one small thing\", \"the two chords\". */\nconst F9_ONES = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(' ');\nconst F9_TENS = 'twenty thirty forty fifty sixty seventy eighty ninety'.split(' ');\nconst F9_NUMWORD = new RegExp('\\\\b(?:(?:(' + F9_ONES.slice(1, 10).join('|') + ')[- ])?(hundred)|(' + F9_TENS.join('|') + ')(?:[- ](' + F9_ONES.slice(1, 10).join('|') + '))?|(' + F9_ONES.slice(3).join('|') + '))\\\\b', 'gi');\nfunction f9Digits(t) {\n  const at = w => w ? F9_ONES.indexOf(w.toLowerCase()) : 0;\n  return t.replace(F9_NUMWORD, (m, times, hundred, ten, one, small) => String(hundred ? (at(times) || 1) * 100 : small ? at(small)\n    : (F9_TENS.indexOf(ten.toLowerCase()) + 2) * 10 + at(one)));\n}\nconst F9_BESTWORDS = /\\b(?:new (?:personal |all[- ]time )?(?:best|high|mark|record)|best (?:yet|ever))\\b/i;\nconst F9_PRESS = /\\b(press\\w*|push\\w*|squeez\\w*|firm\\w*|harder)\\b/i;\n/* The wording rules for a note written by the AI model. Returns '' when it may be\n   shown, else the rule it broke. */\nfunction f9NoteOk(text, p) {\n  if (typeof text !== 'string') return 'not text';\n  const t = text.trim();\n  if (t.length < 20 || t.length > 280) return 'length ' + t.length;\n  if (/[\\r\\n\\t]/.test(t)) return 'line break';\n  if (/[<>{}\\[\\]*_#`|\\\\~^]/.test(t)) return 'markup';\n  if (/https?:|www\\.|\\.com\\b|@/i.test(t)) return 'link or address';\n  if (/[$€£]|\\bUS\\b|\\bAUD\\b|\\bUSD\\b/.test(t)) return 'money';\n  if (/[?]/.test(t)) return 'a question';\n  if (/[^\\x20-\\x7E\\u2019\\u2014\\u2013\\u2194]/.test(t)) return 'a character outside plain text';\n  if (F9_BANNED.test(t)) return 'a banned word';\n  const sentences = t.split(/[.!]+(?:\\s|$)/).filter(s => s.trim()).length;\n  if (sentences < 1 || sentences > 3) return sentences + ' sentences';\n  const ok = f9Allowed(p), said = /\\d/.test(p.l) ? t.split(p.l).join(' ') : t, /* the 7 in \"G7\" is a name, not a score */\n    nums = f9Digits(said).match(/\\d+(?:\\.\\d+)?/g) || [];\n  for (const n of nums) if (!ok[String(Math.round(Number(n)))]) return 'a number that is not in the facts: ' + n;\n  if (!nums.length) return 'no number from the facts';\n  if (f9Down(p) && F9_UPWORDS.test(t.replace(F9_UPSAFE, ''))) return 'says better when today is below last time';\n  /* a claimed best needs today above the best before it; and the string that fails may be one that rings open, so no note says to press it */\n  const f = p.f || {}, today = p.k === 'drill' ? f.v : p.k === 'chordcheck' ? f.rings : f.pct;\n  if (F9_BESTWORDS.test(t) && typeof f.best === 'number' && !(today > f.best)) return 'claims a new best that is not one';\n  if (p.k === 'chordcheck' && F9_PRESS.test(t)) return 'says to press a string that may ring open';\n  return '';\n}\n// ---- shared (end) ----\nconst p = $('Check the numbers').first().json.payload;\nconst who = $('May this player have a note?').first().json.who || {};\nlet r = $input.first().json || {};\ntry { if (typeof r.data === 'string') r = JSON.parse(r.data); } catch (e) {}\nlet text = '';\ntry { text = (r.content || []).map(c => c.text || '').join('').trim().replace(/^[\"\\u201c]+|[\"\\u201d]+$/g, ''); } catch (e) { text = ''; }\nconst why = text ? f9NoteOk(text, p) : String((r.error && (r.error.message || r.error)) || r.msg || 'no answer').slice(0, 120);\nconst usage = r.usage || {};\nconst credits = r.credits_consumed;\nconst told = typeof credits === 'number' && isFinite(credits) && credits >= 0;\nreturn [{ json: { ok: !why, why, fault: text ? '' : 'the AI service gave no note - ' + why, note: why ? null : text,\n  row: why ? null : { id: p.id, user_id: who.id, day: new Date(Date.now() + 36000000).toISOString().slice(0, 10), kind: p.k, label: p.l, note: text, source: 'ai', model: 'claude-haiku-4-5 (Kie)' },\n  rowId: $('Under the monthly cap?').first().json.rowId,\n  usd: told ? Math.round(credits * 0.005 * 1e6) / 1e6 : 0.005, state: (why ? 'refused: ' + why : 'sent').slice(0, 120) + (told ? '' : ' (cost not reported)'),\n  tokens_in: usage.input_tokens || 0, tokens_out: usage.output_tokens || 0 } }];"
+      }
+    },
+    {
+      "id": "f9-15",
+      "name": "Note passes the wording rules?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3520,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "f9-15-c",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "f9-16",
+      "name": "No note (rules write it)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        3740,
+        200
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { note: null, why: $json.why } }}",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    },
+    {
+      "id": "f9-17",
+      "name": "Send the note",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        3740,
+        0
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { note: $('Check the note').first().json.note } }}",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    },
+    {
+      "id": "f9-18",
+      "name": "Save the note",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3960,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://xoyatbnihfnbovnstewu.supabase.co/rest/v1/coach_notes",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Prefer",
+              "value": "resolution=ignore-duplicates,return=minimal"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($('Check the note').first().json.row) }}",
+        "options": {
+          "timeout": 5000
+        }
+      },
+      "onError": "stopWorkflow",
+      "alwaysOutputData": true,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "j15CfxEN8NMd4qW6",
+          "name": "LEA112 | Supabase | app accounts"
+        }
+      }
+    },
+    {
+      "id": "f9-19",
+      "name": "This month",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        0
+      ],
+      "parameters": {
+        "jsCode": "/* the month in Brisbane (UTC+10, no daylight saving) */\nreturn [{ json: { month: new Date(Date.now() + 36000000).toISOString().slice(0, 7), usd: 0.005, state: 'set aside' } }];"
+      }
+    },
+    {
+      "id": "f9-20",
+      "name": "Set aside the cost",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1980,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "IPn259UZ1FBeiqaO",
+          "cachedResultName": "LEA112 | App - coach note AI spend"
+        },
+        "operation": "insert",
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "month": "={{ $json.month }}",
+            "usd": "={{ $json.usd }}",
+            "state": "={{ $json.state }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "month",
+              "displayName": "month",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "usd",
+              "displayName": "usd",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "state",
+              "displayName": "state",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        }
+      },
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "id": "f9-21",
+      "name": "Read the month",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2200,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "IPn259UZ1FBeiqaO",
+          "cachedResultName": "LEA112 | App - coach note AI spend"
+        },
+        "operation": "get",
+        "matchType": "allConditions",
+        "returnAll": true,
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "month",
+              "condition": "eq",
+              "keyValue": "={{ $('This month').first().json.month }}"
+            },
+            {
+              "keyName": "usd",
+              "condition": "gt",
+              "keyValue": "={{ 0 }}"
+            }
+          ]
+        }
+      },
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "id": "f9-22",
+      "name": "Under the monthly cap?",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2420,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const mine = $('Set aside the cost').first().json || {};\nconst month = $('This month').first().json.month;\nconst rows = $input.all().map(i => i.json || {});\nconst id = Number.isInteger(mine.id) ? mine.id : -1;\nconst sound = id > 0 && rows.some(r => r.id === id) && rows.every(r => r.month === month && typeof r.usd === 'number' && isFinite(r.usd) && r.usd >= 0);\nconst total = sound ? Math.round(rows.reduce((a, r) => a + r.usd, 0) * 1e6) / 1e6 : null;\nconst why = !sound ? 'could not count the spend' : total > 10 ? 'monthly cap' : '';\nreturn [{ json: { ok: !why, why, fault: sound ? '' : 'the AI spend this month could not be counted', total, rowId: id, usd: 0, state: why || 'set aside' } }];"
+      }
+    },
+    {
+      "id": "f9-23",
+      "name": "Ask the AI?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2640,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "f9-23-c",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "f9-24",
+      "name": "No note (monthly cap)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        2860,
+        200
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { note: null, why: $json.why } }}",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    },
+    {
+      "id": "f9-25",
+      "name": "Write down the cost",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        3960,
+        200
+      ],
+      "parameters": {
+        "resource": "row",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "IPn259UZ1FBeiqaO",
+          "cachedResultName": "LEA112 | App - coach note AI spend"
+        },
+        "operation": "update",
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.rowId }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "usd": "={{ $json.usd }}",
+            "state": "={{ $json.state }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "usd",
+              "displayName": "usd",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "state",
+              "displayName": "state",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        }
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "f9-26",
+      "name": "Raise a failed service",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4180,
+        200
+      ],
+      "parameters": {
+        "jsCode": "const fault = n => { try { return $(n).first().json.fault || ''; } catch (e) { return ''; } };\nconst faults = ['May this player have a note?', 'Under the monthly cap?', 'Check the note'].map(fault).filter(Boolean);\nif (faults.length) throw new Error('Coach note - ' + faults.join('; ').replace(/:(\\s|$)/g, ' - ').slice(0, 300) + '. The player got the note the app writes itself.');\nreturn [];"
+      }
+    }
+  ],
+  "connections": {
+    "From the app": {
+      "main": [
+        [
+          {
+            "node": "Check the numbers",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check the numbers": {
+      "main": [
+        [
+          {
+            "node": "Numbers only?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Numbers only?": {
+      "main": [
+        [
+          {
+            "node": "What to read",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Refuse",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "What to read": {
+      "main": [
+        [
+          {
+            "node": "Read from Supabase",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read from Supabase": {
+      "main": [
+        [
+          {
+            "node": "May this player have a note?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "May this player have a note?": {
+      "main": [
+        [
+          {
+            "node": "Allowed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Allowed?": {
+      "main": [
+        [
+          {
+            "node": "Note already saved?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No note",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Note already saved?": {
+      "main": [
+        [
+          {
+            "node": "Send the saved note",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "This month",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "This month": {
+      "main": [
+        [
+          {
+            "node": "Set aside the cost",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set aside the cost": {
+      "main": [
+        [
+          {
+            "node": "Read the month",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read the month": {
+      "main": [
+        [
+          {
+            "node": "Under the monthly cap?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Under the monthly cap?": {
+      "main": [
+        [
+          {
+            "node": "Ask the AI?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask the AI?": {
+      "main": [
+        [
+          {
+            "node": "Ask",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No note (monthly cap)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "No note (monthly cap)": {
+      "main": [
+        [
+          {
+            "node": "Write down the cost",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask": {
+      "main": [
+        [
+          {
+            "node": "Write the note (Kie)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write the note (Kie)": {
+      "main": [
+        [
+          {
+            "node": "Check the note",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check the note": {
+      "main": [
+        [
+          {
+            "node": "Note passes the wording rules?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Note passes the wording rules?": {
+      "main": [
+        [
+          {
+            "node": "Send the note",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No note (rules write it)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send the note": {
+      "main": [
+        [
+          {
+            "node": "Write down the cost",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Save the note",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "No note (rules write it)": {
+      "main": [
+        [
+          {
+            "node": "Write down the cost",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "No note": {
+      "main": [
+        [
+          {
+            "node": "Raise a failed service",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write down the cost": {
+      "main": [
+        [
+          {
+            "node": "Raise a failed service",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "executionTimeout": 25,
+    "timezone": "Australia/Brisbane",
+    "errorWorkflow": "fj3dnh1Et1QkJus1",
+    "availableInMCP": true
+  },
+  "tags": [
+    {
+      "name": "LEA112"
+    }
+  ]
+}
