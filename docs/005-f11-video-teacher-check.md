@@ -47,7 +47,7 @@ stand-ins for Mux, GoHighLevel, Resend and sign-in. It is not part of the pull r
 | The review screen both use | `js/tc-review.js`, `css/tc-review.css` |
 | Filming, uploading, playing | `js/tc-video.js` |
 | Tables, rules, who may do what | `docs/sql/011-f11-teacher-check.sql` (**not run yet**) |
-| Three n8n jobs: videos, clean-up, emails | `tools/n8n/f11-teacher-check.make.js` writes the `.json` (**not in n8n yet**) |
+| Three n8n jobs: videos, clean-up, emails | `tools/n8n/f11-teacher-check.make.js` writes the `.json`. In n8n since 25 December 2026, unpublished: `WgKVMlAFlpNbpjNG`, `v2oLLADQ6nPGCOVJ`, `QI5NVwNow7SClmbt` |
 
 - The app reads no table directly. It calls `tc_` functions that check who is asking; only n8n's server key can start
   a check, hand out a video or see an address.
@@ -99,8 +99,8 @@ Nothing below happens without Cliff's yes. In this order:
 
    All three belong to the same Mux environment.
 2. Run the SQL in Supabase. It changes nothing players see: `on_sale` starts false.
-3. Create the three jobs in n8n from the `.json`, still in test mode (`LIVE = false`), add them to
-   Workflow_Inventory.md, and run row 9 of section 2 with a preview that has `TC_ON` on.
+3. Put the signing key's id in the make file and in the job's "Sign the link" step, publish the three jobs in test mode
+   (`LIVE = false`), and run row 9 of section 2 with a preview that has `TC_ON` on.
 4. A teacher agrees (price, 5 days, replies or not). Add them: `insert into public.tc_teachers (email, name, active) values (...)`.
 5. The privacy paragraph goes live. The fresh reader's check and the legal check run again on anything that changed.
 6. The live $47 checkout: its address in `TC_CFG.checkout`, `LIVE = true` in the make file, then `TC_ON = true`,
