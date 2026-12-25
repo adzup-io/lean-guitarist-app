@@ -10,9 +10,14 @@
 // checks that the gate shows, cannot be closed, keeps everything behind it still, and that its own
 // sign-in and code screens work.
 //
-//   node click-test.mjs local          every pull request: serves this repo on this machine
+//   node click-test.mjs local          every pull request: serves this repo on this machine, clicks every control
 //   node click-test.mjs <address>      a Netlify preview, e.g. https://deploy-preview-19--leanguitar.netlify.app
 //   node click-test.mjs live           app.leanguitarist.com, after every deploy and every morning
+//
+// On an address it is the light check: the app is loaded three times (signed in, signed out, and once for the
+// service worker), every screen is shown once and a script error fails it; it presses no buttons. The full
+// test loads the app afresh for every control, and on Netlify those loads used up a month's credits, which stops
+// every live update (25 Dec 2026). CT_CLICK=1 clicks every control on an address: only when Cliff asks for it.
 //
 // Read only everywhere: the requests that would send a sign-in email or write to Supabase are
 // answered by the test itself (every write to any address is held back in the browser), and outside
@@ -24,6 +29,7 @@ import { chromium } from 'playwright';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { writeFileSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
 import { tmpdir } from 'node:os';
 import { extname, join, normalize, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -49,14 +55,17 @@ const row = (pass, control, what) => { rows.push([pass ? 'PASS' : 'FAIL', contro
 
 // ---------- where the app is ----------
 let base, server;
+// what the app's host has to serve for one run (local copy only): requests, and MB as sent compressed, as Netlify does
+const served = { requests: 0, bytes: 0, gz: 0 }, gz = {};
 if (arg === 'local') {
   const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
   server = createServer(async (req, res) => {
+    served.requests++;
     let p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
     if (p.endsWith('/')) p += 'index.html';
     const f = normalize(join(ROOT, p));
     if (!f.startsWith(ROOT) || /node_modules|\/\.git/.test(f)) { res.writeHead(404); return res.end(); }
-    try { const body = await readFile(f); res.writeHead(200, { 'content-type': types[extname(f)] || 'application/octet-stream', 'cache-control': 'no-store' }); res.end(body); }
+    try { const body = await readFile(f); res.writeHead(200, { 'content-type': types[extname(f)] || 'application/octet-stream', 'cache-control': 'no-store' }); res.end(body); served.bytes += body.length; served.gz += (gz[f] ??= /\.(html|js|css|json|webmanifest|svg)$/.test(f) ? gzipSync(body).length : body.length); }
     catch { res.writeHead(404); res.end('not found'); }
   });
   await new Promise(r => server.listen(0, '127.0.0.1', r));
@@ -65,6 +74,8 @@ if (arg === 'local') {
   base = arg === 'live' ? 'https://app.leanguitarist.com/' : new URL(arg).href;
 }
 const origin = new URL(base).origin;
+const LIGHT = process.env.CT_LIGHT ? true : arg !== 'local' && !process.env.CT_CLICK; // CT_LIGHT=1 tries the light check on the local copy
+let screens = 0;
 
 // ---------- the browser ----------
 const browser = await chromium.launch({
@@ -212,7 +223,7 @@ async function makeWorker({ sw = false, signedIn = true, b = browser, keepTakes 
 // list is tried at its first, middle and last row (the rows share one template, and the local run on every
 // pull request has already clicked each one). CT_FULL=1 clicks every row anywhere; CT_SAMPLE=1 samples locally.
 const SAMPLE = process.env.CT_FULL ? false : process.env.CT_SAMPLE ? true : arg !== 'local';
-const WORKERS = Number(process.env.CT_WORKERS || (arg === 'local' ? 4 : 3));
+const WORKERS = LIGHT ? 1 : Number(process.env.CT_WORKERS || (arg === 'local' ? 4 : 3));
 const pages = [];
 for (let i = 0; i < WORKERS; i++) pages.push(await makeWorker());
 const page = pages[0], ctx = page.__ctx;
@@ -369,6 +380,28 @@ try {
   await swp.__ctx.close();
 } catch (e) { row(false, 'Service worker', String(e.message || e).split('\n')[0]); }
 
+// ---------- the light check: every screen shown once, then the table ----------
+if (LIGHT) {
+  const ids = await page.evaluate(() => [...document.querySelectorAll('section.tab')].map(e => e.id.slice(2))).catch(() => []);
+  row(ids.length > 5, 'The app has its screens', ids.join(', ') || 'none found');
+  for (const id of ids) {
+    const e0 = page.__errs.length; page.__last = 'screen ' + id; screens++;
+    try {
+      const on = await page.evaluate(id => { switchTab(id); return true; }, id); await sleep(700);
+      const s = await page.evaluate(id => { const e = document.getElementById('t-' + id), b = e.getBoundingClientRect(); return { on: e.classList.contains('active') && b.width > 0 && b.height > 0, text: e.innerText.replace(/\s+/g, ' ').trim().length }; }, id);
+      const errs = page.__errs.slice(e0);
+      // a lesson's own screen is empty until a lesson is opened
+      row(on && !errs.length && (id === 'lesson' || (s.on && s.text > 0)), 'Screen: ' + id, errs.length ? errs.join(' | ') : `${s.on ? 'shows' : 'nothing shows'}, ${s.text} characters, no script error`);
+    } catch (e) { row(false, 'Screen: ' + id, String(e.message || e).split('\n')[0]); }
+  }
+  try {
+    const out = await makeWorker({ signedIn: false }); allSigned.push(out); await fresh(out);
+    row(!out.__errs.length, 'Signed out: the sign-in gate shows', out.__errs.length ? out.__errs.join(' | ') : 'no script error');
+  } catch (e) { row(false, 'Signed out: the sign-in gate shows', String(e.message || e).split('\n')[0]); }
+  await finish();
+  await new Promise(() => {}); // finish() ends the run once the table is written out
+}
+
 // ---------- 2. every control on every screen ----------
 // A screen is the path of taps from a fresh start. Each control is used on a freshly loaded app, so
 // one control's effect never hides another's; several tabs share the work. Controls repeated down a
@@ -435,7 +468,7 @@ const seen = new Set();
 const queue = [{ path: [], name: null }];
 const used = new Set();
 const MAX_SCREENS = 60;
-let screens = 0;
+  let screens = 0;
 while (queue.length && screens < MAX_SCREENS) {
   const scr = queue.shift();
   let sname, list;
@@ -486,7 +519,7 @@ if (queue.length) row(false, 'Screens', `stopped at ${MAX_SCREENS} screens with 
 return screens;
 }
 // signed in as the pretend buyer: every tab, tool and sheet (counted on 30 Nov 2026 with the gate)
-const screens = await crawl(pages, '', Number(process.env.CT_MIN_SCREENS || 19));
+screens = await crawl(pages, '', Number(process.env.CT_MIN_SCREENS || 19));
 
 // ---------- 2b. signed out: the gate ----------
 // The gate's own screens (email, code, not a buyer) are walked like the rest, and then: it shows on
@@ -3034,6 +3067,9 @@ try {
   row(!errs.length, 'Lesson link: no script error', errs.length ? errs.slice(0, 3).join(' | ') : 'none');
 } catch (e) { row(false, 'Lesson links', String(e.message || e).split('\n')[0]); }
 
+await finish();
+
+async function finish() {
 const ee = allErrs();
 row(true, 'Page loads refused by the host', refused.loads ? `${refused.loads} refused and loaded again on a later try (Netlify limiting repeated loads)` : 'none');
 row(ee.length === 0, 'Error log over the whole run', (ee.length ? ee.length + ' errors; different ones: ' + [...new Set(ee)].slice(0, 5).join(' | ') : 'empty') + (cutByReload ? `; ${cutByReload} save(s) cancelled by the test's own page reload, not counted` : ''));
@@ -3045,14 +3081,17 @@ if (process.env.CT_PROGRESS) console.error('[results]', Math.round((Date.now() -
 const w = Math.min(70, Math.max(...rows.map(r => r[1].length)));
 const secs = Math.round((Date.now() - t0) / 1000);
 const heldTxt = `${held} writes held back in the browser${heldHosts.size ? ' (' + [...heldHosts].join(', ') + ')' : ''}`;
-console.log(`\nClick test (${arg}, ${base}), ${SAMPLE ? 'long lists sampled' : 'every row'}, ${rows.length} rows, ${screens} screens, ${heldTxt}, ${secs} s\n`);
+const hostTxt = server ? `, the app's host served ${served.requests} requests, ${(served.gz / 1e6).toFixed(1)} MB compressed (${(served.bytes / 1e6).toFixed(1)} MB as files)` : '';
+const kind = LIGHT ? 'Light check' : 'Click test', good = LIGHT ? 'Every screen loads with no script error. No button was pressed.' : 'Every control works.';
+console.log(`\n${kind} (${arg}, ${base}), ${LIGHT ? 'each screen once' : SAMPLE ? 'long lists sampled' : 'every row'}, ${rows.length} rows, ${screens} screens, ${heldTxt}, ${secs} s${hostTxt}\n`);
 for (const [s, c, what] of rows) console.log(`${s}  ${c.padEnd(w)}  ${what}`);
 // the failures again at the end, so they show even when a long log is cut
-if (failed) { console.log(`\n${failed} control(s) failed:`); for (const [s, c, what] of rows) if (s === 'FAIL') console.log(`FAIL  ${c}  ${what}`); if (strayLoads.length) console.log(`\nPage loads outside fresh(), last 20 of ${strayLoads.length}:\n${strayLoads.slice(-20).join('\n')}`); }
-else console.log('\nEvery control works.');
+if (failed) { console.log(`\n${failed} ${LIGHT ? 'check' : 'control'}(s) failed:`); for (const [s, c, what] of rows) if (s === 'FAIL') console.log(`FAIL  ${c}  ${what}`); if (strayLoads.length) console.log(`\nPage loads outside fresh(), last 20 of ${strayLoads.length}:\n${strayLoads.slice(-20).join('\n')}`); }
+else console.log('\n' + good);
 if (process.env.GITHUB_STEP_SUMMARY) {
-  writeFileSync(process.env.GITHUB_STEP_SUMMARY, `### Click test (${arg}): ${failed ? failed + ' failed' : 'every control works'}\n\n${base}, ${rows.length} rows, ${screens} screens, ${heldTxt}, ${secs} s\n\n| Result | Control | What it did |\n|---|---|---|\n` + rows.map(r => `| ${r[0]} | ${r[1].replace(/\|/g, '/')} | ${r[2].replace(/\|/g, '/')} |`).join('\n') + '\n', { flag: 'a' });
+  writeFileSync(process.env.GITHUB_STEP_SUMMARY, `### ${kind} (${arg}): ${failed ? failed + ' failed' : good}\n\n${base}, ${rows.length} rows, ${screens} screens, ${heldTxt}, ${secs} s${hostTxt}\n\n| Result | Control | What it did |\n|---|---|---|\n` + rows.map(r => `| ${r[0]} | ${r[1].replace(/\|/g, '/')} | ${r[2].replace(/\|/g, '/')} |`).join('\n') + '\n', { flag: 'a' });
 }
 // exit only once the table has been written out: a plain process.exit drops the end of a long table on a pipe (CI)
 process.exitCode = failed ? 1 : 0;
 process.stdout.write('', () => process.exit(process.exitCode));
+}

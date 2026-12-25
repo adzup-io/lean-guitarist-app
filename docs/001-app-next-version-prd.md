@@ -511,9 +511,9 @@ Each session updates its own row when it ends.
 - **Small steps, saved as it goes.** It commits after each working step, so nothing depends
   on a long conversation.
 - **The click test is green before a merge and after it** (live test gate, 27 Nov 2026). A
-  pull request is merged only while "Click test (local copy)" and "Click test (Netlify
-  preview)" pass, and the report quotes the table from the live run after the deploy (the
-  "App click test" run on `main`, summary tab). A feature that adds a screen or a control the
+  pull request is merged only while "Click test (local copy)", which clicks every control, and
+  "Screen check (Netlify preview)" pass, and the report quotes the local table and the live
+  screen check's after the deploy (the "App click test" run on `main`, summary tab). A feature that adds a screen or a control the
   walk cannot reach (behind sign-in, for example) adds a check for it to
   `tests/click/click-test.mjs` in its own pull request. A failure of the 6am run is fixed in a
   linked session the same day.
