@@ -19,5 +19,9 @@ eq("8. anything else is refused", [M.c5Url("http://leanguitarist.com"), M.c5Url(
 eq("8b. the Coaching Room and the teacher check are held, and nothing else is", M.C5_SOON, ["coaching-room", "teacher-check"]);
 eq("8c. the 4 teacher checks and Same Day Guitarist are never shown", M.C5_NEVER, ["same-day-guitarist", "teacher-check-4"]);
 eq("8d. the held teacher check has no price, date, Zoom or teacher's name in its words", [M.C5_SOON_AS["teacher-check"].name, M.C5_SOON_AS["teacher-check"].button, M.C5_SOON_AS["teacher-check"].price, /\$|\d|zoom|minute|joakim/i.test(Object.values(M.C5_SOON_AS["teacher-check"]).slice(0, 3).join(" "))], ["Personalized teacher check", "Coming soon", 0, false]);
+/* 25 Dec 2026: the list's job dropped the row once its checkout was cleared, and the card went with it */
+eq("8e. the held teacher check shows without its Offers list row", M.c5Held([{ key: "club" }]).map(o => [o.key, o.button || null]), [["club", null], ["teacher-check", "Coming soon"]]);
+eq("8f. with its row it is not shown twice", M.c5Held([{ key: "teacher-check" }]).length, 1);
+eq("8g. an empty list stays empty", M.c5Held([]), []);
 eq("9. the course keys are the access keys", M.C5_COURSES, ["core-chord-formula", "finger-autopilot", "rhythm-range-system"]);
 console.log(fails ? "\n" + fails + " FAILED" : "\nALL PASSED"); process.exit(fails ? 1 : 0);

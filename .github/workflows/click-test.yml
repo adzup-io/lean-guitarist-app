@@ -9,7 +9,7 @@ name: App click test
 #   3. after every deploy of main: the light check of app.leanguitarist.com, once Netlify has deployed the commit
 #   4. every morning at 6am Brisbane: the light check of app.leanguitarist.com; a failure is an item on the Adzup desk
 # The light check shows every screen once and fails on a script error; it presses no buttons. Runs 2 to 4 were the
-# full test until 25 Dec 2026: it loads the app afresh for every control, and on Netlify those loads used up a
+# full test until 25 Dec 2026: it loads the app afresh for every control, and on Netlify those loads used up about half of a
 # month's credits, which stopped every live update. Never point the full test at a Netlify address from here.
 # A pull request that changes nothing the app serves takes [skip netlify] in its title: no preview, no live update.
 # Every run is read only: the test answers sign-in and save requests itself, so no email is sent and

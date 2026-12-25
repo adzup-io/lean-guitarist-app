@@ -16,7 +16,7 @@
 //
 // On an address it is the light check: the app is loaded three times (signed in, signed out, and once for the
 // service worker), every screen is shown once and a script error fails it; it presses no buttons. The full
-// test loads the app afresh for every control, and on Netlify those loads used up a month's credits, which stops
+// test loads the app afresh for every control, and on Netlify those loads used up about half of a month's credits, which stops
 // every live update (25 Dec 2026). CT_CLICK=1 clicks every control on an address: only when Cliff asks for it.
 //
 // Read only everywhere: the requests that would send a sign-in email or write to Supabase are
@@ -2915,6 +2915,9 @@ try {
 
   // a card's picture is fetched and drawn
   await p.route('https://example.com/ct-pic.png', r => r.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') }));
+  offers = OFFERS_FIX.filter(o => !/^teacher-check/.test(o.key)); await show('more');
+  const heldNoRow = await p.evaluate(() => { const c = document.querySelector('#t-more .c5-card[data-offer="teacher-check"]'); return c ? c.innerText.replace(/\s+/g, ' ') : ''; });
+  row(/Personalized teacher check/.test(heldNoRow) && /Coming soon/.test(heldNoRow) && !/\$/.test(heldNoRow), 'Offers: held, the teacher check card shows when the Offers list has no row for it', heldNoRow);
   offers = OFFERS_FIX.map(o => o.key === 'teacher-check' ? { ...o, picture_url: 'https://example.com/ct-pic.png' } : o); await show('more');
   await p.evaluate(() => document.querySelector('#t-more .c5-card[data-offer="teacher-check"]').scrollIntoView()); await sleep(600);
   const pic = await p.evaluate(() => { const i = document.querySelector('#t-more .c5-card[data-offer="teacher-check"] .c5-pic img'); return i ? { src: i.src, loaded: i.complete && i.naturalWidth > 0 } : null; });
