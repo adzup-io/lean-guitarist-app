@@ -226,7 +226,7 @@ function clubCard(opts){
     '</div>';
   return '<div class="card fc-card"><div class="k">Lean Guitarist Club</div>'+
     '<h3>'+title+'</h3>'+
-    '<p>Joakim\'s lesson library, the weekly live class replays and new training, with every app feature.</p>'+
+    '<p>Joakim\'s lesson library, the weekly live class replays and new training. The Core Chord Formula course is included while you\'re a member.</p>'+
     clubPriceLine()+
     (LGClub.joinUrl()?'<button class="btn fc-btn" type="button" onclick="openClub()">Join the Lean Guitarist Club</button>':'<p class="fc-soon">Opening soon</p>')+
     (signedIn?'':'<button class="btn ghost fc-btn" type="button" onclick="showSignin(\'signin\')">Already a member? Sign in</button>')+
@@ -256,7 +256,7 @@ function openClub(){
   } else {
     b.innerHTML='<div class="k fc-sheet">Lean Guitarist Club</div>'+
       '<h2 class="gateh" id="siTitle">Join the Lean Guitarist Club</h2>'+
-      '<ul class="fc-list"><li>Joakim\'s lesson library, step by step</li><li>The weekly live class replays</li><li>New training made from the library</li><li>Every app feature</li></ul>'+
+      '<ul class="fc-list"><li>Joakim\'s lesson library, step by step</li><li>The weekly live class replays</li><li>New training made from the library</li><li>The Core Chord Formula course, included while you\'re a member</li></ul>'+
       clubPriceLine()+
       (LGClub.joinUrl()?'<a class="btn sibtn" id="fcJoin" href="'+esc(String(LGClub.joinUrl()))+'" target="_blank" rel="noopener" onclick="clubGo()">'+(LGClub.rejoining()?'Join the club':'Join for $1')+'</a>'+
       '<p class="sismall">Join with the email you use in this app, so your membership finds you here.</p>':'<p class="fc-soon">Opening soon</p>')+

@@ -16,8 +16,8 @@ on the beat, and leaves a short coach note after every exercise. There is no AI 
 switch. Progress is saved to the player's account and is the same on every device.
 
 Cliff's decisions, 18 November 2026:
-- Free for everyone this year. No paywall in the app. *Changed 26 and 29 November 2026: see
-  "Free and paid plans" below.*
+- Free for everyone this year. No paywall in the app. *Settled 25 December 2026: see
+  "Who gets what" below.*
 - Supabase on its free plan, kept awake by a daily n8n job.
 - Reminders by email only, sent through Resend from leanguitarist.com and logged on the
   buyer's GHL contact. No text messages.
@@ -30,31 +30,18 @@ Cliff's decisions, 18 November 2026:
   2026, changing his 18 November line "no levels, no points, no leaderboards"; plan and mock-up
   https://claude.ai/artifact/3r63z7DYxqb7feCzeCsJb5, rules in section 5d).
 
-### Free and paid plans (Cliff, 25, 26 and 29 November 2026)
+### Who gets what (Cliff, 25 December 2026)
 
-Plan and mock-up: https://claude.ai/artifact/Gn838Rek1PCA7W6Qg86zsM (version 2.1).
+The whole table: adzup-framework `Projects/LEA112_Lean_Guitarist/Offers_And_Pricing/LEA112_Who_Gets_What.md`.
+It replaces the locks planned on 26 and 29 November 2026 (FT), which are dropped and never went live.
 
-- **Free version, every Core Chord Formula buyer who signs in:** the chord chart (G, C, D, Em
-  with finger shapes) and the song library (104 songs arranged for the four chords, with chord
-  order and strum). Everything else shows locked, with the upgrade.
-- **The upgrade is the Lean Guitarist Club** (Cliff, 30 November 2026, replacing the Song-a-Week
-  Club of 26 November): $1 for 7 days, then $19 a month until the player cancels, cancel any time
-  (Baserow Offers row 450). Every lock in the app shows the same club card. It unlocks every app
-  feature and the lesson library (section 1, "The Lean Guitarist Club library"). Later the app gets
-  its own subscription as an add-on. Cliff: "it shouldn't affect n8n right now".
-- **Founding members get every feature free** (Cliff, 29 November 2026), as the founding-member
-  email promised: "the app stays free for you for as long as we run it". They are never shown
-  the upgrade. Claim window closes 8 December 2026. Teacher reviews (F11) stay a separate paid
-  extra for everyone.
-- So the free version reaches buyers who do not claim founding membership by 8 December, and
-  every new buyer. Until the free tier goes live, every buyer keeps every feature.
-- **On hold (25 December 2026): the locks (FT) do not go live yet.** The new sales page and Cliff's
-  feedback of 25 December 2026 say every Core Chord Formula buyer gets the app free. Cliff first
-  decides whether people who bought from a page promising that keep every feature the page shows.
-  He is asked when he approves the new sales page. This is a hold, not a decision: the plan above
-  stays as written.
-- The legal check runs on the upgrade screen, the delivery email line and the Start Here line
-  before any of them goes live (a paid tier ends the "no legal checks while free" rule).
+- **Every app tool is free for anyone with a course or the Club**, founding members included. There is no
+  locked tool and no paid version of the app.
+- **A printable bought on its own does not open the app.** The buyer list leaves those buyers out.
+- **The lesson library (but its free first lesson), the weekly class and its replays are Club only.**
+- **The Core Chord Formula comes with the Club while they are a member** (`docs/sql/011-club-core-chord-formula.sql`).
+  Someone who bought it keeps it for good. Club and founding members are never shown a price for it.
+- Later, maybe, the app sold on its own to people who own nothing (Cliff, 17 December 2026).
 
 ### The Lean Guitarist Club library (Cliff, 29 and 30 November 2026)
 
@@ -159,7 +146,7 @@ starts every feature whose prerequisite features are already live. A session bui
 | F10 | Record and listen back, takes kept on the device | Record, play back, keep, delete; nothing uploaded |
 | F11 | Teacher review: "Send this take to a teacher" opens the GHL checkout; after payment and a yes, n8n sends the take to the teacher | Test purchase in GHL test mode; the take reaches the teacher; the purchase is logged for delivery. Waits on the price |
 | F12 | String-by-string chord check, and the drill counting changes by ear (beta) | Finds a muted string on a real guitar |
-| FT | **On hold, 25 Dec 2026: the locks are not live until Cliff decides (section 1).** Free and paid plans (section 1, "Free and paid plans"): the player's plan read on sign-in; the Chords and Songs tabs open for every buyer; every other tab, reminders and sync locked for free players, with the upgrade screen showing the Lean Guitarist Club card (FC's card, one card on every lock); founding and club players see everything and are never shown the upgrade; the account screen shows the plan and how to cancel. The song list made one source: the duplicate "Take Me Home, Country Roads" removed from `js/data.js` (104 songs, the same list and chords as the Bonus Vault catalogue), and the catalogue printed from it | On the preview, three test buyers: a free one sees Chords and Songs open and every other tab locked, and the upgrade opens the club checkout; a club member and a founding member see every tab and no upgrade; the Songs tab shows 104 songs; the legal check has passed the upgrade screen |
+| FT | **Dropped, 25 Dec 2026 (Cliff): no app tool is locked for a course buyer. See section 1, "Who gets what".** | |
 | FC | Club lock (section 5b): read `access.club_until` and `club_status` on sign-in and when the app comes back into view (`LGClub.isMember()`, `LGClub.until()`); the club card and its sheet, opening https://offers.leanguitarist.com/club/ until the club sale session gives the checkout link; after the player returns from checkout, "Your club access is on its way", checking again every 20 seconds for about 3 minutes, then "it can take up to 30 minutes"; the account screen shows the club and its end date. A missing column or a null is "not in the club". Adds its screens to the click test | On the preview, three test buyers: a club member sees the club open; a founding member and a Core Chord Formula buyer see the club card; a member whose `club_until` has passed is locked again on the next return to the app; the card opens the club page; signed out still works; the legal check has passed the card and the account wording |
 | FL | Library, player and progress (section 5b): a Lessons button in the bottom bar (6 buttons); the library by level (8 levels of 10, course order) and by skill, with filters; the lesson screen with the Bunny Stream player; done at 90% watched or by hand; the Today's lesson card on Home; the shelves for class replays and new training; tables `lessons` and `lesson_progress`; the database function that returns a signed player address only to a club member (or for the free taster); the n8n copy of the lesson cards from Baserow; lesson 1 open to every signed-in buyer | A member plays a lesson to 90% and it ticks; the tick shows on a second device; a non-member's request for a video address is refused, except lesson 1; a copied player address stops working after 6 hours; duplicates and lessons 35 and 78 are not shown; the click test starts signed out, sees the sign-in gate and not the library, and reaches the library after signing in as a buyer outside the club (the sign-in gate, PR #9, replaced the signed-out library on 1 Dec 2026) |
 | FP | Practice links and printables (section 5b): "Practise this" on each mapped lesson, opening its tool already set (tempo, chord, song); printables per lesson from private storage with signed links | Every mapped lesson opens its tool in the right state; a member opens a printable, a non-member cannot; a lesson with no mapping shows no button |
@@ -184,7 +171,7 @@ process of launch"). A feature starts once every feature named after it is live.
 
 - **Wave 1:** F3, F4, F5, F7, and the free-tier plan.
 - **Wave 2:** F6 (after F3 and F5), F10 (after F4), F8 (after F4 and F5), F12 (after F4), and
-  the free-tier build (its locks on hold, section 1) (after Cliff's yes to the plan and the sign-in gate going live).
+  (the free-tier build was dropped on 25 December 2026, section 1).
 - **Wave 3:** F9 (after F6 and F8), F11 (after F10, the paid tier and a legal check).
 - **Club library:** FC (after the two club columns are on `access`, on Cliff's yes in the club
   sale session), FL (after FC, and the first lesson cards in Baserow and videos on Bunny Stream
@@ -193,7 +180,7 @@ process of launch"). A feature starts once every feature named after it is live.
 
 - **Practice habit** (Cliff's yes to the plan, 9 Dec 2026, https://claude.ai/artifact/3r63z7DYxqb7feCzeCsJb5): F13 and F14 at once (they touch different files); F15 after F14 (both change settings and the Progress tab); F16 and F17 after F13 (both read `player_stats`). Each merges under the normal rule and Cliff reviews it on the live app.
 
-**Launch** is the sign-in gate, F3, F4, F5, F6, F7, F10 and the free tier (its locks on hold, section 1). F8, F9, F11 and F12
+**Launch** is the sign-in gate, F3, F4, F5, F6, F7 and F10 (the free tier was dropped on 25 December 2026, section 1). F8, F9, F11 and F12
 follow as improvements after launch.
 
 While the app is free, features go live without the legal check (Cliff, 20 November 2026: no
@@ -261,7 +248,7 @@ counting.
   never cached past `club_until`. The first lesson in course order is open to every signed-in buyer (`lessons.free`, worked out on every copy from Baserow "Order", so a reorder moves it): "Tuning your guitar" (lesson 1 of Joakim's course website list) is not among the uploads, since 1 Dec 2026 it is "Tuning your guitar with the GuitarTuna app" (Order 0.05), the lesson the intake session added for it. The exercise codes 1a, 1b and 1c are not shown, because Joakim's file codes swap 1b and 1c.
   Signed out: titles and the "Sign in or join" card only. Since the sign-in gate went live (PR #9, Cliff's decision, 1 Dec 2026) nobody reaches the app signed out, so this holds in the database (signed-out callers read titles only; a signed-in account not on the buyer list reads no lessons) and the click test starts signed out at the gate, then reaches the library as a signed-in buyer outside the club.
 - **Who sees what.** Club member (trial or paying): everything. Cancelled: open until
-  `club_until`. Founding member, Core Chord Formula buyer without the club: app tools as FT sets,
+  `club_until`. Founding member, Core Chord Formula buyer without the club: every app tool,
   library locked with the club card. Club-only buyer: every app tool and the library. Signed out:
   the sign-in gate (no library).
 - **The card** always shows the ongoing price beside the button: "$1 for 7 days, then $19 a
@@ -376,8 +363,7 @@ points only for players who switch them on; the board is opt-in, under first nam
 name and initial, or a nickname, and a player can leave it at any time; encouragement emails on
 for every signed-in player, with an off switch in the app.
 
-Plan tiers follow FT: what a free player cannot open stays locked, and milestones count only
-practice the player can do.
+Every signed-in player has every app tool (section 1, "Who gets what"), so every milestone is open to everyone.
 
 **Milestones** (earned once each, from the practice log and progress; codes in brackets):
 
@@ -477,7 +463,7 @@ Each session updates its own row when it ends.
 | F15 | Done, merged 23 Dec 2026 and live (PR 18, merge commit ea14f07, cache v48), straight after PR 7 (F13 + S2). SQL `010-f15-weekly-board.sql` (numbered 008 until 23 Dec 2026): final version run 23 Dec 2026 and read back; undo file `010-f15-weekly-board-undo.sql`. The privacy line (`docs/privacy-policy-board.md`) is on the policy page since 23 Dec 2026, read word for word. Legal check: 4 wording changes, applied. Outside check rounds 1 to 3 (17 Dec 2026): every finding fixed or answered in the PR; full fresh read of the merged commit: approve. Follow-up PR: board settings replaced by another screen no longer open again or stop the minute refresh | F15 build session | [#18](https://github.com/adzup-io/lean-guitarist-app/pull/18) | Yes: live app with three real test accounts (`tests/click/f15-real.mjs`, 18 of 18 checks pass, 23 Dec 2026), database test (local) and click test | |
 | F16 | Not started (plan agreed 9 Dec 2026) | | | | |
 | F17 | Not started (plan agreed 9 Dec 2026) | | | | |
-| FT | **On hold, 25 Dec 2026: the locks do not go live until Cliff has decided whether people who bought from a page promising the app free keep every feature it shows (section 1, "Free and paid plans").** Planned 29 Nov 2026 (Cliff's yes to the plan: club upgrade 26 Nov, founding members free 29 Nov; the upgrade became the Lean Guitarist Club card on 30 Nov). Starts after the sign-in gate is live; the go-live time is Cliff's call | | | | Needs confirmation before the build: how the app learns each player's plan with no n8n change (Cliff, 26 Nov). The `access` copy job (n8n `WvxWqs9KksQIG7fd`) may already carry what each buyer owns from Baserow Buyers; the founding-member tag ("app founding member") and the club subscription live in GHL. If neither reaches `access` today, a change to that job goes to Cliff first |
+| FT | **Dropped, 25 Dec 2026 (Cliff): no app tool is locked for a course buyer. See section 1, "Who gets what".** | | | | |
 
 ## 7. Setup outside the code (each job in a session of its own, started by the main session)
 
@@ -588,6 +574,6 @@ Nothing needs confirmation. Settled:
   Baserow Offers list; the US$19 and US$39-a-month prices were dropped that day). F11 uses the
   offer's checkout as it stands.
 - App Pro is out of the paid offer test (dropped 12 Nov 2026; its page is gone). Later the app
-  gets its own subscription as an add-on, around US$5 a month (Cliff, 20 and 26 Nov 2026); for
-  now its paid features come with the Song-a-Week Club (section 1, "Free and paid plans").
+  gets its own subscription as an add-on, around US$5 a month (Cliff, 20 and 26 Nov 2026). Every
+  course buyer and Club member has every feature (section 1, "Who gets what").
 - Founding members get every feature free (Cliff, 29 Nov 2026).

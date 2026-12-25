@@ -68,4 +68,33 @@ for (const f of [`select public.owns_product('core-chord-formula')`, `select pub
 const peek = await as(user('ccf@x.com', 1), `select email, product_keys from public.access order by email`);
 ok(peek.length === 1 && peek[0].email === 'ccf@x.com', 'a player still reads only their own row', JSON.stringify(peek));
 
+// ---- 011: Core Chord Formula comes with the Club, while they are members
+await db.exec(`insert into public.access(email, stage, updated_at, club_until, club_status, product_keys) values
+  ('left@x.com', 'Buyer', now(), now() - interval '1 minute', 'cancelled', '{finger-autopilot}'),
+  ('leftbought@x.com', 'Buyer', now(), now() - interval '1 day', 'cancelled', '{core-chord-formula}'),
+  ('clubbump@x.com', 'Buyer', now(), now() + interval '1 day', 'cancelled', '{finger-autopilot}'),
+  ('clubbought@x.com', 'Buyer', now(), now() + interval '1 day', 'trial', '{core-chord-formula,finger-autopilot}')`);
+const rows = async () => JSON.stringify(await q(`select * from public.access order by email`));
+const rows0 = await rows();
+await db.exec(readFileSync(join(SQL, '011-club-core-chord-formula.sql'), 'utf8'));
+await db.exec(readFileSync(join(SQL, '011-club-core-chord-formula.sql'), 'utf8')); // safe to run again
+ok(await rows() === rows0, '011 changes no row');
+const J = async c => JSON.stringify(await mine(c));
+ok(await owns(user('club@x.com', 3), 'core-chord-formula') === true, '011: a club member who bought nothing has Core Chord Formula');
+ok(await J(user('club@x.com', 3)) === '["core-chord-formula"]', '... and my_products lists it');
+ok(await owns(user('club@x.com', 3), 'finger-autopilot') === false && await owns(user('club@x.com', 3), 'rhythm-range-system') === false, '... and nothing else');
+ok(await J(user('clubbump@x.com', 5)) === '["finger-autopilot","core-chord-formula"]', 'a member keeps what they bought beside it (cancelled, still inside the time paid for)');
+ok(await J(user('clubbought@x.com', 6)) === '["core-chord-formula","finger-autopilot"]', 'a member who bought it has it once, not twice');
+ok(await owns(user('left@x.com', 7), 'core-chord-formula') === false && await J(user('left@x.com', 7)) === '["finger-autopilot"]', 'after the Club ends it goes, and what they bought stays');
+ok(await owns(user('leftbought@x.com', 8), 'core-chord-formula') === true && await J(user('leftbought@x.com', 8)) === '["core-chord-formula"]', 'a buyer keeps it after leaving the Club');
+ok(await owns(user('ccf@x.com', 1), 'core-chord-formula') === true && await J(user('ccf@x.com', 1)) === '["core-chord-formula"]', 'a buyer who was never in the Club: as before');
+ok(await owns(user('all@x.com', 2), 'finger-autopilot') === true && await owns(user('stranger@x.com', 4), 'core-chord-formula') === false, 'a bump buyer and a stranger: as before');
+ok(await owns(user('club@x.com', 3), null) === false && await owns({ role: 'authenticated', email: 'club@x.com' }, 'core-chord-formula') === false, 'no product, or no user id: false');
+for (const f of [`select public.owns_product('core-chord-formula')`, `select public.my_products()`]) {
+  err = null; try { await as({ role: 'anon' }, f); } catch (x) { err = x.message; }
+  ok(!!err, '011: signed out still cannot call ' + f.slice(14), err);
+}
+await db.exec(readFileSync(join(SQL, '011-club-core-chord-formula-undo.sql'), 'utf8'));
+ok(await owns(user('club@x.com', 3), 'core-chord-formula') === false && await J(user('club@x.com', 3)) === '[]' && await owns(user('ccf@x.com', 1), 'core-chord-formula') === true && await rows() === rows0, 'the undo puts it back as it was');
+
 console.log(fails ? `\n${fails} FAILED` : '\nALL PASSED'); process.exit(fails ? 1 : 0);

@@ -392,7 +392,7 @@ function showSignin(screen,info){
   } else if(screen==="notbuyer"){
     h='<div class="k">For Lean Guitarist students</div>'+
       '<h2 class="gateh" id="siTitle">This email isn\'t on our buyer list</h2>'+
-      '<p class="gatep">We couldn\'t find a Lean Guitarist purchase for <b>'+em+'</b>. If you bought with a different email, try that one.</p>'+
+      '<p class="gatep">We couldn\'t find a Lean Guitarist purchase for <b>'+em+'</b>. If you bought with a different email, try that one. The app comes with any Lean Guitarist course or the Club, not with a printable on its own.</p>'+
       '<p class="gatep">If you bought recently, wait an hour and try again. If it still doesn\'t work, contact us at info@leanguitarist.com.</p>'+
       siBtn("Try another email","showSignin('signin')")+
       '<a class="btn ghost sibtn" href="https://leanguitarist.com" target="_blank" rel="noopener">Visit leanguitarist.com</a>'+

@@ -13,6 +13,7 @@ const C2_PRODUCTS=[
   {key:"finger-autopilot", name:"Finger Autopilot", k:"Your training"},
   {key:"rhythm-range-system", name:"Rhythm Range System", k:"Your training"}
 ];
+const C2_CLUB_PRODUCT="core-chord-formula"; /* included for Club members while they are members (Cliff, 25 Dec 2026) */
 const C2_COLS="id,shelf,product,module,position,title,seconds,summary,chords,practice_tool,practice_setting,practice_bpm,vault,words,downloads,links";
 const C2_CACHE="lg_c2:";
 const C2_TAGS=new Set(["p","h3","h4","ul","ol","li","strong","em","b","i","br","hr","a"]);
@@ -73,6 +74,9 @@ const LGCourse=(()=>{
   const LL=()=>typeof LGLessons!=="undefined"?LGLessons:null;
   function signedIn(){ return !!(typeof sb!=="undefined" && sb && typeof sbUser!=="undefined" && sbUser && typeof accessOk!=="undefined" && accessOk); }
   function uid(){ return signedIn()?sbUser.id:""; }
+  function inClub(){ return typeof LGClub!=="undefined"&&!!LGClub.isMember&&LGClub.isMember(); }
+  /* the app does not know whether a member also bought the course, so the line is true for both */
+  const clubNote=k=>k===C2_CLUB_PRODUCT&&inClub()?'<p class="fl-note">Included while you\'re in the Lean Guitarist Club. If you bought it, it\'s yours to keep.</p>':"";
   function err(task,e){ try{ if(window.LGOps) LGOps.logError(task,e); }catch(_){} }
   function cost(task){ try{ if(window.LGOps) LGOps.logCost(task,"supabase:call",1); }catch(_){} }
   /* the column or function not being there yet (before the SQL is run) is "no course", not an error */
@@ -115,6 +119,14 @@ const LGCourse=(()=>{
     })();
     loading.finally(()=>{ loading=null; if(stamp()!==before){ const l=LL(); if(l&&l.redrawRows) l.redrawRows(); if(typeof renderHome==="function") renderHome(); if(typeof LGMore!=="undefined") LGMore.redraw(); } });
     return loading;
+  }
+
+  let wasMember=null, wasFor="";
+  function clubChanged(){
+    const m=inClub(), u=uid(), turned=wasFor===u&&wasMember!==null&&m!==wasMember;
+    wasMember=m; wasFor=u;
+    if(!turned) return load();
+    return Promise.resolve(loading).then(()=>load(true)); /* a read already on its way may be from before the change */
   }
 
   const owns=k=>{ read(); return owned.indexOf(String(k||""))>=0; };
@@ -166,7 +178,7 @@ const LGCourse=(()=>{
     return '<details class="card c2-shelf" data-shelf="'+esc(k)+'"'+(isOpen?" open":"")+' ontoggle="c2Toggle(this)">'+
       '<summary><span class="k">'+esc(meta.k)+'</span><b>'+esc(name(k))+'</b>'+
       (c.total?'<small>'+c.done+' of '+c.total+' done</small>':"")+'</summary>'+
-      (c.total?'<div class="bar"><i style="width:'+Math.round(100*c.done/c.total)+'%"></i></div>':"")+go+body+'</details>';
+      (c.total?'<div class="bar"><i style="width:'+Math.round(100*c.done/c.total)+'%"></i></div>':"")+clubNote(k)+go+body+'</details>';
   }
   function shelvesHtml(){
     if(!signedIn()) return "";
@@ -183,7 +195,7 @@ const LGCourse=(()=>{
     let h="";
     if(l.vault){
       const files=(l.downloads||[]), links=(l.links||[]);
-      h+='<div class="card c2-vault"><b>Your downloads</b><small>Keep them forever. Tap one to open it, then print or save it.</small>'+
+      h+='<div class="card c2-vault"><b>Your downloads</b><small>'+(clubNote(l.product)?"":"Keep them forever. ")+'Tap one to open it, then print or save it.</small>'+
         files.map(f=>'<button class="fl-row c2-file" type="button" onclick="c2OpenFile('+esc(JSON.stringify(f))+')"><span class="fl-num">PDF</span><span class="fl-txt"><b>'+esc(c2FileTitle(f))+'</b></span></button>').join("")+
         links.filter(x=>/^https:\/\//i.test(String(x&&x.url||""))).map(x=>'<a class="fl-row c2-file" href="'+esc(String(x.url))+'" target="_blank" rel="noopener noreferrer"><span class="fl-num">&#8599;</span><span class="fl-txt"><b>'+esc(String(x.title||"Open the link"))+'</b></span></a>').join("")+
         (files.length||links.length?"":'<p class="fl-note">Nothing here yet.</p>')+'</div>';
@@ -195,7 +207,7 @@ const LGCourse=(()=>{
   const forFp=l=>c2ForFp(l,typeof DR_PAIRS!=="undefined"?DR_PAIRS:[]);
 
   function reset(){ dataFor=""; read(); }
-  return { load, owns, known, byId, list:()=>{ read(); return list; }, lessonsOf, playable, hasVideo:playable, counts, shelves, next:nextAfter, carryOn, today,
+  return { load, clubChanged, owns, known, byId, list:()=>{ read(); return list; }, lessonsOf, playable, hasVideo:playable, counts, shelves, next:nextAfter, carryOn, today,
     kicker, lockHtml, extrasHtml, shelvesHtml, forFp, name, reset, owned:()=>{ read(); return owned.slice(); },
     toggle:(k,o)=>{ open[k]=!!o; } };
 })();
@@ -209,5 +221,7 @@ function c2OpenFile(path){
 }
 
 LGCourse.load();
-if(typeof LGClub!=="undefined"&&LGClub.onChange) LGClub.onChange(()=>LGCourse.load());
+/* Core Chord Formula comes with the Club (docs/sql/011): joining or leaving changes what this player owns, so
+   it is read again at once, not from the last five minutes. */
+if(typeof LGClub!=="undefined"&&LGClub.onChange) LGClub.onChange(()=>LGCourse.clubChanged());
 if(typeof module!=="undefined") module.exports={c2FileTitle,c2ModuleShort,c2Chords,c2ForFp,C2_PRODUCTS};

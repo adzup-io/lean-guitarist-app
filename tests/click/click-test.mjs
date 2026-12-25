@@ -2617,10 +2617,27 @@ try {
   await show();
   t = await txt('#t-lessons');
   const noShelf = await p.evaluate(() => !document.querySelector('#t-lessons .c2-shelf'));
-  row(noShelf && /Club lesson one/.test(t) && !/Core Chord Formula/.test(t) && !/Finger Autopilot/.test(t) && !/Getting started with your pick/.test(t), 'Course: a club member who does not own a course sees no course shelf', t.slice(0, 140));
+  row(noShelf && /Club lesson one/.test(t) && !/Core Chord Formula/.test(t) && !/Finger Autopilot/.test(t) && !/Getting started with your pick/.test(t), 'Course: a player the database gives no course to sees no course shelf', t.slice(0, 140));
   await p.evaluate(() => flOpen(75)); await sleep(200);
   t = await txt('#t-lesson');
-  row(/isn't in the library/.test(t), 'Course: a club member who opens a course lesson by its number is kept out', t.slice(0, 80));
+  row(/isn't in the library/.test(t), 'Course: a player without the course who opens a course lesson by its number is kept out', t.slice(0, 80));
+  // Core Chord Formula comes with the Club while they are a member (docs/sql/011): joining opens it and leaving
+  // closes it at once. Only the club is read again here; the course must follow by itself, not after five minutes.
+  const clubTurn = async on => {
+    member = on; keys = on ? ['finger-autopilot', 'core-chord-formula'] : ['finger-autopilot'];
+    await p.evaluate(async () => { await LGClub.refresh(); switchTab('lessons'); });
+    for (let i = 0; i < 40 && await p.evaluate(() => LGCourse.owns('core-chord-formula')) !== on; i++) await sleep(100);
+    await sleep(300); return txt('#t-lessons');
+  };
+  member = false; keys = ['finger-autopilot'];
+  await show();
+  t = await clubTurn(true);
+  row(/0 of 8 done|\d of 8 done/.test(t) && /Included while you're in the Lean Guitarist Club/.test(t) && /Finger Autopilot/.test(t), 'Course: joining the Club opens Core Chord Formula at once, marked as included', t.slice(0, 160));
+  await p.evaluate(() => flOpen(83)); await sleep(300);
+  t = await txt('#t-lesson');
+  row(/Your downloads/.test(t) && !/Keep them forever/.test(t), 'Course: no "keep them forever" on a course that may have come with the Club', t.slice(0, 100));
+  t = await clubTurn(false);
+  row(!/of 8 done/.test(t) && !/Included while/.test(t) && /Finger Autopilot/.test(t), 'Course: when the Club ends the course goes, and what they bought stays', t.slice(0, 160));
 } catch (e) { row(false, 'Course shelves', String(e.message || e).split('\n')[0]); }
 
 // ---------- 13. every offer in the app (C5) ----------
