@@ -1,5 +1,7 @@
 -- A copy, for the record: this function has been live since 20 Nov 2026 and is not run again from here.
 -- Compared with the live one in Supabase (Database > Functions) on 26 Dec 2026: the body is the same.
+-- Needs confirmation: "stable", the search_path and the revoke and grant lines are from the build session's log of
+-- 20 Nov 2026 and were not compared with the live database.
 --
 -- Who uses it: the n8n job "LEA112 | App - remove non-buyer accounts (daily)" (8ORmvGr3C0IJV5E0), at 3:20am
 -- Brisbane. It deletes every account listed here, and deletes nothing when more than 100 are listed.
