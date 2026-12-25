@@ -2,7 +2,7 @@
    mock-up settled by Cliff 9 and 11 Dec 2026: https://claude.ai/artifact/ESuxVs86kqUwG4P6wVc5jX).
    - Every offer comes from public.offers, which the n8n job "LEA112 | App - offers from Baserow
      (every 30 min)" fills from the Baserow Offers list (table 812). No price is typed here: a card
-     whose row is not in the table does not show (Framework/Product_Delivery/Members_Hub.md section 3).
+     whose row is not in the table does not show, except a held offer with its own words (c5Held) (Framework/Product_Delivery/Members_Hub.md section 3).
    - Lessons: a "Courses" section on top (the owned shelves from js/course.js, then a locked card for
      each course the player does not own), the "Club library" below, and a link to the More screen.
    - More from Lean Guitarist (#more): every offer, the ones still to get first, then "Yours".
@@ -42,6 +42,13 @@ function c5RecFor(l){
   if(n===4) return {key:"rhythm-range-system", why:"Want the same chords to sound like different songs?"};
   return null;
 }
+/* A held offer with its own words (C5_SOON_AS) shows even when the Offers list has no row for it: the list's job drops a row
+   with no checkout, and a held offer has none. An empty list stays empty, so "couldn't load" still says so. */
+function c5Held(list){
+  if(!list.length) return list;
+  return list.concat(Object.keys(C5_SOON_AS).filter(k=>C5_SOON.includes(k)&&!list.some(o=>o.key===k))
+    .map(k=>Object.assign({key:k, note:"", url:"", pic:"", sort:100},C5_SOON_AS[k])));
+}
 /* A safe https address, or "" */
 function c5Url(u){ const s=String(u||"").trim(); return /^https:\/\/[^\s"'<>`]+$/.test(s)?s:""; }
 
@@ -57,10 +64,10 @@ const LGMore=(()=>{
 
   /* every row checked again before it is drawn: words without markup, https links, a button */
   function clean(rows){
-    return (Array.isArray(rows)?rows:[]).filter(o=>o&&typeof o.key==="string"&&o.name&&o.line&&o.button&&c5Url(o.checkout_url))
+    const l=(Array.isArray(rows)?rows:[]).filter(o=>o&&typeof o.key==="string"&&o.name&&o.line&&o.button&&c5Url(o.checkout_url))
       .map(o=>({key:o.key, name:String(o.name), line:String(o.line), button:String(o.button), note:o.note?String(o.note):"",
-        price:Number(o.price)||0, url:c5Url(o.checkout_url), pic:c5Url(o.picture_url), sort:Number(o.sort)||100}))
-      .sort((a,b)=>a.sort-b.sort);
+        price:Number(o.price)||0, url:c5Url(o.checkout_url), pic:c5Url(o.picture_url), sort:Number(o.sort)||100}));
+    return c5Held(l).sort((a,b)=>a.sort-b.sort);
   }
   (function read(){ try{ const c=JSON.parse(localStorage.getItem(C5_CACHE)); if(c&&Array.isArray(c.rows)){ offers=clean(c.rows); okAt=Number(c.at)||0; } }catch(_){ offers=[]; } })();
 
@@ -320,4 +327,4 @@ if(document.readyState==="loading") document.addEventListener("DOMContentLoaded"
 else setTimeout(c5FromAddress,0);
 LGMore.load();
 setTimeout(()=>LGMore.onReturn(),0);
-if(typeof module!=="undefined") module.exports={c5ModuleNo,c5RecFor,c5Url,C5_COURSES,C5_NEVER,C5_SOON,C5_SOON_AS};
+if(typeof module!=="undefined") module.exports={c5Held,c5ModuleNo,c5RecFor,c5Url,C5_COURSES,C5_NEVER,C5_SOON,C5_SOON_AS};

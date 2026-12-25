@@ -23,10 +23,11 @@ Resend or an AI model.
 
 | Step | How |
 |---|---|
-| Build | None: the repo root is the site |
+| Build | The repo root is the site. On Netlify only, `tools/stamp-build.js` marks the deployed copy (`CLAUDE.md`, "Requests cost credits"); never run it on the repo |
 | Run it | `python3 -m http.server 8080` in the repo root, then http://localhost:8080 |
 | Unit tests | `node tests/<name>.test.js` for each test file; each exits 1 on a failure (workflow "App unit tests") |
 | Click test | `cd tests/click && npm ci && npx playwright install chromium && node click-test.mjs local` (workflow "App click test"; each Netlify preview, the live app after every deploy of `main` and the live app every morning get only its light check: every screen shown once, no buttons pressed). Never run the full test against a Netlify address: it uses up the credits every live update needs |
+| Requests per visit | `cd tests/click && node visits.mjs` (about 40 seconds, on a local copy) |
 | Deploy | Netlify site `leanguitar` publishes `main` on its own. **A merge to `main` is a deploy.** Each pull request gets `https://deploy-preview-<PR>--leanguitar.netlify.app` |
 
 `main` takes pull requests only; `CLAUDE.md` says both checks must pass (GitHub's branch protection currently names only "Click test (local copy)"). Never push to `main`.

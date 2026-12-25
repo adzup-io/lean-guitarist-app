@@ -377,7 +377,7 @@ function openTuneAlong(i){
       +'<button class="chip '+(pa.parts.guide?'on':'')+'" onclick="paPart(\'guide\',this)">Guide chords</button>'
       +'<button class="chip '+(pa.countIn?'on':'')+'" onclick="paCountToggle(this)">Count-in</button>'
     +'</div>'
-    +'<div class="panote">A public-domain song: the traditional tune, played by the app. Turn off Tune to sing it yourself.</div>'
+    +'<div class="panote">An old song: the tune, played by the app. Turn off Tune to sing it yourself.</div>'
     +'</div>';
   smPlan=smTunePlan(tune,seen); smRenderMap(-1,0);
   paButtons(); pa.open=true; ov.classList.add("show");

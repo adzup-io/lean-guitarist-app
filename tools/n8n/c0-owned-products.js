@@ -18,7 +18,9 @@
      (tag "ccf sale"), so nobody loses the course;
    - a buyer whose app email differs from the order's email (a typo fixed in GHL) owns what the
      order's email owns: c0AddSameBuyer, with the pairs kept in the n8n node, never in this
-     public repository. */
+     public repository;
+   - a printable sold on its own does not open the app: the n8n node leaves out a buyer for whom
+     c0PrintablesOnly is true, before the hand-given access and the club are added. */
 
 // ---- shared (pasted into n8n) ----
 const C0_ALIASES = new Map([['ccf', 'core-chord-formula'], ['ccf - core chord formula', 'core-chord-formula']]);
@@ -96,6 +98,22 @@ function c0OrderId(details) {
   const m = String(details || '').match(/order ([0-9a-f]{24})/i);
   return m ? m[1].toLowerCase() : null;
 }
+/* The four printables. Sold on their own they give just the printable, never the app (Cliff, 25 Dec 2026:
+   "a printable gives just the printable. The app comes with any course or the Club."). */
+const C0_PRINTABLES = ['sore-finger-survival-kit', 'daily-practice-tracker', 'campfire-ready-checklist', 'strumming-pattern-guide', 'lg-printables'];
+/* The printable's own name, or the name of its access offer ("Sore Finger Survival Kit access (buyers)"). */
+function c0IsPrintable(key) {
+  return C0_PRINTABLES.some(p => key === p || key === p + '-access' || key === p + '-access-buyers');
+}
+/* productsOwned: every purchase on the buyer's record, orders joined by ", ", refunded ones included.
+   ownedKeys: what c0OwnedProducts says they own (empty when purchases could not be read).
+   True only when there is at least one product and every one is a printable. A name we do not know, no name
+   at all, or any course or Club payment on the record, refunded or not: false, so they keep the app as before. */
+function c0PrintablesOnly(productsOwned, ownedKeys) {
+  const keys = [...(ownedKeys || [])];
+  for (const part of String(productsOwned || '').split(/,\s+|\+/)) { const k = c0ProductKey(part); if (k) keys.push(k); }
+  return keys.length > 0 && keys.every(c0IsPrintable);
+}
 // ---- shared end ----
 
-if (typeof module !== 'undefined') module.exports = { c0ProductKey, c0ProductKeys, c0OwnedProducts, c0AddSameBuyer, c0OrderId };
+if (typeof module !== 'undefined') module.exports = { c0ProductKey, c0ProductKeys, c0OwnedProducts, c0AddSameBuyer, c0OrderId, c0PrintablesOnly };
