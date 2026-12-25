@@ -18,7 +18,7 @@ const PRODUCT = '6af3ee89315d976d476ca4c6', PRICE = '6af4c7a829bb57c15298d12b'; 
 const KEY_ID = 'MUX_SIGNING_KEY_ID'; /* the key's public name, set when the key exists */
 const PLAY_HOURS = 6;
 const C = { sb: { httpHeaderAuth: { id: 'j15CfxEN8NMd4qW6', name: 'LEA112 | Supabase | app accounts' } }, ghl: { httpHeaderAuth: { id: 'vzOuOUWwodCfWos3', name: 'LEA112 | GHL | pit' } }, resend: { httpHeaderAuth: { id: 'SjSEsZBDHqsxsjRu', name: 'LEA112 | Resend | practice reminders' } },
-  mux: { httpBasicAuth: { id: 'SET_AFTER_MUX', name: 'LEA112 | Mux | teacher check videos' } }, muxKey: { jwtAuth: { id: 'SET_AFTER_MUX', name: 'LEA112 | Mux | teacher check play links' } }, muxHook: { crypto: { id: 'SET_AFTER_MUX', name: 'LEA112 | Mux | teacher check webhook' } } };
+  mux: { httpBasicAuth: { id: 'cQl7ynfStvK2K6fM', name: 'LEA112 | Mux | teacher check videos' } }, muxKey: { jwtAuth: { id: 'HikNqkgZ5m6RKlCZ', name: 'LEA112 | Mux | teacher check play links' } }, muxHook: { crypto: { id: '1QB0s6LwuxIMEJ8e', name: 'LEA112 | Mux | teacher check webhook' } } };
 const ERROR_JOB = 'fj3dnh1Et1QkJus1'; /* "Adzup | Global error handler" */
 
 /* ---------- small builders ---------- */

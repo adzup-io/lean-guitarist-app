@@ -64,7 +64,7 @@ Paragraph for the privacy policy, to go live **before** the switch:
 
 > **Teacher checks (Lean Guitarist app).** If you buy a teacher check, you send us a video of your playing, your
 > first name and a note. The video is uploaded only after you have paid and agreed. It is stored privately with our
-> video service, Mux, in the United States. Only you, the teacher who reviews it and the people who run the app can
+> video service, Mux, a company in the United States. Only you, the teacher who reviews it and the people who run the app can
 > see it. The teacher sees your first name, your note and your video, not your email address or payment. We delete
 > your video and any reply video 90 days after your feedback is sent, or sooner if you delete them in the app. The
 > teacher's written comments stay in your account. Teacher checks are for people aged 18 or over, and nobody under
@@ -87,11 +87,17 @@ Worst case if every student asked for the refund: $47 each, the price paid.
 
 Nothing below happens without Cliff's yes. In this order:
 
-1. **Mux** (Cliff's steps: the account, its card, pasting the keys): an access token with Mux Video read and write,
-   a signing key, and a webhook to `https://n8n.srv895579.hstgr.cloud/webhook/lea112-teacher-check-mux-c80d41e7a92f`
-   with its signing secret. They go into three n8n credentials: `LEA112 | Mux | teacher check videos` (basic auth),
-   `LEA112 | Mux | teacher check play links` (JWT, PEM key, RS256), `LEA112 | Mux | teacher check webhook` (crypto, HMAC
-   secret). The signing key's public id goes in `KEY_ID` in the make file.
+1. **Mux.** The free account needs no card and stores up to 10 videos, enough to test. The card (pay as you go, with a
+   $20 monthly credit) is needed before selling. Cliff opens the account and pastes the keys into three n8n logins,
+   made on 25 December 2026 and holding placeholder text until then:
+
+   | Mux page | What it gives | n8n login |
+   |---|---|---|
+   | Access tokens: Mux Video, read and write | Token ID and secret | `LEA112 / Mux / teacher check videos` (`cQl7ynfStvK2K6fM`) |
+   | Signing keys, for Video | Key ID (public, goes in `KEY_ID` in the make file) and private key | `LEA112 / Mux / teacher check play links` (`HikNqkgZ5m6RKlCZ`) |
+   | Webhooks: `https://n8n.srv895579.hstgr.cloud/webhook/lea112-teacher-check-mux-c80d41e7a92f` | Signing secret | `LEA112 / Mux / teacher check webhook` (`1QB0s6LwuxIMEJ8e`) |
+
+   All three belong to the same Mux environment.
 2. Run the SQL in Supabase. It changes nothing players see: `on_sale` starts false.
 3. Create the three jobs in n8n from the `.json`, still in test mode (`LIVE = false`), add them to
    Workflow_Inventory.md, and run row 9 of section 2 with a preview that has `TC_ON` on.

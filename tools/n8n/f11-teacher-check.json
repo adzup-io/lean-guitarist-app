@@ -567,7 +567,7 @@
     "onError": "continueRegularOutput",
     "credentials": {
      "httpBasicAuth": {
-      "id": "SET_AFTER_MUX",
+      "id": "cQl7ynfStvK2K6fM",
       "name": "LEA112 | Mux | teacher check videos"
      }
     }
@@ -721,7 +721,7 @@
     },
     "credentials": {
      "jwtAuth": {
-      "id": "SET_AFTER_MUX",
+      "id": "HikNqkgZ5m6RKlCZ",
       "name": "LEA112 | Mux | teacher check play links"
      }
     },
@@ -828,7 +828,7 @@
     },
     "credentials": {
      "crypto": {
-      "id": "SET_AFTER_MUX",
+      "id": "1QB0s6LwuxIMEJ8e",
       "name": "LEA112 | Mux | teacher check webhook"
      }
     }
@@ -1535,7 +1535,7 @@
     "onError": "continueRegularOutput",
     "credentials": {
      "httpBasicAuth": {
-      "id": "SET_AFTER_MUX",
+      "id": "cQl7ynfStvK2K6fM",
       "name": "LEA112 | Mux | teacher check videos"
      }
     }
