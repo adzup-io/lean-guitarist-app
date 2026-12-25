@@ -2915,6 +2915,9 @@ try {
 
   // a card's picture is fetched and drawn
   await p.route('https://example.com/ct-pic.png', r => r.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') }));
+  offers = OFFERS_FIX.filter(o => !/^teacher-check/.test(o.key)); await show('more');
+  const heldNoRow = await p.evaluate(() => { const c = document.querySelector('#t-more .c5-card[data-offer="teacher-check"]'); return c ? c.innerText.replace(/\s+/g, ' ') : ''; });
+  row(/Personalized teacher check/.test(heldNoRow) && /Coming soon/.test(heldNoRow) && !/\$/.test(heldNoRow), 'Offers: held, the teacher check card shows when the Offers list has no row for it', heldNoRow);
   offers = OFFERS_FIX.map(o => o.key === 'teacher-check' ? { ...o, picture_url: 'https://example.com/ct-pic.png' } : o); await show('more');
   await p.evaluate(() => document.querySelector('#t-more .c5-card[data-offer="teacher-check"]').scrollIntoView()); await sleep(600);
   const pic = await p.evaluate(() => { const i = document.querySelector('#t-more .c5-card[data-offer="teacher-check"] .c5-pic img'); return i ? { src: i.src, loaded: i.complete && i.naturalWidth > 0 } : null; });
