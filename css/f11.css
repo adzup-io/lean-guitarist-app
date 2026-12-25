@@ -1,0 +1,19 @@
+/* F11: teacher review (js/review.js). The sheet uses the sign-in sheet (#loginGate) like the teacher check. */
+.rv-chip{border-color:var(--blue);color:var(--blue)}
+.rv-sent{background:var(--soft);color:var(--muted);cursor:default}
+.rv-sent.done{color:var(--green)}
+.rv-sheet{display:grid;gap:10px;text-align:left}
+.rv-take{display:flex;justify-content:space-between;align-items:baseline;gap:10px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--soft)}
+.rv-take b{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rv-take small{color:var(--muted);font-size:12.5px;font-variant-numeric:tabular-nums}
+.rv-price{display:flex;justify-content:space-between;align-items:baseline;border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.rv-price span{font-family:var(--serif);font-size:22px}
+.rv-small{margin:0;font-size:12.5px;line-height:1.45;color:var(--muted)}
+.rv-privacy{border-radius:12px;background:#f3f7fb;border:1px solid #dbe6f1;padding:10px 12px;font-size:13px;line-height:1.45}
+.rv-privacy ul{margin:6px 0 0;padding-left:18px;display:grid;gap:4px}
+.rv-label{font-size:13px;font-weight:600}
+.rv-note{width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:10px;padding:8px 10px;font:inherit;font-size:14px;resize:vertical}
+.rv-yes{display:flex;gap:8px;align-items:flex-start;font-size:14px;line-height:1.4;cursor:pointer}
+.rv-yes input{width:20px;height:20px;margin:1px 0 0;flex:0 0 auto}
+.rv-msg{margin:0;font-size:13px;line-height:1.45;color:#7a1f1f}
+.rv-msg:empty{display:none}
