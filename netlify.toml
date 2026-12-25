@@ -1,2 +1,4 @@
 [build]
   publish = "."
+  # Marks the deployed copy with its build, so phones that hold its files do not ask for them again
+  command = "node tools/stamp-build.js"

@@ -4,6 +4,7 @@ name: App click test
 # Framework/App_Build/Live_Test_Gate.md. Four runs:
 #   1. every pull request: the full click test, every control clicked in a real browser, on a local copy of the
 #      branch served on the test machine (merge only when green)
+#      and visits.mjs: how many requests a visit makes, and that an update runs on the next visit (same machine)
 #   2. every Netlify preview: the light check of the preview address, "Screen check (Netlify preview)"
 #   3. after every deploy of main: the light check of app.leanguitarist.com, once Netlify has deployed the commit
 #   4. every morning at 6am Brisbane: the light check of app.leanguitarist.com; a failure is an item on the Adzup desk
@@ -51,6 +52,24 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - name: Every screen loads with no script error and every control does something
         run: node click-test.mjs local
+
+  visits:
+    name: Requests per visit (local copy)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: tests/click
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Few requests a visit, and an update runs on the very next one
+        run: node visits.mjs
 
   preview:
     name: Screen check (Netlify preview)
@@ -135,6 +154,8 @@ jobs:
             sleep 15
           done
           [ "$state" = ready ] || { echo "::error::Netlify did not deploy this commit within 15 minutes (last state: $state): app.netlify.com/projects/leanguitar/deploys"; exit 1; }
+          # Netlify stamps index.html and sw.js with their build (netlify.toml); the same step here gives the same files
+          node tools/stamp-build.js
           for try in 1 2 3; do
             stale=""
             for f in index.html sw.js manifest.webmanifest css/*.css js/*.js; do
