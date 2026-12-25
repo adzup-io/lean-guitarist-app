@@ -2,7 +2,7 @@
    mock-up settled by Cliff 9 and 11 Dec 2026: https://claude.ai/artifact/ESuxVs86kqUwG4P6wVc5jX).
    - Every offer comes from public.offers, which the n8n job "LEA112 | App - offers from Baserow
      (every 30 min)" fills from the Baserow Offers list (table 812). No price is typed here: a card
-     whose row is not in the table does not show (Framework/Product_Delivery/Members_Hub.md section 3).
+     whose row is not in the table does not show, except a held offer with its own words (c5Held) (Framework/Product_Delivery/Members_Hub.md section 3).
    - Lessons: a "Courses" section on top (the owned shelves from js/course.js, then a locked card for
      each course the player does not own), the "Club library" below, and a link to the More screen.
    - More from Lean Guitarist (#more): every offer, the ones still to get first, then "Yours".
