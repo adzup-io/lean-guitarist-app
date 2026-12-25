@@ -301,7 +301,7 @@ const LGLessons=(()=>{
     const t=clubNext();
     box.innerHTML=
       '<div class="tabhead"><div class="k">Lean Guitarist Club</div><h2>Lessons</h2>'+
-      '<p>Joakim\'s lessons, step by step. Watch one, play along with the exercises, and tick it off.</p></div>'+
+      '<p>Guitar lessons, step by step. Watch one, play along with the exercises, and tick it off.</p></div>'+
       (typeof LGMore!=="undefined"?LGMore.coursesHtml():typeof LGCourse!=="undefined"?LGCourse.shelvesHtml():"")+ /* C2: a shelf for each product the player owns; C5: locked cards for the rest, above the club library */
       (library()?"":lockCard("Join the Lean Guitarist Club to open every lesson")+
         (signedIn()&&c.some(l=>l.free)?'<p class="fl-note">Lesson 1 is free to try.</p>':""))+
