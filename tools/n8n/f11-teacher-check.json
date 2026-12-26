@@ -704,8 +704,8 @@
     "parameters": {
      "operation": "sign",
      "useJson": true,
-     "claimsJson": "={{ JSON.stringify({ sub: $json.playback, aud: 'v', exp: Math.floor(Date.now() / 1000) + 21600, kid: 'MUX_SIGNING_KEY_ID' }) }}",
-     "headerClaims": "{\"kid\":\"MUX_SIGNING_KEY_ID\"}",
+     "claimsJson": "={{ JSON.stringify({ sub: $json.playback, aud: 'v', exp: Math.floor(Date.now() / 1000) + 21600, kid: 'ZMLeesxcwf24SflZXA27PLXLbrO02Wl4aB6BiXS9gfGk' }) }}",
+     "headerClaims": "{\"kid\":\"ZMLeesxcwf24SflZXA27PLXLbrO02Wl4aB6BiXS9gfGk\"}",
      "options": {
       "algorithm": "RS256"
      }

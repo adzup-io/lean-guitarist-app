@@ -15,7 +15,7 @@ const LIVE = false;
 const SUPABASE = 'https://xoyatbnihfnbovnstewu.supabase.co', ANON = 'sb_publishable_GYbkCWBZGaTBjsRzyVhwgA_xPHX-jPD';
 const APP = 'https://app.leanguitarist.com', LOC = 'tMXbUsls4sxBMSU2aCYm';
 const PRODUCT = '6af3ee89315d976d476ca4c6', PRICE = '6af4c7a829bb57c15298d12b'; /* GoHighLevel: "Teacher check", its $47 price */
-const KEY_ID = 'MUX_SIGNING_KEY_ID'; /* the key's public name, set when the key exists */
+const KEY_ID = 'ZMLeesxcwf24SflZXA27PLXLbrO02Wl4aB6BiXS9gfGk'; /* the Mux signing key's public name; the private key is only in the n8n login */
 const PLAY_HOURS = 6;
 const C = { sb: { httpHeaderAuth: { id: 'j15CfxEN8NMd4qW6', name: 'LEA112 | Supabase | app accounts' } }, ghl: { httpHeaderAuth: { id: 'vzOuOUWwodCfWos3', name: 'LEA112 | GHL | pit' } }, resend: { httpHeaderAuth: { id: 'SjSEsZBDHqsxsjRu', name: 'LEA112 | Resend | practice reminders' } },
   mux: { httpBasicAuth: { id: 'cQl7ynfStvK2K6fM', name: 'LEA112 | Mux | teacher check videos' } }, muxKey: { jwtAuth: { id: 'HikNqkgZ5m6RKlCZ', name: 'LEA112 | Mux | teacher check play links' } }, muxHook: { crypto: { id: '1QB0s6LwuxIMEJ8e', name: 'LEA112 | Mux | teacher check webhook' } } };
