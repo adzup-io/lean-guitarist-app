@@ -1,0 +1,1978 @@
+[
+ {
+  "name": "LEA112 | App - teacher check: videos (app requests and Mux) DRAFT, off until Cliff's yes",
+  "nodes": [
+   {
+    "id": "n1",
+    "name": "Request from the app",
+    "type": "n8n-nodes-base.webhook",
+    "typeVersion": 2.1,
+    "position": [
+     0,
+     0
+    ],
+    "parameters": {
+     "httpMethod": "POST",
+     "path": "lea112-teacher-check-5e1c7b93d40a",
+     "responseMode": "responseNode",
+     "options": {
+      "allowedOrigins": "*"
+     }
+    },
+    "webhookId": "5e1c7b93-d40a-4c1e-9a57-11f0c2e5b7a1"
+   },
+   {
+    "id": "n2",
+    "name": "Check the sign-in",
+    "type": "n8n-nodes-base.httpRequest",
+    "typeVersion": 4.2,
+    "position": [
+     220,
+     0
+    ],
+    "parameters": {
+     "method": "GET",
+     "url": "https://xoyatbnihfnbovnstewu.supabase.co/auth/v1/user",
+     "sendHeaders": true,
+     "headerParameters": {
+      "parameters": [
+       {
+        "name": "Authorization",
+        "value": "={{ $json.headers.authorization || 'Bearer none' }}"
+       },
+       {
+        "name": "apikey",
+        "value": "sb_publishable_GYbkCWBZGaTBjsRzyVhwgA_xPHX-jPD"
+       }
+      ]
+     },
+     "options": {
+      "timeout": 20000,
+      "response": {
+       "response": {
+        "fullResponse": true,
+        "neverError": true
+       }
+      }
+     }
+    },
+    "onError": "continueRegularOutput"
+   },
+   {
+    "id": "n3",
+    "name": "Check the request",
+    "type": "n8n-nodes-base.code",
+    "typeVersion": 2,
+    "position": [
+     440,
+     0
+    ],
+    "parameters": {
+     "jsCode": "const out = (status, body, fault) => [{ json: { next: 'answer', status, body, fault: fault || '' } }];\nconst read = r => { let b = r && r.body; if (typeof b === 'string') { try { b = JSON.parse(b); } catch (e) {} } return { ok: !!r && (r.statusCode === 200 || r.statusCode === 201 || r.statusCode === 204), code: (r && r.statusCode) || 0, body: b, why: (b && b.message) || '' }; };\nconst down = what => out(503, { ok: false, error: 'try_later' }, what);\nconst r = read($input.first().json), req = $('Request from the app').first().json, b = req.body || {};\n/* the person is whoever Supabase says the sign-in belongs to; nothing they post can change that */\nif (r.code !== 200 && r.code !== 401 && r.code !== 403) return down('Supabase sign-in answered ' + r.code);\nconst uid = r.ok && r.body && r.body.id, email = String((r.ok && r.body && r.body.email) || '').trim().toLowerCase();\nif (!uid || !email) return out(401, { ok: false, error: 'signed_out' });\nconst action = String(b.action || ''), check = String(b.check || ''), which = b.which === 'reply' ? 'reply' : 'video';\nif (!['status', 'start', 'again', 'reply', 'play'].includes(action)) return out(400, { ok: false, error: 'bad_action' });\nif (['again', 'reply', 'play'].includes(action) && !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(check)) return out(400, { ok: false, error: 'bad_check' });\nif (action === 'start' && (b.adult !== true || b.send !== true)) return out(400, { ok: false, error: 'no_consent' });\n/* only our own pages may use the upload address this makes */\nconst from = String((req.headers && req.headers.origin) || '');\nconst origin = /^https:\\/\\/deploy-preview-\\d+--leanguitar\\.netlify\\.app$/.test(from) || /^http:\\/\\/(127\\.0\\.0\\.1|localhost)(:\\d+)?$/.test(from) ? from : 'https://app.leanguitarist.com';\nconst ask = action === 'reply' ? ['tc_can_reply_video', { p_email: email, p_check: check }] : action === 'play' ? ['tc_playable', { p_user: uid, p_email: email, p_check: check, p_which: which }] : ['tc_waiting_upload', { p_user: uid }];\nreturn [{ json: { next: 'ask', uid, email, action, check, which, origin, name: String(b.name || '').trim().slice(0, 60), note: String(b.note || '').trim().slice(0, 500), fn: ask[0], args: ask[1] } }];"
+    }
+   },
+   {
+    "id": "n4",
+    "name": "Can we go on?",
+    "type": "n8n-nodes-base.if",
+    "typeVersion": 2.2,
+    "position": [
+     660,
+     0
+    ],
+    "parameters": {
+     "conditions": {
+      "options": {
+       "caseSensitive": true,
+       "leftValue": "",
+       "typeValidation": "loose",
+       "version": 2
+      },
+      "combinator": "and",
+      "conditions": [
+       {
+        "id": "c3",
+        "leftValue": "={{ $json.next === 'ask' }}",
+        "rightValue": true,
+        "operator": {
+         "type": "boolean",
+         "operation": "true",
+         "singleValue": true
+        }
+       }
+      ]
+     },
+     "options": {}
+    }
+   },
+   {
+    "id": "n5",
+    "name": "Ask the database",
+    "type": "n8n-nodes-base.httpRequest",
+    "typeVersion": 4.2,
+    "position": [
+     880,
+     0
+    ],
+    "parameters": {
+     "method": "POST",
+     "url": "={{ 'https://xoyatbnihfnbovnstewu.supabase.co/rest/v1/rpc/' + $json.fn }}",
+     "authentication": "genericCredentialType",
+     "genericAuthType": "httpHeaderAuth",
+     "sendBody": true,
+     "specifyBody": "json",
+     "jsonBody": "={{ JSON.stringify($json.args) }}",
+     "options": {
+      "timeout": 20000,
+      "response": {
+       "response": {
+        "fullResponse": true,
+        "neverError": true
+       }
+      }
+     }
+    },
+    "onError": "continueRegularOutput",
+    "credentials": {
+     "httpHeaderAuth": {
+      "id": "j15CfxEN8NMd4qW6",
+      "name": "LEA112 | Supabase | app accounts"
+     }
+    }
+   },
+   {
+    "id": "n6",
+    "name": "What next",
+    "type": "n8n-nodes-base.code",
+    "typeVersion": 2,
+    "position": [
+     1100,
+     0
+    ],
+    "parameters": {
+     "jsCode": "const out = (status, body, fault) => [{ json: { next: 'answer', status, body, fault: fault || '' } }];\nconst read = r => { let b = r && r.body; if (typeof b === 'string') { try { b = JSON.parse(b); } catch (e) {} } return { ok: !!r && (r.statusCode === 200 || r.statusCode === 201 || r.statusCode === 204), code: (r && r.statusCode) || 0, body: b, why: (b && b.message) || '' }; };\nconst down = what => out(503, { ok: false, error: 'try_later' }, what);\nconst q = $('Check the request').first().json, r = read($input.first().json);\nif (!r.ok) return down(q.fn + ' answered ' + r.code + ' ' + r.why);\nconst no = () => out(403, { ok: false, error: 'not_yours' });\nif (q.action === 'play') return r.body ? [{ json: { next: 'sign', playback: String(r.body) } }] : no();\nif (q.action === 'reply') return r.body === true ? [{ json: { next: 'upload', check: q.check, which: 'reply' } }] : no();\nif (q.action === 'again') return r.body === q.check ? [{ json: { next: 'upload', check: q.check, which: 'video' } }] : out(409, { ok: false, error: 'has_video' });\n/* start, with a paid check still waiting for its video: carry on with that one, no new payment */\nif (q.action === 'start' && r.body) return [{ json: { next: 'upload', check: r.body, which: 'video' } }];\nreturn [{ json: { next: 'pay' } }];"
+    }
+   },
+   {
+    "id": "n7",
+    "name": "Look for a payment?",
+    "type": "n8n-nodes-base.if",
+    "typeVersion": 2.2,
+    "position": [
+     1320,
+     0
+    ],
+    "parameters": {
+     "conditions": {
+      "options": {
+       "caseSensitive": true,
+       "leftValue": "",
+       "typeValidation": "loose",
+       "version": 2
+      },
+      "combinator": "and",
+      "conditions": [
+       {
+        "id": "c6",
+        "leftValue": "={{ $json.next === 'pay' }}",
+        "rightValue": true,
+        "operator": {
+         "type": "boolean",
+         "operation": "true",
+         "singleValue": true
+        }
+       }
+      ]
+     },
+     "options": {}
+    }
+   },
+   {
+    "id": "n8",
+    "name": "Find the student in GHL",
+    "type": "n8n-nodes-base.httpRequest",
+    "typeVersion": 4.2,
+    "position": [
+     1540,
+     -200
+    ],
+    "parameters": {
+     "method": "POST",
+     "url": "https://services.leadconnectorhq.com/contacts/search",
+     "authentication": "genericCredentialType",
+     "genericAuthType": "httpHeaderAuth",
+     "sendHeaders": true,
+     "headerParameters": {
+      "parameters": [
+       {
+        "name": "Accept",
+        "value": "application/json"
+       },
+       {
+        "name": "Version",
+        "value": "2021-07-28"
+       }
+      ]
+     },
+     "sendBody": true,
+     "specifyBody": "json",
+     "jsonBody": "={{ JSON.stringify({ locationId: 'tMXbUsls4sxBMSU2aCYm', pageLimit: 5, filters: [{ field: 'email', operator: 'eq', value: $('Check the request').first().json.email }] }) }}",
+     "options": {
+      "timeout": 20000,
+      "response": {
+       "response": {
+        "fullResponse": true,
+        "neverError": true
+       }
+      }
+     }
+    },
+    "onError": "continueRegularOutput",
+    "credentials": {
+     "httpHeaderAuth": {
+      "id": "vzOuOUWwodCfWos3",
+      "name": "LEA112 | GHL | pit"
+     }
+    }
+   },
+   {
+    "id": "n9",
+    "name": "Pick the student",
+    "type": "n8n-nodes-base.code",
+    "typeVersion": 2,
+    "position": [
+     1760,
+     -200
+    ],
+    "parameters": {
+     "jsCode": "const out = (status, body, fault) => [{ json: { next: 'answer', status, body, fault: fault || '' } }];\nconst read = r => { let b = r && r.body; if (typeof b === 'string') { try { b = JSON.parse(b); } catch (e) {} } return { ok: !!r && (r.statusCode === 200 || r.statusCode === 201 || r.statusCode === 204), code: (r && r.statusCode) || 0, body: b, why: (b && b.message) || '' }; };\nconst down = what => out(503, { ok: false, error: 'try_later' }, what);\nconst r = read($input.first().json), q = $('Check the request').first().json;\nconst c = ((r.body && r.body.contacts) || []).find(k => String(k.email || '').trim().toLowerCase() === q.email);\nreturn [{ json: { contactId: c ? c.id : 'none', fault: r.ok ? '' : 'GHL contacts answered ' + r.code } }];"
+    }
+   },
+   {
+    "id": "n10",
+    "name": "Read their payments",
+    "type": "n8n-nodes-base.httpRequest",
+    "typeVersion": 4.2,
+    "position": [
+     1980,
+     -200
+    ],
+    "parameters": {
+     "method": "GET",
+     "url": "={{ 'https://services.leadconnectorhq.com/payments/transactions?altId=tMXbUsls4sxBMSU2aCYm&altType=location&limit=100&paymentMode=test&contactId=' + encodeURIComponent($json.contactId) }}",
+     "authentication": "genericCredentialType",
+     "genericAuthType": "httpHeaderAuth",
+     "sendHeaders": true,
+     "headerParameters": {
+      "parameters": [
+       {
+        "name": "Accept",
+        "value": "application/json"
+       },
+       {
+        "name": "Version",
+        "value": "2021-07-28"
+       }
+      ]
+     },
+     "options": {
+      "timeout": 20000,
+      "response": {
+       "response": {
+        "fullResponse": true,
+        "neverError": true
+       }
+      }
+     }
+    },
+    "onError": "continueRegularOutput",
+    "credentials": {
+     "httpHeaderAuth": {
+      "id": "vzOuOUWwodCfWos3",
+      "name": "LEA112 | GHL | pit"
+     }
+    }
+   },
+   {
+    "id": "n11",
+    "name": "Paid orders",
+    "type": "n8n-nodes-base.code",
+    "typeVersion": 2,
+    "position": [
+     2200,
+     -200
+    ],
+    "parameters": {
+     "jsCode": "const out = (status, body, fault) => [{ json: { next: 'answer', status, body, fault: fault || '' } }];\nconst read = r => { let b = r && r.body; if (typeof b === 'string') { try { b = JSON.parse(b); } catch (e) {} } return { ok: !!r && (r.statusCode === 200 || r.statusCode === 201 || r.statusCode === 204), code: (r && r.statusCode) || 0, body: b, why: (b && b.message) || '' }; };\nconst down = what => out(503, { ok: false, error: 'try_later' }, what);\nconst r = read($input.first().json), p = $('Pick the student').first().json;\nconst fault = p.fault || (r.ok || p.contactId === 'none' ? '' : 'GHL payments answered ' + r.code);\n/* only money that arrived and was not given back, in the right mode */\nconst ids = [...new Set(((r.body && r.body.data) || []).filter(t => p.contactId !== 'none' && t.contactId === p.contactId && t.status === 'succeeded' && !!t.liveMode === false\n  && Number(t.amountRefunded || 0) === 0 && t.entityType === 'order' && t.entityId).map(t => t.entityId))];\nreturn (ids.length ? ids : ['none']).map(id => ({ json: { id, fault } }));"
+    }
+   },
+   {
+    "id": "n12",
+    "name": "Read each order",
+    "type": "n8n-nodes-base.httpRequest",
+    "typeVersion": 4.2,
+    "position": [
+     2420,
+     -200
+    ],
+    "parameters": {
+     "method": "GET",
+     "url": "={{ 'https://services.leadconnectorhq.com/payments/orders/' + $json.id + '?altId=tMXbUsls4sxBMSU2aCYm&altType=location' }}",
+     "authentication": "genericCredentialType",
+     "genericAuthType": "httpHeaderAuth",
+     "sendHeaders": true,
+     "headerParameters": {
+      "parameters": [
+       {
+        "name": "Accept",
+        "value": "application/json"
+       },
+       {
+        "name": "Version",
+        "value": "2021-07-28"
+       }
+      ]
+     },
+     "options": {
+      "timeout": 20000,
+      "response": {
+       "response": {
+        "fullResponse": true,
+        "neverError": true
+       }
+      }
+     }
+    },
+    "onError": "continueRegularOutput",
+    "credentials": {
+     "httpHeaderAuth": {
+      "id": "vzOuOUWwodCfWos3",
+      "name": "LEA112 | GHL | pit"
+     }
+    }
+   },
+   {
+    "id": "n13",
+    "name": "Orders for a teacher check",
+    "type": "n8n-nodes-base.code",
+    "typeVersion": 2,
+    "position": [
+     2640,
+     -200
+    ],
+    "parameters": {
+     "jsCode": "const out = (status, body, fault) => [{ json: { next: 'answer', status, body, fault: fault || '' } }];\nconst read = r => { let b = r && r.body; if (typeof b === 'string') { try { b = JSON.parse(b); } catch (e) {} } return { ok: !!r && (r.statusCode === 200 || r.statusCode === 201 || r.statusCode === 204), code: (r && r.statusCode) || 0, body: b, why: (b && b.message) || '' }; };\nconst down = what => out(503, { ok: false, error: 'try_later' }, what);\nconst asked = $('Paid orders').all().map(i => i.json), got = $input.all().map(i => read(i.json));\nconst fault = asked[0].fault || (asked[0].id === 'none' || got.every(r => r.ok) ? '' : 'GHL orders answered ' + got.map(r => r.code).join(', '));\nconst has = o => { const s = JSON.stringify(o || {}); return s.includes('6af3ee89315d976d476ca4c6') && s.includes('6af4c7a829bb57c15298d12b'); };\nreturn [{ json: { fault, fn: 'tc_unused', args: { p_payments: got.filter(r => r.ok && has(r.body)).map(r => r.body._id || r.body.id).filter(Boolean) } } }];"
+    }
+   },
+   {
+    "id": "n14",
+    "name": "Which are unused",
+    "type": "n8n-nodes-base.httpRequest",
+    "typeVersion": 4.2,
+    "position": [
+     2860,
+     -200
+    ],
+    "parameters": {
+     "method": "POST",
+     "url": "={{ 'https://xoyatbnihfnbovnstewu.supabase.co/rest/v1/rpc/' + $json.fn }}",
+     "authentication": "genericCredentialType",
+     "genericAuthType": "httpHeaderAuth",
+     "sendBody": true,
+     "specifyBody": "json",
+     "jsonBody": "={{ JSON.stringify($json.args) }}",
+     "options": {
+      "timeout": 20000,
+      "response": {
+       "response": {
+        "fullResponse": true,
+        "neverError": true
+       }
+      }
+     }
+    },
+    "onError": "continueRegularOutput",
+    "credentials": {
+     "httpHeaderAuth": {
+      "id": "j15CfxEN8NMd4qW6",
+      "name": "LEA112 | Supabase | app accounts"
+     }
+    }
+   },
+   {
+    "id": "n15",
+    "name": "Is it paid?",
+    "type": "n8n-nodes-base.code",
+    "typeVersion": 2,
+    "position": [
+     3080,
+     -200
+    ],
+    "parameters": {
+     "jsCode": "const out = (status, body, fault) => [{ json: { next: 'answer', status, body, fault: fault || '' } }];\nconst read = r => { let b = r && r.body; if (typeof b === 'string') { try { b = JSON.parse(b); } catch (e) {} } return { ok: !!r && (r.statusCode === 200 || r.statusCode === 201 || r.statusCode === 204), code: (r && r.statusCode) || 0, body: b, why: (b && b.message) || '' }; };\nconst down = what => out(503, { ok: false, error: 'try_later' }, what);\nconst q = $('Check the request').first().json, p = $('Orders for a teacher check').first().json, r = read($input.first().json);\n/* GoHighLevel not answering must never read as \"you haven't paid\" */\nif (p.fault) return down(p.fault);\nif (!r.ok) return down('tc_unused answered ' + r.code);\nconst free = Array.isArray(r.body) ? r.body : [];\nif (q.action === 'status') return out(200, { ok: true, paid: free.length });\nif (!free.length) return out(402, { ok: false, error: 'not_paid' });\nreturn [{ json: { next: 'start', fn: 'tc_start', args: { p_user: q.uid, p_name: q.name, p_note: q.note, p_payment: free[0], p_adult: true, p_send: true } } }];"
+    }
+   },
+   {
+    "id": "n16",
+    "name": "Start a check?",
+    "type": "n8n-nodes-base.if",
+    "typeVersion": 2.2,
+    "position": [
+     3300,
+     -200
+    ],
+    "parameters": {
+     "conditions": {
+      "options": {
+       "caseSensitive": true,
+       "leftValue": "",
+       "typeValidation": "loose",
+       "version": 2
+      },
+      "combinator": "and",
+      "conditions": [
+       {
+        "id": "c15",
+        "leftValue": "={{ $json.next === 'start' }}",
+        "rightValue": true,
+        "operator": {
+         "type": "boolean",
+         "operation": "true",
+         "singleValue": true
+        }
+       }
+      ]
+     },
+     "options": {}
+    }
+   },
+   {
+    "id": "n17",
+    "name": "Start the check",
+    "type": "n8n-nodes-base.httpRequest",
+    "typeVersion": 4.2,
+    "position": [
+     3520,
+     -200
+    ],
+    "parameters": {
+     "method": "POST",
+     "url": "={{ 'https://xoyatbnihfnbovnstewu.supabase.co/rest/v1/rpc/' + $json.fn }}",
+     "authentication": "genericCredentialType",
+     "genericAuthType": "httpHeaderAuth",
+     "sendBody": true,
+     "specifyBody": "json",
+     "jsonBody": "={{ JSON.stringify($json.args) }}",
+     "options": {
+      "timeout": 20000,
+      "response": {
+       "response": {
+        "fullResponse": true,
+        "neverError": true
+       }
+      }
+     }
+    },
+    "onError": "continueRegularOutput",
+    "credentials": {
+     "httpHeaderAuth": {
+      "id": "j15CfxEN8NMd4qW6",
+      "name": "LEA112 | Supabase | app accounts"
+     }
+    }
+   },
+   {
+    "id": "n18",
+    "name": "Started",
+    "type": "n8n-nodes-base.code",
+    "typeVersion": 2,
+    "position": [
+     3740,
+     -200
+    ],
+    "parameters": {
+     "jsCode": "const out = (status, body, fault) => [{ json: { next: 'answer', status, body, fault: fault || '' } }];\nconst read = r => { let b = r && r.body; if (typeof b === 'string') { try { b = JSON.parse(b); } catch (e) {} } return { ok: !!r && (r.statusCode === 200 || r.statusCode === 201 || r.statusCode === 204), code: (r && r.statusCode) || 0, body: b, why: (b && b.message) || '' }; };\nconst down = what => out(503, { ok: false, error: 'try_later' }, what);\nconst r = read($input.first().json);\nif (!r.ok) return /not open yet/.test(r.why) ? out(403, { ok: false, error: 'closed' }) : down('tc_start answered ' + r.code + ' ' + r.why);\nreturn [{ json: { next: 'upload', check: r.body.id, which: 'video' } }];"
+    }
+   },
+   {
+    "id": "n19",
+    "name": "Upload?",
+    "type": "n8n-nodes-base.if",
+    "typeVersion": 2.2,
+    "position": [
+     3960,
+     0
+    ],
+    "parameters": {
+     "conditions": {
+      "options": {
+       "caseSensitive": true,
+       "leftValue": "",
+       "typeValidation": "loose",
+       "version": 2
+      },
+      "combinator": "and",
+      "conditions": [
+       {
+        "id": "c18",
+        "leftValue": "={{ $json.next === 'upload' }}",
+        "rightValue": true,
+        "operator": {
+         "type": "boolean",
+         "operation": "true",
+         "singleValue": true
+        }
+       }
+      ]
+     },
+     "options": {}
+    }
+   },
+   {
+    "id": "n20",
+    "name": "Make the upload address",
+    "type": "n8n-nodes-base.httpRequest",
+    "typeVersion": 4.2,
+    "position": [
+     4180,
+     0
+    ],
+    "parameters": {
+     "method": "POST",
+     "url": "https://api.mux.com/video/v1/uploads",
+     "authentication": "genericCredentialType",
+     "genericAuthType": "httpBasicAuth",
+     "sendBody": true,
+     "specifyBody": "json",
+     "jsonBody": "={{ JSON.stringify({ cors_origin: $('Check the request').first().json.origin, timeout: 86400, test: true, new_asset_settings: { playback_policies: ['signed'], video_quality: 'basic', passthrough: $json.check + ':' + $json.which } }) }}",
+     "options": {
+      "timeout": 20000,
+      "response": {
+       "response": {
+        "fullResponse": true,
+        "neverError": true
+       }
+      }
+     }
+    },
+    "onError": "continueRegularOutput",
+    "credentials": {
+     "httpBasicAuth": {
+      "id": "cQl7ynfStvK2K6fM",
+      "name": "LEA112 | Mux | teacher check videos"
+     }
+    }
+   },
+   {
+    "id": "n21",
+    "name": "Address made",
+    "type": "n8n-nodes-base.code",
+    "typeVersion": 2,
+    "position": [
+     4400,
+     0
+    ],
+    "parameters": {
+     "jsCode": "const out = (status, body, fault) => [{ json: { next: 'answer', status, body, fault: fault || '' } }];\nconst read = r => { let b = r && r.body; if (typeof b === 'string') { try { b = JSON.parse(b); } catch (e) {} } return { ok: !!r && (r.statusCode === 200 || r.statusCode === 201 || r.statusCode === 204), code: (r && r.statusCode) || 0, body: b, why: (b && b.message) || '' }; };\nconst down = what => out(503, { ok: false, error: 'try_later' }, what);\nconst u = $('Upload?').first().json, r = read($input.first().json), d = r.body && r.body.data;\nif (!r.ok || !d || !d.id || !d.url) return down('Mux uploads answered ' + r.code);\nreturn [{ json: { next: 'save', url: d.url, fn: 'tc_upload_set', args: { p_check: u.check, p_which: u.which, p_upload: d.id } } }];"
+    }
+   },
+   {
+    "id": "n22",
+    "name": "Address there?",
+    "type": "n8n-nodes-base.if",
+    "typeVersion": 2.2,
+    "position": [
+     4620,
+     0
+    ],
+    "parameters": {
+     "conditions": {
+      "options": {
+       "caseSensitive": true,
+       "leftValue": "",
+       "typeValidation": "loose",
+       "version": 2
+      },
+      "combinator": "and",
+      "conditions": [
+       {
+        "id": "c21",
+        "leftValue": "={{ $json.next === 'save' }}",
+        "rightValue": true,
+        "operator": {
+         "type": "boolean",
+         "operation": "true",
+         "singleValue": true
+        }
+       }
+      ]
+     },
+     "options": {}
+    }
+   },
+   {
+    "id": "n23",
+    "name": "Keep the upload id",
+    "type": "n8n-nodes-base.httpRequest",
+    "typeVersion": 4.2,
+    "position": [
+     4840,
+     0
+    ],
+    "parameters": {
+     "method": "POST",
+     "url": "={{ 'https://xoyatbnihfnbovnstewu.supabase.co/rest/v1/rpc/' + $json.fn }}",
+     "authentication": "genericCredentialType",
+     "genericAuthType": "httpHeaderAuth",
+     "sendBody": true,
+     "specifyBody": "json",
+     "jsonBody": "={{ JSON.stringify($json.args) }}",
+     "options": {
+      "timeout": 20000,
+      "response": {
+       "response": {
+        "fullResponse": true,
+        "neverError": true
+       }
+      }
+     }
+    },
+    "onError": "continueRegularOutput",
+    "credentials": {
+     "httpHeaderAuth": {
+      "id": "j15CfxEN8NMd4qW6",
+      "name": "LEA112 | Supabase | app accounts"
+     }
+    }
+   },
+   {
+    "id": "n24",
+    "name": "Upload answer",
+    "type": "n8n-nodes-base.code",
+    "typeVersion": 2,
+    "position": [
+     5060,
+     0
+    ],
+    "parameters": {
+     "jsCode": "const out = (status, body, fault) => [{ json: { next: 'answer', status, body, fault: fault || '' } }];\nconst read = r => { let b = r && r.body; if (typeof b === 'string') { try { b = JSON.parse(b); } catch (e) {} } return { ok: !!r && (r.statusCode === 200 || r.statusCode === 201 || r.statusCode === 204), code: (r && r.statusCode) || 0, body: b, why: (b && b.message) || '' }; };\nconst down = what => out(503, { ok: false, error: 'try_later' }, what);\nconst m = $('Address made').first().json, r = read($input.first().json);\nif (!r.ok) return /already has its video/.test(r.why) ? out(409, { ok: false, error: 'has_video' }) : down('tc_upload_set answered ' + r.code);\nreturn out(200, { ok: true, id: m.args.p_check, upload: m.url });"
+    }
+   },
+   {
+    "id": "n25",
+    "name": "Sign a play link?",
+    "type": "n8n-nodes-base.if",
+    "typeVersion": 2.2,
+    "position": [
+     5280,
+     200
+    ],
+    "parameters": {
+     "conditions": {
+      "options": {
+       "caseSensitive": true,
+       "leftValue": "",
+       "typeValidation": "loose",
+       "version": 2
+      },
+      "combinator": "and",
+      "conditions": [
+       {
+        "id": "c24",
+        "leftValue": "={{ $json.next === 'sign' }}",
+        "rightValue": true,
+        "operator": {
+         "type": "boolean",
+         "operation": "true",
+         "singleValue": true
+        }
+       }
+      ]
+     },
+     "options": {}
+    }
+   },
+   {
+    "id": "n26",
+    "name": "Sign the link",
+    "type": "n8n-nodes-base.jwt",
+    "typeVersion": 1,
+    "position": [
+     5500,
+     200
+    ],
+    "parameters": {
+     "operation": "sign",
+     "useJson": true,
+     "claimsJson": "={{ JSON.stringify({ sub: $json.playback, aud: 'v', exp: Math.floor(Date.now() / 1000) + 21600, kid: 'bAdkKpLZpBDE92frDq00sLdW01ZY00f3ozXxVZQ3nBDnvY' }) }}",
+     "headerClaims": "{\"kid\":\"bAdkKpLZpBDE92frDq00sLdW01ZY00f3ozXxVZQ3nBDnvY\"}",
+     "options": {
+      "algorithm": "RS256"
+     }
+    },
+    "credentials": {
+     "jwtAuth": {
+      "id": "HikNqkgZ5m6RKlCZ",
+      "name": "LEA112 | Mux | teacher check play links"
+     }
+    },
+    "onError": "continueRegularOutput"
+   },
+   {
+    "id": "n27",
+    "name": "Link answer",
+    "type": "n8n-nodes-base.code",
+    "typeVersion": 2,
+    "position": [
+     5720,
+     200
+    ],
+    "parameters": {
+     "jsCode": "const out = (status, body, fault) => [{ json: { next: 'answer', status, body, fault: fault || '' } }];\nconst read = r => { let b = r && r.body; if (typeof b === 'string') { try { b = JSON.parse(b); } catch (e) {} } return { ok: !!r && (r.statusCode === 200 || r.statusCode === 201 || r.statusCode === 204), code: (r && r.statusCode) || 0, body: b, why: (b && b.message) || '' }; };\nconst down = what => out(503, { ok: false, error: 'try_later' }, what);\nconst t = $input.first().json.token, p = $('Sign a play link?').first().json.playback;\nif (!t) return down('The play link could not be signed');\nreturn out(200, { ok: true, url: 'https://stream.mux.com/' + p + '.m3u8?token=' + t });"
+    }
+   },
+   {
+    "id": "n28",
+    "name": "Answer",
+    "type": "n8n-nodes-base.respondToWebhook",
+    "typeVersion": 1.1,
+    "position": [
+     5940,
+     400
+    ],
+    "parameters": {
+     "respondWith": "json",
+     "responseBody": "={{ JSON.stringify($json.body) }}",
+     "options": {
+      "responseCode": "={{ $json.status }}",
+      "responseHeaders": {
+       "entries": [
+        {
+         "name": "Cache-Control",
+         "value": "no-store"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "id": "n29",
+    "name": "Raise a fault",
+    "type": "n8n-nodes-base.code",
+    "typeVersion": 2,
+    "position": [
+     6160,
+     400
+    ],
+    "parameters": {
+     "jsCode": "const f = $input.first().json.fault; if (f) throw new Error('Teacher check - ' + String(f).replace(/:(\\s|$)/g, ' - ')); return [];"
+    }
+   },
+   {
+    "id": "n30",
+    "name": "Message from Mux",
+    "type": "n8n-nodes-base.webhook",
+    "typeVersion": 2.1,
+    "position": [
+     0,
+     760
+    ],
+    "parameters": {
+     "httpMethod": "POST",
+     "path": "lea112-teacher-check-mux-c80d41e7a92f",
+     "responseMode": "responseNode",
+     "options": {
+      "rawBody": true
+     }
+    },
+    "webhookId": "c80d41e7-a92f-4b36-8d0c-6a3f5e9b1d20"
+   },
+   {
+    "id": "n31",
+    "name": "Read the message",
+    "type": "n8n-nodes-base.code",
+    "typeVersion": 2,
+    "position": [
+     220,
+     760
+    ],
+    "parameters": {
+     "jsCode": "const i = $input.first(), h = (i.json.headers || {})['mux-signature'] || '';\nlet raw = ''; try { raw = (await this.helpers.getBinaryDataBuffer(0, 'data')).toString('utf8'); } catch (e) {}\nconst t = (/(?:^|,)t=(\\d+)/.exec(h) || [])[1] || '', v1 = (/(?:^|,)v1=([0-9a-f]{64})/.exec(h) || [])[1] || '';\nreturn [{ json: { t, v1, raw, signed: t + '.' + raw } }];"
+    }
+   },
+   {
+    "id": "n32",
+    "name": "Work out the signature",
+    "type": "n8n-nodes-base.crypto",
+    "typeVersion": 2,
+    "position": [
+     440,
+     760
+    ],
+    "parameters": {
+     "action": "hmac",
+     "type": "SHA256",
+     "value": "={{ $json.signed }}",
+     "dataPropertyName": "mac",
+     "encoding": "hex"
+    },
+    "credentials": {
+     "crypto": {
+      "id": "1QB0s6LwuxIMEJ8e",
+      "name": "LEA112 | Mux | teacher check webhook"
+     }
+    }
+   },
+   {
+    "id": "n33",
+    "name": "Really from Mux?",
+    "type": "n8n-nodes-base.code",
+    "typeVersion": 2,
+    "position": [
+     660,
+     760
+    ],
+    "parameters": {
+     "jsCode": "const out = (status, body, fault) => [{ json: { next: 'answer', status, body, fault: fault || '' } }];\nconst read = r => { let b = r && r.body; if (typeof b === 'string') { try { b = JSON.parse(b); } catch (e) {} } return { ok: !!r && (r.statusCode === 200 || r.statusCode === 201 || r.statusCode === 204), code: (r && r.statusCode) || 0, body: b, why: (b && b.message) || '' }; };\nconst down = what => out(503, { ok: false, error: 'try_later' }, what);\nconst m = $input.first().json;\nconst same = (a, b) => { if (a.length !== 64 || b.length !== 64) return false; let d = 0; for (let i = 0; i < 64; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; };\nif (!same(String(m.v1), String(m.mac || '')) || Math.abs(Date.now() / 1000 - Number(m.t)) > 300) return out(401, { ok: false });\nlet e; try { e = JSON.parse(m.raw); } catch (_) { return out(400, { ok: false }); }\nconst d = e.data || {}, ready = e.type === 'video.asset.ready', bad = e.type === 'video.asset.errored' || e.type === 'video.upload.errored';\nconst upload = e.type === 'video.upload.errored' ? d.id : d.upload_id;\nif ((!ready && !bad) || !upload) return out(200, { ok: true });\nconst r = /^(\\d+):(\\d+)$/.exec(String(d.aspect_ratio || '')), pic = (d.tracks || []).some(t => t.type === 'video');\nconst play = (d.playback_ids || []).find(p => p.policy === 'signed');\nconst why = bad ? 'not_readable' : !pic ? 'no_picture' : !play ? 'no_play_link' : null;\nreturn [{ json: { next: 'save', fn: 'tc_video_ready', args: { p_upload: upload, p_asset: e.type === 'video.upload.errored' ? null : d.id, p_playback: play ? play.id : null, p_secs: Number(d.duration) || 0, p_ratio: r ? Math.round(r[1] / r[2] * 1000) / 1000 : 1.778, p_error: why } } }];"
+    }
+   },
+   {
+    "id": "n34",
+    "name": "Something to save?",
+    "type": "n8n-nodes-base.if",
+    "typeVersion": 2.2,
+    "position": [
+     880,
+     760
+    ],
+    "parameters": {
+     "conditions": {
+      "options": {
+       "caseSensitive": true,
+       "leftValue": "",
+       "typeValidation": "loose",
+       "version": 2
+      },
+      "combinator": "and",
+      "conditions": [
+       {
+        "id": "c33",
+        "leftValue": "={{ $json.next === 'save' }}",
+        "rightValue": true,
+        "operator": {
+         "type": "boolean",
+         "operation": "true",
+         "singleValue": true
+        }
+       }
+      ]
+     },
+     "options": {}
+    }
+   },
+   {
+    "id": "n35",
+    "name": "Save the video",
+    "type": "n8n-nodes-base.httpRequest",
+    "typeVersion": 4.2,
+    "position": [
+     1100,
+     760
+    ],
+    "parameters": {
+     "method": "POST",
+     "url": "={{ 'https://xoyatbnihfnbovnstewu.supabase.co/rest/v1/rpc/' + $json.fn }}",
+     "authentication": "genericCredentialType",
+     "genericAuthType": "httpHeaderAuth",
+     "sendBody": true,
+     "specifyBody": "json",
+     "jsonBody": "={{ JSON.stringify($json.args) }}",
+     "options": {
+      "timeout": 20000,
+      "response": {
+       "response": {
+        "fullResponse": true,
+        "neverError": true
+       }
+      }
+     }
+    },
+    "onError": "continueRegularOutput",
+    "credentials": {
+     "httpHeaderAuth": {
+      "id": "j15CfxEN8NMd4qW6",
+      "name": "LEA112 | Supabase | app accounts"
+     }
+    }
+   },
+   {
+    "id": "n36",
+    "name": "Saved",
+    "type": "n8n-nodes-base.code",
+    "typeVersion": 2,
+    "position": [
+     1320,
+     760
+    ],
+    "parameters": {
+     "jsCode": "const out = (status, body, fault) => [{ json: { next: 'answer', status, body, fault: fault || '' } }];\nconst read = r => { let b = r && r.body; if (typeof b === 'string') { try { b = JSON.parse(b); } catch (e) {} } return { ok: !!r && (r.statusCode === 200 || r.statusCode === 201 || r.statusCode === 204), code: (r && r.statusCode) || 0, body: b, why: (b && b.message) || '' }; };\nconst down = what => out(503, { ok: false, error: 'try_later' }, what);\nconst r = read($input.first().json); /* anything but a 200 makes Mux send it again */\nreturn r.ok ? out(200, { ok: true }) : down('tc_video_ready answered ' + r.code + ' ' + r.why);"
+    }
+   },
+   {
+    "id": "n37",
+    "name": "Answer Mux",
+    "type": "n8n-nodes-base.respondToWebhook",
+    "typeVersion": 1.1,
+    "position": [
+     1540,
+     760
+    ],
+    "parameters": {
+     "respondWith": "json",
+     "responseBody": "={{ JSON.stringify($json.body) }}",
+     "options": {
+      "responseCode": "={{ $json.status }}",
+      "responseHeaders": {
+       "entries": [
+        {
+         "name": "Cache-Control",
+         "value": "no-store"
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "id": "n38",
+    "name": "Raise a Mux fault",
+    "type": "n8n-nodes-base.code",
+    "typeVersion": 2,
+    "position": [
+     1760,
+     760
+    ],
+    "parameters": {
+     "jsCode": "const f = $input.first().json.fault; if (f) throw new Error('Teacher check, Mux message - ' + String(f).replace(/:(\\s|$)/g, ' - ')); return [];"
+    }
+   }
+  ],
+  "connections": {
+   "Request from the app": {
+    "main": [
+     [
+      {
+       "node": "Check the sign-in",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "Check the sign-in": {
+    "main": [
+     [
+      {
+       "node": "Check the request",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "Check the request": {
+    "main": [
+     [
+      {
+       "node": "Can we go on?",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "Can we go on?": {
+    "main": [
+     [
+      {
+       "node": "Ask the database",
+       "type": "main",
+       "index": 0
+      }
+     ],
+     [
+      {
+       "node": "Answer",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "Ask the database": {
+    "main": [
+     [
+      {
+       "node": "What next",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "What next": {
+    "main": [
+     [
+      {
+       "node": "Look for a payment?",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "Look for a payment?": {
+    "main": [
+     [
+      {
+       "node": "Find the student in GHL",
+       "type": "main",
+       "index": 0
+      }
+     ],
+     [
+      {
+       "node": "Upload?",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "Find the student in GHL": {
+    "main": [
+     [
+      {
+       "node": "Pick the student",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "Pick the student": {
+    "main": [
+     [
+      {
+       "node": "Read their payments",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "Read their payments": {
+    "main": [
+     [
+      {
+       "node": "Paid orders",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "Paid orders": {
+    "main": [
+     [
+      {
+       "node": "Read each order",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "Read each order": {
+    "main": [
+     [
+      {
+       "node": "Orders for a teacher check",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "Orders for a teacher check": {
+    "main": [
+     [
+      {
+       "node": "Which are unused",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "Which are unused": {
+    "main": [
+     [
+      {
+       "node": "Is it paid?",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "Is it paid?": {
+    "main": [
+     [
+      {
+       "node": "Start a check?",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "Start a check?": {
+    "main": [
+     [
+      {
+       "node": "Start the check",
+       "type": "main",
+       "index": 0
+      }
+     ],
+     [
+      {
+       "node": "Answer",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "Start the check": {
+    "main": [
+     [
+      {
+       "node": "Started",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "Started": {
+    "main": [
+     [
+      {
+       "node": "Upload?",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "Upload?": {
+    "main": [
+     [
+      {
+       "node": "Make the upload address",
+       "type": "main",
+       "index": 0
+      }
+     ],
+     [
+      {
+       "node": "Sign a play link?",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "Make the upload address": {
+    "main": [
+     [
+      {
+       "node": "Address made",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "Address made": {
+    "main": [
+     [
+      {
+       "node": "Address there?",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "Address there?": {
+    "main": [
+     [
+      {
+       "node": "Keep the upload id",
+       "type": "main",
+       "index": 0
+      }
+     ],
+     [
+      {
+       "node": "Answer",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "Keep the upload id": {
+    "main": [
+     [
+      {
+       "node": "Upload answer",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "Upload answer": {
+    "main": [
+     [
+      {
+       "node": "Answer",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "Answer": {
+    "main": [
+     [
+      {
+       "node": "Raise a fault",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "Sign a play link?": {
+    "main": [
+     [
+      {
+       "node": "Sign the link",
+       "type": "main",
+       "index": 0
+      }
+     ],
+     [
+      {
+       "node": "Answer",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "Sign the link": {
+    "main": [
+     [
+      {
+       "node": "Link answer",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "Link answer": {
+    "main": [
+     [
+      {
+       "node": "Answer",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "Message from Mux": {
+    "main": [
+     [
+      {
+       "node": "Read the message",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "Read the message": {
+    "main": [
+     [
+      {
+       "node": "Work out the signature",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "Work out the signature": {
+    "main": [
+     [
+      {
+       "node": "Really from Mux?",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "Really from Mux?": {
+    "main": [
+     [
+      {
+       "node": "Something to save?",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "Something to save?": {
+    "main": [
+     [
+      {
+       "node": "Save the video",
+       "type": "main",
+       "index": 0
+      }
+     ],
+     [
+      {
+       "node": "Answer Mux",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "Save the video": {
+    "main": [
+     [
+      {
+       "node": "Saved",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "Saved": {
+    "main": [
+     [
+      {
+       "node": "Answer Mux",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "Answer Mux": {
+    "main": [
+     [
+      {
+       "node": "Raise a Mux fault",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   }
+  },
+  "settings": {
+   "executionOrder": "v1",
+   "errorWorkflow": "fj3dnh1Et1QkJus1",
+   "timezone": "Australia/Brisbane",
+   "saveDataSuccessExecution": "none",
+   "saveDataErrorExecution": "all"
+  }
+ },
+ {
+  "name": "LEA112 | App - teacher check: delete old videos (hourly) DRAFT, off until Cliff's yes",
+  "nodes": [
+   {
+    "id": "n1",
+    "name": "Every hour",
+    "type": "n8n-nodes-base.scheduleTrigger",
+    "typeVersion": 1.2,
+    "position": [
+     0,
+     0
+    ],
+    "parameters": {
+     "rule": {
+      "interval": [
+       {
+        "field": "hours",
+        "hoursInterval": 1,
+        "triggerAtMinute": 20
+       }
+      ]
+     }
+    }
+   },
+   {
+    "id": "n2",
+    "name": "Ask what must go",
+    "type": "n8n-nodes-base.code",
+    "typeVersion": 2,
+    "position": [
+     220,
+     0
+    ],
+    "parameters": {
+     "jsCode": "return [{ json: { fn: 'tc_to_delete', args: {} } }];"
+    }
+   },
+   {
+    "id": "n3",
+    "name": "What must go",
+    "type": "n8n-nodes-base.httpRequest",
+    "typeVersion": 4.2,
+    "position": [
+     440,
+     0
+    ],
+    "parameters": {
+     "method": "POST",
+     "url": "={{ 'https://xoyatbnihfnbovnstewu.supabase.co/rest/v1/rpc/' + $json.fn }}",
+     "authentication": "genericCredentialType",
+     "genericAuthType": "httpHeaderAuth",
+     "sendBody": true,
+     "specifyBody": "json",
+     "jsonBody": "={{ JSON.stringify($json.args) }}",
+     "options": {
+      "timeout": 20000,
+      "response": {
+       "response": {
+        "fullResponse": true,
+        "neverError": true
+       }
+      }
+     }
+    },
+    "onError": "continueRegularOutput",
+    "credentials": {
+     "httpHeaderAuth": {
+      "id": "j15CfxEN8NMd4qW6",
+      "name": "LEA112 | Supabase | app accounts"
+     }
+    }
+   },
+   {
+    "id": "n4",
+    "name": "One line each",
+    "type": "n8n-nodes-base.code",
+    "typeVersion": 2,
+    "position": [
+     660,
+     0
+    ],
+    "parameters": {
+     "jsCode": "const out = (status, body, fault) => [{ json: { next: 'answer', status, body, fault: fault || '' } }];\nconst read = r => { let b = r && r.body; if (typeof b === 'string') { try { b = JSON.parse(b); } catch (e) {} } return { ok: !!r && (r.statusCode === 200 || r.statusCode === 201 || r.statusCode === 204), code: (r && r.statusCode) || 0, body: b, why: (b && b.message) || '' }; };\nconst down = what => out(503, { ok: false, error: 'try_later' }, what);\nconst r = read($input.first().json); if (!r.ok) throw new Error('Teacher check clean-up - the database answered ' + r.code);\nconst L = [], put = (kind, id, owner) => { if (id && /^[A-Za-z0-9]{6,80}$/.test(id)) L.push({ json: { kind, id, owner, method: kind === 'asset' ? 'DELETE' : 'PUT', url: 'https://api.mux.com/video/v1/' + (kind === 'asset' ? 'assets/' + id : 'uploads/' + id + '/cancel') } }); };\nfor (const c of r.body.checks) { c.assets.forEach(a => put('asset', a, 'c' + c.id)); if (!c.assets.length) c.uploads.forEach(u => put('upload', u, 'c' + c.id)); if (!c.assets.length && !c.uploads.length) L.push({ json: { kind: 'none', id: '', owner: 'c' + c.id, method: 'GET', url: 'https://api.mux.com/video/v1/uploads?limit=1' } }); }\nfor (const t of r.body.trash) { if (t.asset) put('asset', t.asset, 't' + t.id); else put('upload', t.upload, 't' + t.id); }\nreturn L;"
+    }
+   },
+   {
+    "id": "n5",
+    "name": "Delete it at Mux",
+    "type": "n8n-nodes-base.httpRequest",
+    "typeVersion": 4.2,
+    "position": [
+     880,
+     0
+    ],
+    "parameters": {
+     "method": "={{ $json.method }}",
+     "url": "={{ $json.url }}",
+     "authentication": "genericCredentialType",
+     "genericAuthType": "httpBasicAuth",
+     "options": {
+      "timeout": 20000,
+      "response": {
+       "response": {
+        "fullResponse": true,
+        "neverError": true,
+        "responseFormat": "text"
+       }
+      }
+     }
+    },
+    "onError": "continueRegularOutput",
+    "credentials": {
+     "httpBasicAuth": {
+      "id": "cQl7ynfStvK2K6fM",
+      "name": "LEA112 | Mux | teacher check videos"
+     }
+    }
+   },
+   {
+    "id": "n6",
+    "name": "What is gone",
+    "type": "n8n-nodes-base.code",
+    "typeVersion": 2,
+    "position": [
+     1100,
+     0
+    ],
+    "parameters": {
+     "jsCode": "/* gone: Mux deleted it, or no longer has it. An upload that can't be cancelled (403) already became a video:\n   Mux's own message about that video brings it back here to be deleted. Anything else is tried again next hour. */\nconst asked = $('One line each').all().map(i => i.json), got = $input.all().map(i => i.json), owners = {};\nasked.forEach((a, n) => { const s = got[n] && got[n].statusCode, ok = a.kind === 'asset' ? [200, 204, 404].includes(s) : a.kind === 'upload' ? [200, 201, 403, 404].includes(s) : s === 200; owners[a.owner] = (owners[a.owner] !== false) && ok; });\nconst done = Object.entries(owners).filter(o => o[1]);\nif (!done.length && asked.length) throw new Error('Teacher check clean-up - nothing could be deleted at Mux. It tries again next hour.');\nreturn done.map(([o]) => ({ json: o[0] === 'c' ? { fn: 'tc_deleted', args: { p_check: o.slice(1) } } : { fn: 'tc_trash_done', args: { p_id: Number(o.slice(1)) } } }));"
+    }
+   },
+   {
+    "id": "n7",
+    "name": "Record it",
+    "type": "n8n-nodes-base.httpRequest",
+    "typeVersion": 4.2,
+    "position": [
+     1320,
+     0
+    ],
+    "parameters": {
+     "method": "POST",
+     "url": "={{ 'https://xoyatbnihfnbovnstewu.supabase.co/rest/v1/rpc/' + $json.fn }}",
+     "authentication": "genericCredentialType",
+     "genericAuthType": "httpHeaderAuth",
+     "sendBody": true,
+     "specifyBody": "json",
+     "jsonBody": "={{ JSON.stringify($json.args) }}",
+     "options": {
+      "timeout": 20000,
+      "response": {
+       "response": {
+        "fullResponse": true,
+        "neverError": true
+       }
+      }
+     }
+    },
+    "onError": "continueRegularOutput",
+    "credentials": {
+     "httpHeaderAuth": {
+      "id": "j15CfxEN8NMd4qW6",
+      "name": "LEA112 | Supabase | app accounts"
+     }
+    }
+   },
+   {
+    "id": "n8",
+    "name": "Raise what failed",
+    "type": "n8n-nodes-base.code",
+    "typeVersion": 2,
+    "position": [
+     1540,
+     0
+    ],
+    "parameters": {
+     "jsCode": "const n = $('What is gone').all().length, bad = $input.all().filter(i => ![200, 204].includes(i.json.statusCode)).length;\nconst all = new Set($('One line each').all().map(i => i.json.owner)).size;\nif (bad || n < all) throw new Error('Teacher check clean-up - ' + (all - n + bad) + ' of ' + all + ' could not be deleted. It tries again next hour.'); return [];"
+    }
+   },
+   {
+    "id": "n9",
+    "name": "Late reviews, once a day",
+    "type": "n8n-nodes-base.code",
+    "typeVersion": 2,
+    "position": [
+     1760,
+     240
+    ],
+    "parameters": {
+     "jsCode": "const out = (status, body, fault) => [{ json: { next: 'answer', status, body, fault: fault || '' } }];\nconst read = r => { let b = r && r.body; if (typeof b === 'string') { try { b = JSON.parse(b); } catch (e) {} } return { ok: !!r && (r.statusCode === 200 || r.statusCode === 201 || r.statusCode === 204), code: (r && r.statusCode) || 0, body: b, why: (b && b.message) || '' }; };\nconst down = what => out(503, { ok: false, error: 'try_later' }, what);\nconst r = read($input.first().json), h = new Date(Date.now() + 36000000).getUTCHours();\nif (h === 8 && r.ok && r.body.late.length) throw new Error('Teacher check - ' + r.body.late.length + ' paid review(s) are late, numbers ' + r.body.late.join(', ')); return [];"
+    }
+   }
+  ],
+  "connections": {
+   "Every hour": {
+    "main": [
+     [
+      {
+       "node": "Ask what must go",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "Ask what must go": {
+    "main": [
+     [
+      {
+       "node": "What must go",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "What must go": {
+    "main": [
+     [
+      {
+       "node": "One line each",
+       "type": "main",
+       "index": 0
+      },
+      {
+       "node": "Late reviews, once a day",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "One line each": {
+    "main": [
+     [
+      {
+       "node": "Delete it at Mux",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "Delete it at Mux": {
+    "main": [
+     [
+      {
+       "node": "What is gone",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "What is gone": {
+    "main": [
+     [
+      {
+       "node": "Record it",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "Record it": {
+    "main": [
+     [
+      {
+       "node": "Raise what failed",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   }
+  },
+  "settings": {
+   "executionOrder": "v1",
+   "errorWorkflow": "fj3dnh1Et1QkJus1",
+   "timezone": "Australia/Brisbane",
+   "saveDataSuccessExecution": "none",
+   "saveDataErrorExecution": "all"
+  }
+ },
+ {
+  "name": "LEA112 | App - teacher check: emails (every 10 min) DRAFT, off until Cliff's yes",
+  "nodes": [
+   {
+    "id": "n1",
+    "name": "Every 10 minutes",
+    "type": "n8n-nodes-base.scheduleTrigger",
+    "typeVersion": 1.2,
+    "position": [
+     0,
+     0
+    ],
+    "parameters": {
+     "rule": {
+      "interval": [
+       {
+        "field": "minutes",
+        "minutesInterval": 10
+       }
+      ]
+     }
+    }
+   },
+   {
+    "id": "n2",
+    "name": "Ask what is due",
+    "type": "n8n-nodes-base.code",
+    "typeVersion": 2,
+    "position": [
+     220,
+     0
+    ],
+    "parameters": {
+     "jsCode": "return [{ json: { fn: 'tc_mail', args: {} } }];"
+    }
+   },
+   {
+    "id": "n3",
+    "name": "Emails due",
+    "type": "n8n-nodes-base.httpRequest",
+    "typeVersion": 4.2,
+    "position": [
+     440,
+     0
+    ],
+    "parameters": {
+     "method": "POST",
+     "url": "={{ 'https://xoyatbnihfnbovnstewu.supabase.co/rest/v1/rpc/' + $json.fn }}",
+     "authentication": "genericCredentialType",
+     "genericAuthType": "httpHeaderAuth",
+     "sendBody": true,
+     "specifyBody": "json",
+     "jsonBody": "={{ JSON.stringify($json.args) }}",
+     "options": {
+      "timeout": 20000,
+      "response": {
+       "response": {
+        "fullResponse": true,
+        "neverError": true
+       }
+      }
+     }
+    },
+    "onError": "continueRegularOutput",
+    "credentials": {
+     "httpHeaderAuth": {
+      "id": "j15CfxEN8NMd4qW6",
+      "name": "LEA112 | Supabase | app accounts"
+     }
+    }
+   },
+   {
+    "id": "n4",
+    "name": "Write them",
+    "type": "n8n-nodes-base.code",
+    "typeVersion": 2,
+    "position": [
+     660,
+     0
+    ],
+    "parameters": {
+     "jsCode": "const out = (status, body, fault) => [{ json: { next: 'answer', status, body, fault: fault || '' } }];\nconst read = r => { let b = r && r.body; if (typeof b === 'string') { try { b = JSON.parse(b); } catch (e) {} } return { ok: !!r && (r.statusCode === 200 || r.statusCode === 201 || r.statusCode === 204), code: (r && r.statusCode) || 0, body: b, why: (b && b.message) || '' }; };\nconst down = what => out(503, { ok: false, error: 'try_later' }, what);\nconst LIVE = false; /* false: every email goes to Resend's test inbox, never to a person */\nconst r = read($input.first().json); if (!r.ok) throw new Error('Teacher check emails - the database answered ' + r.code);\nconst E = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;');\nconst day = d => new Date(d).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'America/New_York' });\nconst clean = s => String(s || '').replace(/[\\r\\n]+/g, ' ').trim();\nreturn r.body.map(m => {\n  const who = clean(m.name) || 'A student', T = m.kind.startsWith('teacher'), go = T ? 'https://app.leanguitarist.com/teacher.html' : 'https://app.leanguitarist.com/#teacher-check';\n  const has = m.comments ? m.comments + (m.comments === 1 ? ' comment' : ' comments') + ' on your video' + (m.reply ? ' and a video reply' : '') : 'a video reply';\n  const w = { teacher_new: ['A new video to review from ' + who, ['A new video is ready for you to review.', 'It is due by ' + day(m.due_at) + '.'], 'Open the video'],\n    teacher_due: [who + \"'s video is due by \" + day(m.due_at), ['This one is still waiting for your feedback.'], 'Open the video'],\n    student_ready: ['Your personalized teacher check is ready', ['Hi ' + (clean(m.name) || 'there') + ',', String(m.message || ''), 'Your teacher left ' + has + '.', 'Your videos are deleted on ' + day(m.delete_after) + '. Your written comments stay in the app.'], 'See my feedback'],\n    student_warn: ['Your teacher check videos are deleted on ' + day(m.delete_after), ['Hi ' + (clean(m.name) || 'there') + ',', \"Watch your feedback again before then if you'd like to. Your teacher's written comments stay in the app.\"], 'See my feedback'] }[m.kind];\n  const html = '<div style=\"font-family:Helvetica,Arial,sans-serif;font-size:16px;line-height:1.55;color:#141414;max-width:560px\">' + w[1].map(p => '<p style=\"white-space:pre-wrap\">' + E(p) + '</p>').join('') + '<p><a href=\"' + go + '\" style=\"display:inline-block;background:#d30e0f;color:#fff;text-decoration:none;font-weight:bold;padding:12px 18px;border-radius:8px\">' + w[2] + '</a></p><p style=\"font-size:13px;color:#6b6258\">Lean Guitarist. Questions? Email info@leanguitarist.com.</p></div>';\n  return { json: { check: m.check, kind: m.kind, idem: 'lea112-tc-' + m.kind + '-' + m.check, body: { from: 'Lean Guitarist <app@leanguitarist.com>', to: LIVE ? m.to : ['delivered+teacher-check@resend.dev'], reply_to: 'info@leanguitarist.com', subject: (LIVE ? '' : '[TEST] ') + w[0].slice(0, 180), html, text: w[1].join('\\n\\n') + '\\n\\n' + w[2] + ': ' + go, tags: [{ name: 'category', value: 'teacher_check' }, { name: 'send', value: 'tc-' + m.kind.replace('_', '-') }] } } };\n});"
+    }
+   },
+   {
+    "id": "n5",
+    "name": "Send it",
+    "type": "n8n-nodes-base.httpRequest",
+    "typeVersion": 4.2,
+    "position": [
+     880,
+     0
+    ],
+    "parameters": {
+     "method": "POST",
+     "url": "https://api.resend.com/emails",
+     "authentication": "genericCredentialType",
+     "genericAuthType": "httpHeaderAuth",
+     "sendHeaders": true,
+     "headerParameters": {
+      "parameters": [
+       {
+        "name": "Idempotency-Key",
+        "value": "={{ $json.idem }}"
+       }
+      ]
+     },
+     "sendBody": true,
+     "specifyBody": "json",
+     "jsonBody": "={{ JSON.stringify($json.body) }}",
+     "options": {
+      "timeout": 20000,
+      "response": {
+       "response": {
+        "fullResponse": true,
+        "neverError": true
+       }
+      }
+     }
+    },
+    "onError": "continueRegularOutput",
+    "credentials": {
+     "httpHeaderAuth": {
+      "id": "SjSEsZBDHqsxsjRu",
+      "name": "LEA112 | Resend | practice reminders"
+     }
+    }
+   },
+   {
+    "id": "n6",
+    "name": "Which went",
+    "type": "n8n-nodes-base.code",
+    "typeVersion": 2,
+    "position": [
+     1100,
+     0
+    ],
+    "parameters": {
+     "jsCode": "const w = $('Write them').all().map(i => i.json), sent = $input.all().map((i, n) => ({ ok: [200, 201].includes(i.json.statusCode), m: w[n] })).filter(s => s.ok);\nif (!sent.length && w.length) throw new Error('Teacher check emails - none of ' + w.length + ' could be sent. It tries again in 10 minutes.');\nreturn sent.map(s => ({ json: { fn: 'tc_mailed', args: { p_check: s.m.check, p_kind: s.m.kind } } }));"
+    }
+   },
+   {
+    "id": "n7",
+    "name": "Record it",
+    "type": "n8n-nodes-base.httpRequest",
+    "typeVersion": 4.2,
+    "position": [
+     1320,
+     0
+    ],
+    "parameters": {
+     "method": "POST",
+     "url": "={{ 'https://xoyatbnihfnbovnstewu.supabase.co/rest/v1/rpc/' + $json.fn }}",
+     "authentication": "genericCredentialType",
+     "genericAuthType": "httpHeaderAuth",
+     "sendBody": true,
+     "specifyBody": "json",
+     "jsonBody": "={{ JSON.stringify($json.args) }}",
+     "options": {
+      "timeout": 20000,
+      "response": {
+       "response": {
+        "fullResponse": true,
+        "neverError": true
+       }
+      }
+     }
+    },
+    "onError": "continueRegularOutput",
+    "credentials": {
+     "httpHeaderAuth": {
+      "id": "j15CfxEN8NMd4qW6",
+      "name": "LEA112 | Supabase | app accounts"
+     }
+    }
+   },
+   {
+    "id": "n8",
+    "name": "Raise what failed",
+    "type": "n8n-nodes-base.code",
+    "typeVersion": 2,
+    "position": [
+     1540,
+     0
+    ],
+    "parameters": {
+     "jsCode": "const w = $('Write them').all().length, ok = $input.all().filter(i => [200, 204].includes(i.json.statusCode)).length;\nif (ok < w) throw new Error('Teacher check emails - ' + (w - ok) + ' of ' + w + ' not sent or not recorded. It tries again in 10 minutes; the same email is never sent twice.'); return [];"
+    }
+   }
+  ],
+  "connections": {
+   "Every 10 minutes": {
+    "main": [
+     [
+      {
+       "node": "Ask what is due",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "Ask what is due": {
+    "main": [
+     [
+      {
+       "node": "Emails due",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "Emails due": {
+    "main": [
+     [
+      {
+       "node": "Write them",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "Write them": {
+    "main": [
+     [
+      {
+       "node": "Send it",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "Send it": {
+    "main": [
+     [
+      {
+       "node": "Which went",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "Which went": {
+    "main": [
+     [
+      {
+       "node": "Record it",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "Record it": {
+    "main": [
+     [
+      {
+       "node": "Raise what failed",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   }
+  },
+  "settings": {
+   "executionOrder": "v1",
+   "errorWorkflow": "fj3dnh1Et1QkJus1",
+   "timezone": "Australia/Brisbane",
+   "saveDataSuccessExecution": "none",
+   "saveDataErrorExecution": "all"
+  }
+ }
+]

@@ -281,8 +281,8 @@ const LGOnboard=(()=>{
     if(!u || madeFor!==u || !madeAt || typeof LGAssess==="undefined" || !LGAssess.openSingle) return "";
     const soon=!!(LGAssess.soon&&LGAssess.soon()); /* held at "Coming soon" (js/more.js): its own "Got it", so the real card can still show later */
     if(flag(soon?"tc_soon":"tc_hide") || planTicks()<OB_TC_TICKS || Date.now()-madeAt < OB_TC_DAYS*86400000) return "";
-    if(soon) return '<div class="card ob-tc"><span class="k">Coming soon</span><b>'+esc(C5_SOON_AS["teacher-check"].name)+'</b>'+
-      '<small>'+esc(C5_SOON_AS["teacher-check"].line)+'</small>'+
+    if(soon) return '<div class="card ob-tc"><span class="k">'+(typeof LGTeacherCheck!=="undefined"&&LGTeacherCheck.on()?"New":"Coming soon")+'</span><b>'+esc(C5_SOON_AS["teacher-check"].name)+'</b>'+
+      '<small>'+esc(C5_SOON_AS["teacher-check"].line)+'</small>'+(typeof LGTeacherCheck!=="undefined"&&LGTeacherCheck.on()?LGTeacherCheck.button():"")+
       '<div class="ob-rmbtns"><button class="btn ghost" type="button" onclick="obTeacherHide()">Got it</button></div></div>';
     const c=LGAssess.cfg, price=LGAssess.price?LGAssess.price():""; /* from the offers table (js/more.js); left out until it has loaded */
     return '<div class="card ob-tc"><span class="k">'+esc(c.name)+(price?' &middot; '+esc(price):'')+'</span>'+

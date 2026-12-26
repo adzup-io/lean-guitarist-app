@@ -38,7 +38,7 @@ function renderHome(){
   const weekMin=S.weekMin;
   const signedIn=plSignedIn(), canSign=typeof SYNC_ON!=="undefined" && SYNC_ON;
   /* OB (js/onboard.js): an account that has done nothing yet opens into Day 1, one button */
-  if(typeof LGOnboard!=="undefined" && LGOnboard.showWelcome()){ box.innerHTML=(typeof LGMore!=="undefined"?LGMore.homeHtml():"")+LGOnboard.welcomeHtml(); renderProgressCard(S); return; } /* C5: the purchase wait shows on the welcome too */
+  if(typeof LGOnboard!=="undefined" && LGOnboard.showWelcome()){ box.innerHTML=(typeof LGMore!=="undefined"?LGMore.homeHtml():"")+(typeof LGTeacherCheck!=="undefined"?LGTeacherCheck.homeHtml():"")+LGOnboard.welcomeHtml(); renderProgressCard(S); return; } /* C5: the purchase wait shows on the welcome too */
   const ob=typeof LGOnboard!=="undefined";
   box.innerHTML=`
     <div class="tabhead"><div class="k">${HM_DAYS[wd]} ${now.getDate()} ${HM_MONTHS[now.getMonth()]}</div>
@@ -57,6 +57,7 @@ function renderHome(){
     ${typeof flTodayCard==="function"?flTodayCard():""}
     ${typeof LGMore!=="undefined"?LGMore.homeHtml():""}
     ${ob?LGOnboard.lesson1Html("home"):""}
+    ${typeof LGTeacherCheck!=="undefined"?LGTeacherCheck.homeHtml():""}
     ${ob?LGOnboard.tcHtml():""}
     ${typeof rtHomeCard==="function"?rtHomeCard():""}
     ${typeof msHomeHtml==="function"?msHomeHtml(S):""}

@@ -90,8 +90,8 @@ const LGAssess=(()=>{
   /* ---------- the lesson page slot ---------- */
   function slotHtml(l){
     if(!member()||!l) return "";
-    if(soon()) return '<div class="card as-card" id="asLesson"><div class="k">Coming soon</div><h3>'+esc(C5_SOON_AS[AS_CFG.single.key].name)+'</h3>'+
-      '<p>'+esc(C5_SOON_AS[AS_CFG.single.key].line)+'</p></div>';
+    if(soon()) return '<div class="card as-card" id="asLesson"><div class="k">'+(typeof LGTeacherCheck!=="undefined"&&LGTeacherCheck.on()?"New":"Coming soon")+'</div><h3>'+esc(C5_SOON_AS[AS_CFG.single.key].name)+'</h3>'+
+      '<p>'+esc(C5_SOON_AS[AS_CFG.single.key].line)+'</p>'+(typeof LGTeacherCheck!=="undefined"&&LGTeacherCheck.on()?LGTeacherCheck.button():"")+'</div>';
     const c=checkpointOf(l);
     if(c && LGLessons.isDone(l.id) && skipped().indexOf(c)<0){
       const i=AS_CFG.checkpoints.indexOf(c)+1;
