@@ -704,8 +704,8 @@
     "parameters": {
      "operation": "sign",
      "useJson": true,
-     "claimsJson": "={{ JSON.stringify({ sub: $json.playback, aud: 'v', exp: Math.floor(Date.now() / 1000) + 21600, kid: 'ZMLeesxcwf24SflZXA27PLXLbrO02Wl4aB6BiXS9gfGk' }) }}",
-     "headerClaims": "{\"kid\":\"ZMLeesxcwf24SflZXA27PLXLbrO02Wl4aB6BiXS9gfGk\"}",
+     "claimsJson": "={{ JSON.stringify({ sub: $json.playback, aud: 'v', exp: Math.floor(Date.now() / 1000) + 21600, kid: 'bAdkKpLZpBDE92frDq00sLdW01ZY00f3ozXxVZQ3nBDnvY' }) }}",
+     "headerClaims": "{\"kid\":\"bAdkKpLZpBDE92frDq00sLdW01ZY00f3ozXxVZQ3nBDnvY\"}",
      "options": {
       "algorithm": "RS256"
      }
