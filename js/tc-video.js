@@ -99,9 +99,11 @@ const LGTCVideo=(()=>{
     const ready=new Promise((res,rej)=>{ v.addEventListener("loadedmetadata",()=>res(),{once:true}); v.addEventListener("error",()=>rej(fault("no_video")),{once:true}); });
     ready.catch(()=>{});
     v.playsInline=true; v.preload="auto"; let h=null;
-    if(!/\.m3u8(\?|$)/.test(url)||v.canPlayType("application/vnd.apple.mpegurl")){ v.src=url; v.load(); await ready; }
+    /* Chrome 159 says it can play Mux's stream by itself, then fails (26 Dec 2026): only Apple's browsers are taken at their word */
+    const own=!!v.canPlayType("application/vnd.apple.mpegurl"), apple=/^Apple/.test(navigator.vendor||""); let H=null;
+    if(/\.m3u8(\?|$)/.test(url)&&!(own&&apple)){ try{ H=await hls(); }catch(e){ if(!own) throw e; } if(H&&!H.isSupported()) H=null; if(!H&&!own) throw fault("no_player"); }
+    if(!H){ v.src=url; v.load(); await ready; }
     else{
-      const H=await hls(); if(!H.isSupported()) throw fault("no_player");
       h=new H({maxBufferLength:60}); const bad=new Promise((_,rej)=>h.on(H.Events.ERROR,(_e,d)=>{ if(d.fatal) rej(fault("no_video",d.details)); })); bad.catch(()=>{});
       h.loadSource(url); h.attachMedia(v); await Promise.race([ready,bad]);
     }

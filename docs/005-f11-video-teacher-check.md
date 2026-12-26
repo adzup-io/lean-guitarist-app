@@ -89,7 +89,7 @@ Nothing below happens without Cliff's yes. In this order:
 
 1. **Mux.** The free account needs no card and stores up to 10 videos, enough to test. The card (pay as you go, with a
    $20 monthly credit) is needed before selling. Cliff opens the account and pastes the keys into three n8n logins,
-   made on 25 December 2026 and holding placeholder text until then:
+   made on 25 December 2026. **Done and tested on 26 December 2026: all three work.**
 
    | Mux page | What it gives | n8n login |
    |---|---|---|
@@ -97,7 +97,13 @@ Nothing below happens without Cliff's yes. In this order:
    | Signing keys, for Video | Key ID (public, goes in `KEY_ID` in the make file) and private key | `LEA112 / Mux / teacher check play links` (`HikNqkgZ5m6RKlCZ`) |
    | Webhooks: `https://n8n.srv895579.hstgr.cloud/webhook/lea112-teacher-check-mux-c80d41e7a92f` | Signing secret | `LEA112 / Mux / teacher check webhook` (`1QB0s6LwuxIMEJ8e`) |
 
-   All three belong to the same Mux environment.
+   All three belong to the same Mux environment, "Lean Guitarist app".
+
+   `tests/click/f11-mux.mjs` runs the app, the teacher's page and the jobs' code against the real Mux, with our own test
+   pictures (passed 26 December 2026). It needs a temporary n8n job at a random address that saves no run data and does
+   three things with the logins: `{op:'mux', method, path, body}` calls Mux's uploads and assets, `{op:'sign', playback}`
+   signs a play link, `{op:'inbox'}` gives Mux's last messages with the signature n8n worked out. Delete it afterwards.
+   Still to do by hand: a real iPhone and a real Android phone (filming, sending, playing), and the three jobs inside n8n.
 2. Run the SQL in Supabase. It changes nothing players see: `on_sale` starts false.
 3. Put the signing key's id in the make file and in the job's "Sign the link" step, publish the three jobs in test mode
    (`LIVE = false`), and run row 9 of section 2 with a preview that has `TC_ON` on.

@@ -110,13 +110,13 @@ create or replace function public.tc_notes_of(p_check uuid) returns jsonb langua
 create or replace function public.tc_me() returns jsonb language sql stable security definer set search_path = '' as $$
   select jsonb_build_object('teacher', public.tc_teacher() is not null, 'on_sale', s.on_sale, 'replies', s.student_replies, 'keep_days', s.keep_days) from public.tc_settings s $$;
 
--- the student's own checks. The feedback is in it only once it has been sent.
+-- the student's own checks. The feedback is in it only once it has been sent, and never the teacher's name.
 create or replace function public.tc_mine() returns jsonb language sql stable security definer set search_path = '' as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', c.id, 'status', c.status, 'note', c.note, 'secs', c.secs, 'ratio', c.ratio, 'created_at', c.created_at, 'due_at', c.due_at,
       'sent_at', c.sent_at, 'opened', c.opened_at is not null, 'error', c.video_error, 'delete_after', c.delete_after,
       'gone', c.videos_deleted_at is not null or coalesce(c.delete_after <= now(), false) or c.status = 'reported')
     || case when c.sent_at is null then '{}'::jsonb else jsonb_build_object('message', c.message, 'reply', c.r_playback_id is not null, 'reply_secs', c.r_secs, 'reply_ratio', c.r_ratio,
-      'teacher', (select t.name from public.tc_teachers t where t.email = c.teacher), 'notes', public.tc_notes_of(c.id)) end
+      'notes', public.tc_notes_of(c.id)) end
     order by c.created_at desc), '[]'::jsonb)
   from public.tc_checks c where c.user_id = (select auth.uid()) $$;
 

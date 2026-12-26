@@ -151,14 +151,14 @@ const LGTeacherCheck=(()=>{
   async function link(id,which){ return (await V.api(sb,{action:"play",check:id,which})).url; }
   async function feedback(){
     const c=(S.rows||[]).find(r=>r.id===S.open), b=box(), n=S.run; if(!c||!c.sent_at) return go("home");
-    b.innerHTML='<button type="button" class="tc-back" data-tc="home">Back</button><h2 class="tc-h">Your feedback</h2>'+(c.message?card("<h3>From "+esc(c.teacher||"your teacher")+'</h3><p class="tc-pre">'+esc(c.message)+"</p>"):"")+
-      (c.reply&&!c.gone?'<div class="card"><h3>A video from '+esc(c.teacher||"your teacher")+'</h3><div id="tcReply">'+btn("Play the video","reply")+"</div></div>":"")+'<div id="tcRev">'+(c.gone?"":'<p role="status">Loading your video...</p>')+"</div>"+(c.gone?'<p class="tc-small">The videos have been deleted. Your teacher\'s written comments stay here.</p>':'<div class="card"><p class="tc-small">Your videos are deleted in '+left(c.delete_after)+" days.</p>"+delBtn(c)+"</div>");
+    b.innerHTML='<button type="button" class="tc-back" data-tc="home">Back</button><h2 class="tc-h">Your feedback</h2>'+(c.message?card('<h3>From your teacher</h3><p class="tc-pre">'+esc(c.message)+"</p>"):"")+
+      (c.reply&&!c.gone?'<div class="card"><h3>A video from your teacher</h3><div id="tcReply">'+btn("Play the video","reply")+"</div></div>":"")+'<div id="tcRev">'+(c.gone?"":'<p role="status">Loading your video...</p>')+"</div>"+(c.gone?'<p class="tc-small">The videos have been deleted. Your teacher\'s written comments stay here.</p>':'<div class="card"><p class="tc-small">Your videos are deleted in '+left(c.delete_after)+" days.</p>"+delBtn(c)+"</div>");
     if(!c.opened){ c.opened=true; V.rpc(sb,"tc_opened",{p_check:c.id}).catch(e=>V.log("opened",e)); }
     if(c.gone){ $("tcRev").innerHTML='<h3 class="tc-h3">Comments</h3>'+(c.notes||[]).map(x=>card("<b>"+esc(tcLabel(x))+'</b><p class="tc-pre">'+esc(x.text)+"</p>")).join(""); return; }
     const v=document.createElement("video");
     try{ const stop=await V.play(v,await link(c.id,"video")); if(S.run!==n) return stop(); S.stops.push(stop); }
     catch(e){ if(S.run!==n) return; V.log("play",e); $("tcRev").innerHTML=card(say(V.words(e),"bad")+btn("Try again","open","",' data-id="'+c.id+'"')); return; }
-    S.rev=LGTCReview.mount($("tcRev"),{media:v,pic:v,ratio:Number(c.ratio)||16/9,duration:Number(c.secs)||v.duration,notes:c.notes||[],me:"student",canReply:!!S.cfg.replies,names:{teacher:c.teacher||"Teacher"},say:toast,
+    S.rev=LGTCReview.mount($("tcRev"),{media:v,pic:v,ratio:Number(c.ratio)||16/9,duration:Number(c.secs)||v.duration,notes:c.notes||[],me:"student",canReply:!!S.cfg.replies,names:{teacher:"Your teacher"},say:toast,
       done:(id,x)=>V.rpc(sb,"tc_note_done",{p_note:id,p_on:x}).then(()=>{ const k=c.notes.find(y=>y.id===id); if(k) k.done=x; }), reply:(id,t)=>V.rpc(sb,"tc_reply",{p_note:id,p_text:t})});
   }
   async function reply(){
