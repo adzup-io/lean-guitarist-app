@@ -198,3 +198,11 @@ Short and in plain words, for reading on a phone:
 ## Log
 
 (One line per step: date, what was done, what was chosen.)
+
+- 26 Dec 2026, Part 1 checks. `main` is still at 8eaba9d, so there was nothing to merge. Push and pull request access work. Before any
+  change: 19 of 19 unit test files pass; `visits.mjs` all pass (77 requests on a first visit, 2 on the next); `click-test.mjs local`
+  passes ("Every control works"). The demo runs from `tools/hand3d/web` and draws the hand. The app test link key is not on this Mac.
+- 26 Dec 2026, a correction to question 4, counted from `js/data.js` and `js/tunes.js`: all 105 library songs use only G, C, D and Em.
+  Of the 8 Songbook tunes that open in play-along, 3 use a chord the hand does not know: Amazing Grace (G7), Home on the Range (D7) and
+  She'll Be Comin' Round the Mountain (D7 and G7). E, A and F are only on song sheets that have no play-along.
+- 26 Dec 2026, on this Mac Playwright 1.49.1 stalls while unpacking Chromium under Node 26. The downloaded zip was unpacked by hand.
