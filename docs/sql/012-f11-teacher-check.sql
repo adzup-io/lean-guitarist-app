@@ -1,6 +1,6 @@
 -- F11: the video teacher check (docs/005-f11-video-teacher-check.md).
 -- NOT RUN YET. Run once in the Supabase SQL editor, after 010-f15-weekly-board.sql. Safe to run again.
--- It adds five tables and their functions, and changes nothing that exists.
+-- It adds six tables and their functions, and changes nothing that exists.
 --
 -- Nobody reads or writes these tables directly. The app calls the functions below, and each one checks
 -- who is asking: the student sees only their own check, a teacher sees a first name, the note and the video

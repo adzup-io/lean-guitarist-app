@@ -33,7 +33,8 @@ Due 5 days after the video arrives. One payment gives one check. Student replies
 | 6 | Only the student and the reviewing teacher can play a video. Teachers never see an email address or a payment | part 3; `f11-teacher-check.test.mjs` |
 | 7 | Over 5 minutes, unreadable or not a video: refused, and the student sends another without paying again | parts 2 and 3 |
 | 8 | Deleted means gone from Mux, tried again until it is, and we are told when it fails | part 7 |
-| 9 | On real Mux, with real GoHighLevel test-mode payment and a real iPhone and Android phone | **Not done.** Needs the Mux account (section 5) |
+| 9 | On real Mux: sending in pieces through a dropped signal, playing, private links, a reply filmed in the browser, an unreadable file, deleting | **Passed 26 December 2026**, 37 checks, `f11-mux.mjs` (section 5) |
+| 10 | Real GoHighLevel test-mode payment, a real iPhone and Android phone, the three jobs running inside n8n | **Not done.** Section 6 |
 
 `(cd tests/sql && npm i) && node tests/click/f11-real.mjs` runs 1 to 8 on a Mac: the real app, SQL and job code, with
 stand-ins for Mux, GoHighLevel, Resend and sign-in. It is not part of the pull request checks (it needs Chrome and ffmpeg).
@@ -106,7 +107,7 @@ Nothing below happens without Cliff's yes. In this order:
    Still to do by hand: a real iPhone and a real Android phone (filming, sending, playing), and the three jobs inside n8n.
 2. Run the SQL in Supabase. It changes nothing players see: `on_sale` starts false.
 3. Put the signing key's id in the make file and in the job's "Sign the link" step, publish the three jobs in test mode
-   (`LIVE = false`), and run row 9 of section 2 with a preview that has `TC_ON` on.
+   (`LIVE = false`), and run row 10 of section 2 with a preview that has `TC_ON` on.
 4. A teacher agrees (price, 5 days, replies or not). Add them: `insert into public.tc_teachers (email, name, active) values (...)`.
 5. The privacy paragraph goes live. The fresh reader's check and the legal check run again on anything that changed.
 6. The live $47 checkout: its address in `TC_CFG.checkout`, `LIVE = true` in the make file, then `TC_ON = true`,
@@ -115,3 +116,20 @@ Nothing below happens without Cliff's yes. In this order:
 
 **To stop selling:** `update public.tc_settings set on_sale = false`. Checks already started carry on; anyone who has paid but not yet sent a video is told to email us. **To hide it all:**
 `TC_ON = false`. Leave the clean-up job running either way while any video is stored.
+
+## 6. What the real Mux showed, and the phone test
+
+Two faults that the stand-ins had hidden, both fixed on 26 December 2026:
+
+- Chrome 159 says it can play Mux's stream by itself, then fails (error 4). Only Apple's browsers now use their own
+  player; everything else uses hls.js first (`js/tc-video.js`).
+- The student's page showed the teacher's first name. It says "your teacher", and `tc_mine()` no longer returns the name.
+
+A video never passes through n8n: the phone sends it straight to Mux's address and plays it straight from Mux. n8n
+handles only short messages (start, sign a link, "ready").
+
+The phone test needs, in this order, each on Cliff's yes: the SQL run; the three jobs published with `LIVE = false`; a
+pull request that is never merged, with `TC_ON` on and the test-mode checkout, for its Netlify preview;
+`on_sale = true`; one test account as a teacher. The live app shows nothing of it, because its own `TC_ON` is off.
+To undo: `on_sale = false`, unpublish the three jobs once no video is stored, close that pull request, remove the
+teacher row and the test checks. The empty tables can stay.
