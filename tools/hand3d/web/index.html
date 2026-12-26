@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en-AU"><head><meta charset="utf-8"><title>Chord hand in 3D</title>
+<meta name="claude:search" content="A 3D guitar play-along. A realistic hand changes chords on a guitar neck in time with music while the next chord counts down. Choose a song, slow it down, turn the view, or load your own song with its chords and tempo. Warm brown and yellow look. Similar to a chord trainer or guitar karaoke app.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1b110b);--ink:light-dark(#2a1a10,#f6eadc);--soft:light-dark(#6b5546,#c9b29d);--line:light-dark(#d9c7b6,#4d3524);--hot:#ffc247}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip}
+h1,h2{line-height:1.08;margin:0;font-weight:800;letter-spacing:-.02em}
+button{font:600 16px/1 Figtree,system-ui,sans-serif;min-height:44px;padding:0 15px;border:0;border-radius:22px;cursor:pointer;background:#ffffff24;color:#fff}
+button[aria-pressed=true],button.go{background:var(--hot);color:#2a1a10}
+:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.slide{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin-inline:-16px;padding:3px 16px}.slide button{flex:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+.stage{background:radial-gradient(circle at 45% 35%,#8a5c37,#4a2d18 75%);color:#fff;height:min(96svh,860px);min-height:600px;display:flex;flex-direction:column;padding:16px max(16px,3vw)}
+h1{font-size:clamp(25px,4.5vw,40px);margin-bottom:10px}
+#view{flex:1;min-height:0;position:relative;cursor:grab;margin-inline:calc(-1*max(16px,3vw))}#view canvas{position:absolute;inset:0;display:block}
+#msg{position:absolute;inset:40% 16px auto;text-align:center;margin:0}
+.now{display:flex;align-items:baseline;gap:14px;min-height:52px}#cur{font-size:44px;font-weight:800;line-height:1.1}#nxt{font-size:18px}
+#beats{display:flex;gap:7px;margin-left:auto;align-self:center}#beats i{width:13px;height:13px;border-radius:50%;background:#ffffff38}#beats i.on{background:var(--hot)}
+#lane{position:relative;height:46px;overflow:hidden;border-radius:8px;background:#2a180c;margin:8px 0 12px}#lane::after{content:"";position:absolute;inset:0 auto 0 18%;width:3px;background:var(--hot)}
+#lane b{position:absolute;top:5px;bottom:5px;left:18%;border-radius:5px;background:#7b5232;padding:7px 10px;font-size:16px;line-height:22px;white-space:nowrap;overflow:hidden}#lane b.on{background:#a9713f}
+.ctl{margin-bottom:8px}.ctl label{display:flex;align-items:center;gap:8px;flex:1 1 170px}.ctl input{flex:1;accent-color:var(--hot);height:44px}#play{min-width:96px}
+</style>
+<section class="stage"><h1>Chord hand in 3D</h1><div class="slide" id="songs" role="group" aria-label="Song"></div>
+<div id="view" role="img" aria-label="3D hand changing chords on a guitar neck"><p id="msg">Loading the hand…</p></div>
+<div class="now"><span id="cur">Am</span><span id="nxt"></span><span id="beats" aria-hidden="true"></span></div><div id="lane" aria-hidden="true"></div>
+<div class="row ctl"><button class="go" id="play" disabled>Play</button><button id="again">Restart</button><label for="speed">Speed <input id="speed" type="range" min="50" max="110" step="5" value="100"><span id="sp">100%</span></label></div>
+<div class="slide" id="angles" role="group" aria-label="View and sound"></div></section>
+<style>
+.sec{padding:40px max(16px,3vw);max-width:1240px;margin:auto}.sec h2{font-size:clamp(25px,4vw,36px);margin-bottom:10px}.sec p{max-width:68ch;margin:0 0 16px}
+.own{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));align-items:end}.own label{font-weight:600;display:grid;gap:6px}.own .w{grid-column:1/-1}
+.own input,.own select{font:16px Figtree,system-ui,sans-serif;min-height:44px;width:100%;padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:transparent;color:inherit}.own option{color:#2a1a10}
+.sec button{background:#5a3920}.sec button.go{background:var(--hot)}#err{min-height:1.5em;font-weight:600;margin:14px 0 0!important}
+figure{margin:0}.pics{display:grid;gap:20px;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}.pics img{width:100%;display:block;border-radius:6px}.soft,figcaption{color:var(--soft)}figcaption{margin-top:6px}
+</style>
+<section class="sec"><h2>Use your own song</h2><p>Pick a song from your device, type its chords and set the speed. The hand follows along. The song stays on your device.</p>
+<div class="own"><label class="w" for="file">Song file<input id="file" type="file" accept="audio/*"></label>
+<label class="w" for="chords">Chords in order (Em, Am, C, G or D)<input id="chords" value="G D Em C" autocapitalize="characters" autocomplete="off" spellcheck="false"></label>
+<label for="each">Beats on each chord<select id="each"><option>2</option><option>3</option><option selected>4</option><option>6</option><option>8</option></select></label>
+<label for="bpm">Beats per minute<input id="bpm" type="number" inputmode="decimal" min="40" max="220" step="0.1" value="100"></label>
+<label for="off">First beat, in seconds<input id="off" type="number" inputmode="decimal" min="0" step="0.01" value="0"></label></div>
+<div class="row" style="margin-top:16px"><button class="go" id="use">Use this song</button><button id="tap">Tap the beat</button><button id="first">First beat is now</button></div><p id="err" role="status"></p></section>
+<section class="sec" style="padding-top:0"><h2>The same scene, rendered in Blender for video</h2><div class="pics"><figure><img src="close.jpg" alt="Close view of the hand playing E minor" loading="lazy"><figcaption>Close up, E minor</figcaption></figure><figure><img src="front.jpg" alt="Front view of the hand playing E minor" loading="lazy"><figcaption>Front view, E minor</figcaption></figure></div>
+<p class="soft" style="margin-top:20px">This is a test, and a guitar teacher still needs to check the hand shapes, D most of all. Drunken Sailor and Amazing Grace are traditional tunes. Slow Groove was made for this page. The hand is an open-licence model from the WebXR input profiles project.</p></section>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+const $=i=>document.getElementById(i),still=matchMedia('(prefers-reduced-motion:reduce)').matches,ease=k=>{k=Math.max(0,Math.min(1,k));return k*k*(3-2*k)};
+/* ---------- chords and songs ---------- */
+const NAMES=['Em','Am','C','G','D'];
+// press: string number -> [finger x in mm from the nut, fret]; notes: string number -> MIDI note
+const CH={Em:{press:{5:[-54,2],4:[-65,2]},f:{middle:2,ring:3},notes:{6:40,5:47,4:52,3:55,2:59,1:64}},
+Am:{press:{2:[-29,1],4:[-53,2],3:[-65,2]},f:{index:1,middle:2,ring:3},notes:{5:45,4:52,3:57,2:60,1:64}},
+C:{press:{2:[-29,1],4:[-60,2],5:[-95,3]},f:{index:1,middle:2,ring:3},notes:{5:48,4:52,3:55,2:60,1:64}},
+G:{press:{5:[-60,2],6:[-94,3],1:[-96,3]},f:{index:1,middle:2,ring:3},notes:{6:43,5:47,4:50,3:55,2:59,1:67}},
+D:{press:{3:[-60,2],1:[-60,2],2:[-95,3]},f:{index:1,middle:2,ring:3},notes:{4:50,3:57,2:62,1:66}}};
+const q=(s,b)=>s.split(' ').map(c=>[c,b]);
+// tune: [MIDI note, beats]; 0 is a rest. strum: [beat in the bar, 1 down / -1 up, loudness]
+const SONGS={
+ groove:{name:'Slow Groove',bpm:84,bar:4,drums:1,chords:q('Am C G Em Am C G Em',4),strum:[[0,1,1],[1,1,.7],[1.5,-1,.5],[2.5,-1,.55],[3,1,.75],[3.5,-1,.5]],
+  tune:[[0,16],[76,1.5],[72,.5],[69,2],[79,1.5],[76,.5],[72,2],[74,1.5],[71,.5],[67,2],[71,1],[67,1],[64,2]]},
+ sailor:{name:'Drunken Sailor',bpm:92,bar:4,chords:[['Am',4],['G',4],['Am',4],['G',2],['Am',2]],strum:[[0,1,.9],[1,1,.6],[2,1,.8],[3,1,.6]],
+  tune:[[76,.5],[76,.25],[76,.25],[76,.5],[76,.25],[76,.25],[76,.5],[69,.5],[72,.5],[76,.5],[74,.5],[74,.25],[74,.25],[74,.5],[74,.25],[74,.25],[74,.5],[67,.5],[71,.5],[74,.5],[76,.5],[76,.25],[76,.25],[76,.5],[76,.25],[76,.25],[76,.5],[78,.5],[79,.5],[81,.5],[79,.5],[76,.5],[74,.5],[71,.5],[69,1],[69,1]]},
+ grace:{name:'Amazing Grace',bpm:80,bar:3,pick:1,chords:q('G G C G G G D D G G C G Em D G G',3),strum:[[0,1,.9],[1,1,.5],[2,1,.5]],
+  tune:[[62,1],[67,2],[71,.5],[67,.5],[71,2],[69,1],[67,2],[64,1],[62,2],[62,1],[67,2],[71,.5],[67,.5],[71,2],[69,1],[74,5],[71,1],[74,2],[71,.5],[67,.5],[71,2],[69,1],[67,2],[64,1],[62,2],[62,1],[67,2],[71,.5],[67,.5],[71,2],[69,1],[67,5]]}};
+for(const k in SONGS)prep(SONGS[k]);
+function prep(s){let b=0;s.seg=s.chords.map(([c,n])=>{const o={c,b,n};b+=n;return o});s.len=b;if(s.own)return;const ev=[];
+ for(let bar=0;bar<b;bar+=s.bar)for(const [o,d,v] of s.strum)ev.push({b:bar+o,k:'g',d,v});
+ if(s.drums)for(let i=0;i<b;i++){ev.push({b:i,k:i%2?'s':'k'},{b:i,k:'h'},{b:i+.5,k:'h'})}
+ let t=-(s.pick||0);for(const [m,n] of s.tune){if(m)ev.push({b:(t+b)%b,k:'m',m,n,first:t<0});t+=n}s.tuneEnd=t;s.ev=ev.sort((x,y)=>x.b-y.b)}
+/* ---------- sound ---------- */
+let AC,out,gtr;const cache={};
+function pluck(m,bright){const key=m+'_'+bright;if(cache[key])return cache[key];const r=AC.sampleRate,f=440*2**((m-69)/12),L=Math.floor(r*(bright>.6?1.6:2.6)),B=AC.createBuffer(1,L,r),d=B.getChannelData(0),P=r/f-.5,N=Math.floor(P),fr=P-N,line=new Float32Array(N+1);
+ let lp=0;for(let i=0;i<=N;i++){lp+=(Math.random()*2-1-lp)*bright;line[i]=lp}let i=0,prev=0,mx=0;const loss=Math.pow(.001,1/(f*(bright>.6?2.2:4)));
+ for(let n=0;n<L;n++){const a=line[i],j=(i+1)%(N+1),v=a*fr+line[j]*(1-fr);line[i]=(v+prev)*.5*loss;prev=v;d[n]=v;mx=Math.max(mx,Math.abs(v));i=j}
+ for(let n=0;n<L;n++)d[n]*=Math.min(1,(L-n)/2000)/mx;return cache[key]=B}
+function hit(buf,t,g,to){const s=AC.createBufferSource(),a=AC.createGain();s.buffer=buf;a.gain.value=g;s.connect(a).connect(to);s.start(Math.max(t,AC.currentTime));return a}
+let noise;function drum(k,t){if(k==='k'){const o=AC.createOscillator(),a=AC.createGain();o.frequency.setValueAtTime(130,t);o.frequency.exponentialRampToValueAtTime(45,t+.12);a.gain.setValueAtTime(.55,t);a.gain.exponentialRampToValueAtTime(.001,t+.25);o.connect(a).connect(out);o.start(t);o.stop(t+.3);return}
+ const s=AC.createBufferSource(),f=AC.createBiquadFilter(),a=AC.createGain();s.buffer=noise;f.type='highpass';f.frequency.value=k==='h'?7500:1800;a.gain.setValueAtTime(k==='h'?.05:.16,t);a.gain.exponentialRampToValueAtTime(.001,t+(k==='h'?.05:.16));s.connect(f).connect(a).connect(out);s.start(t);s.stop(t+.2)}
+function click(t,hi){const o=AC.createOscillator(),a=AC.createGain();o.frequency.value=hi?1500:1000;a.gain.setValueAtTime(.25,t);a.gain.exponentialRampToValueAtTime(.001,t+.06);o.connect(a).connect(out);o.start(t);o.stop(t+.07)}
+function audio(){if(AC)return;AC=new (window.AudioContext||window.webkitAudioContext)();noise=AC.createBuffer(1,AC.sampleRate*.3,AC.sampleRate);const d=noise.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;bus()}
+function bus(){if(out)out.disconnect();out=AC.createDynamicsCompressor();const v=AC.createGain();v.gain.value=.8;out.connect(v).connect(AC.destination);out.disconnect2=()=>v.disconnect();gtr=AC.createGain();gtr.gain.value=guitarOn?1:0;const f=AC.createBiquadFilter();f.type='peaking';f.frequency.value=180;f.gain.value=4;gtr.connect(f).connect(out)}
+/* ---------- the clock: everything is worked out from "beat" ---------- */
+let song='groove',S=SONGS.groove,playing=false,anchorT=0,anchorB=-4,speed=1,ptr=0,loopN=0,cnt=0,guitarOn=true,held=-4;const el=new Audio();el.preload='auto';let url='';
+const bps=()=>S.bpm/60*speed;
+const lag=()=>AC?(AC.outputLatency||AC.baseLatency||0):0;
+function beat(){if(S.own)return (el.currentTime-S.off)*S.bpm/60;return playing?anchorB+(AC.currentTime-lag()-anchorT)*bps():held}
+const segAt=b=>{const m=((b%S.len)+S.len)%S.len;let i=S.seg.findIndex(s=>m<s.b+s.n);if(i<0)i=S.seg.length-1;return [i,m]};
+function reset(){stop();held=S.own?0:-S.bar;if(S.own){try{el.currentTime=0}catch{}}ptr=0;loopN=0;cnt=0;lane()}
+function stop(){if(!S.own&&playing)held=beat();playing=false;el.pause();if(AC&&out){out.disconnect2?.();bus()}$('play').textContent='Play'}
+async function start(){audio();try{await AC.resume()}catch{}if(S.own){el.playbackRate=speed;try{await el.play()}catch{$('err').textContent='That song could not play. Try an MP3 or WAV file.';return}playing=true}
+ else{anchorB=held;anchorT=AC.currentTime+.08;const f=Math.max(0,held);loopN=Math.floor(f/S.len);const m=f-loopN*S.len;ptr=S.ev.findIndex(e=>e.b>=m-1e-6);if(ptr<0){ptr=0;loopN++}cnt=Math.max(0,Math.ceil(held+S.bar-1e-6));playing=true}$('play').textContent='Pause'}
+function schedule(){if(!playing||S.own)return;const at=b=>anchorT+(b-anchorB)/bps(),lim=AC.currentTime+.18;
+ while(cnt<S.bar&&at(cnt-S.bar)<lim){const b=cnt-S.bar;click(at(b),cnt===0);for(const e of S.ev)if(e.first&&Math.abs(e.b-S.len-b)<.01)hit(pluck(e.m,.8),at(b),.42,out);cnt++}
+ for(let g=0;g<200;g++){const e=S.ev[ptr],b=e.b+loopN*S.len,t=at(b);if(t>lim)break;
+  if(e.k==='g'){const c=S.seg[segAt(e.b)[0]].c,n=Object.entries(CH[c].notes).sort((x,y)=>(y[0]-x[0])*e.d);const use=e.d<0?n.slice(0,4):n;use.forEach(([s,m],i)=>{hit(pluck(m,.45),t+i*.013,.2*e.v,gtr);strums.push([t+i*.013,+s,e.v])})}
+  else if(e.k==='m')hit(pluck(e.m,.8),t,.42,out);else drum(e.k,t);
+  if(++ptr>=S.ev.length){ptr=0;loopN++}}}
+let strums=[];setInterval(schedule,40);
+/* ---------- screen parts ---------- */
+const PX=34;let chips=[],lastDot=-1;
+function lane(){lastDot=-1;const L=$('lane');L.textContent='';chips=[];$('beats').innerHTML=Array.from({length:S.own?S.each:S.bar},()=>'<i></i>').join('')}
+let lastCur='',lastNext='';
+function drawLane(b){const w=$('lane').clientWidth,a=b-w*.18/PX,z=b+w*.82/PX,need=[];if(b<0&&!S.own){}let n=Math.max(0,Math.floor(a/S.len));for(let g=0;g<60;g++){const lp=n+Math.floor(g/S.seg.length),s=S.seg[g%S.seg.length],x=lp*S.len+s.b;if(x>z)break;if(x+s.n>=a)need.push([x,s])}
+ while(chips.length<need.length){const e=document.createElement('b');$('lane').append(e);chips.push(e)}
+ chips.forEach((e,i)=>{const o=need[i];e.hidden=!o;if(!o)return;e.style.transform=`translateX(${(o[0]-b)*PX}px)`;e.style.width=o[1].n*PX-4+'px';if(e.textContent!==o[1].c)e.textContent=o[1].c;e.classList.toggle('on',b>=o[0]&&b<o[0]+o[1].n)})}
+function words(b){const pre=b<0,[i,m]=segAt(pre?0:b),s=S.seg[i],nx=S.seg[(i+1)%S.seg.length],left=Math.ceil(s.b+s.n-m-1e-6),N=S.own?S.each:S.bar;
+ const c=s.c,t=pre?(S.own?'waiting for the first beat':'starts in '+Math.ceil(-b)):nx.c===s.c?'stay on '+s.c:nx.c+' in '+left;if(c!==lastCur)$('cur').textContent=lastCur=c;if(t!==lastNext)$('nxt').textContent=lastNext=t;
+ const d=((Math.floor(b)%N)+N)%N;if(d!==lastDot){lastDot=d;[...$('beats').children].forEach((x,j)=>x.classList.toggle('on',j===d))}}
+/* ---------- 3D ---------- */
+const VIEW={'Front':[[-.6,.1,5],[-.55,-.35,0],[0,1,0]],"Player's view":[[-.75,3.9,1.9],[-.62,-.1,0],[0,-.1,1]],'Close up':[[1.5,1,2.1],[-.55,0,.05],[0,1,0]],'Behind the neck':[[-.3,1.2,-4.8],[-.6,-.35,0],[0,1,0]]};
+const box=$('view'),R=new THREE.WebGLRenderer({antialias:true,alpha:true});R.setPixelRatio(Math.min(devicePixelRatio,2));R.toneMapping=THREE.NeutralToneMapping;R.toneMappingExposure=1.3;box.prepend(R.domElement);
+const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(32,1,.05,60);scene.environment=new THREE.PMREMGenerator(R).fromScene(new RoomEnvironment(),.04).texture;
+let ctl,angle='Front',fly=null,nums=true;
+function controls(up){ctl?.dispose();cam.up.set(...up);ctl=new OrbitControls(cam,R.domElement);ctl.enableDamping=!still;ctl.enablePan=false;ctl.minDistance=1.4;ctl.maxDistance=16}
+function place(name,now){const [p,t,u]=VIEW[name],T=new THREE.Vector3(...t),P=new THREE.Vector3(...p).sub(T).multiplyScalar(Math.max(1,1.25/cam.aspect)).add(T);angle=name;press('angles',name);
+ const from=cam.position.clone(),ft=ctl?ctl.target.clone():T.clone(),fu=cam.up.clone(),r=from.clone().sub(ft).length();controls(u);ctl.target.copy(T);if(now||still){cam.position.copy(P);ctl.update();return}
+ ctl.enabled=false;const a=from.sub(ft),b=P.clone().sub(T),Q=new THREE.Quaternion().setFromUnitVectors(a.clone().normalize(),b.clone().normalize()),I=new THREE.Quaternion(),U=new THREE.Vector3(...u),t0=performance.now();
+ fly=n=>{const k=ease((n-t0)/900),c=ft.clone().lerp(T,k);cam.up.copy(fu).lerp(U,k).normalize();cam.position.copy(a).applyQuaternion(I.clone().slerp(Q,k)).setLength(r+(b.length()-r)*k).add(c);cam.lookAt(c);if(k>=1){fly=null;cam.up.copy(U);ctl.enabled=true;ctl.update()}}}
+const press=(b,v)=>{for(const x of $(b).children)if(x.dataset.v)x.setAttribute('aria-pressed',x.dataset.v===v)};
+const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)).buffer;
+function blend(tex,skin){const m=new THREE.MeshStandardMaterial({color:0,emissive:skin?new THREE.Color(1.06,.94,.84):0xffffff,emissiveMap:tex,roughness:skin?.52:.42,envMapIntensity:skin?.45:.3,side:THREE.DoubleSide});m.userData={b:{value:tex},k:{value:0}};
+ m.onBeforeCompile=s=>{s.uniforms.mapB=m.userData.b;s.uniforms.mixK=m.userData.k;s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nuniform sampler2D mapB;uniform float mixK;').replace('#include <emissivemap_fragment>','totalEmissiveRadiance*=mix(texture2D(emissiveMap,vEmissiveMapUv).rgb,texture2D(mapB,vEmissiveMapUv).rgb,mixK);')};return m}
+let hand,bones=[],MV,skinMat,woodMat,tex={},badges={},strings=[],ready=false;
+const fret=n=>-648*(1-2**(-n/12)),sy=(s,x)=>(s-3.5)*(7.2-x/648*3.2),zz=x=>2.3-x/648*2.6,GA={1:.17,2:.22,3:.33,4:.42,5:.55,6:.7},PEG={6:[58,20],5:[98,20],4:[138,20],3:[138,-20],2:[98,-20],1:[58,-20]},NX=64;
+function zPress(s,x,[fx,n]){const fr=fret(n),z0=1.15+GA[s]*.9,d=.95+GA[s]*.6;if(x<=fr)return z0+(zz(-330)-z0)*(fr-x)/(fr+330);if(x<=fx)return z0+(d-z0)*(x-fr)/(fx-fr);return d+(2.3-d)*(x-fx)/(-fx)}
+function makeStrings(){for(let s=1;s<=6;s++){const xs=Array.from({length:NX},(_,i)=>-330+330*i/(NX-1)),[px,py]=PEG[s],hz=-3-(px-5)*.2,c=[...xs.map(x=>[x,sy(s,x),zz(x)]),[4,sy(s,0),2.35],[px,py*.86,hz+7]],P=[],N=[],I=[];
+ for(const [x,y,z] of c)for(let j=0;j<6;j++){const a=j*Math.PI/3;P.push(x*.01,(y+GA[s]*Math.cos(a))*.01,(z+GA[s]*Math.sin(a))*.01);N.push(0,Math.cos(a),Math.sin(a))}
+ for(let i=0;i<c.length-1;i++)for(let j=0;j<6;j++){const a=i*6+j,b=i*6+(j+1)%6;I.push(a,b,a+6,b,b+6,a+6)}
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(N,3));g.setIndex(I);
+ const m=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:s>2?0xc79b64:0xe0dccf,metalness:1,roughness:.3,side:THREE.DoubleSide,envMapIntensity:1.1}));m.frustumCulled=false;scene.add(m);strings.push({s,xs,m,amp:0,t0:0})}}
+function moveStrings(A,B,k,t){const wa=1-ease(k/.25),wb=ease((k-.8)/.2);for(const o of strings){const a=CH[A].press[o.s],b=CH[B].press[o.s],p=o.m.geometry.attributes.position,am=o.amp*Math.exp(-(t-o.t0)*3.2),x0=wb>.5&&b?fret(b[1]):wa>.5&&a?fret(a[1]):0,wob=am>.02?am*Math.sin((t-o.t0)*(130+o.s*9)):0;
+ for(let i=0;i<NX;i++){const x=o.xs[i],z=zz(x);let v=z;if(a)v+=wa*(zPress(o.s,x,a)-z);if(b)v+=wb*(zPress(o.s,x,b)-z);const y=sy(o.s,x)+(x<x0?wob*Math.sin(Math.PI*(x0-x)/(x0+648)):0);for(let j=0;j<6;j++){const c=j*Math.PI/3;p.array[(i*6+j)*3+1]=(y+GA[o.s]*Math.cos(c))*.01;p.array[(i*6+j)*3+2]=(v+GA[o.s]*Math.sin(c))*.01}}p.needsUpdate=true}}
+function badge(n){const c=document.createElement('canvas');c.width=c.height=128;const g=c.getContext('2d');g.fillStyle='#ffc247';g.beginPath();g.arc(64,64,60,0,7);g.fill();g.fillStyle='#2a1a10';g.font='800 84px Figtree,sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(n,64,70);const s=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),depthTest:false,toneMapped:false,transparent:true}));s.material.map.colorSpace=THREE.SRGBColorSpace;s.scale.setScalar(.13);s.renderOrder=9;scene.add(s);return s}
+const qa=new THREE.Quaternion(),qb=new THREE.Quaternion(),va=new THREE.Vector3(),vb=new THREE.Vector3(),one=new THREE.Vector3(1,1,1);
+function pose(A,B,k){let fr,rev=false;if(A===B){const o=NAMES.find(n=>n!==A);[A,B]=[A,o];k=0;}fr=MV.pairs[A+B];if(!fr){fr=MV.pairs[B+A];rev=true}
+ const u=(rev?1-k:k)*(fr.length-1),i=Math.min(fr.length-2,Math.floor(u)),f=u-i,a=fr[i],b=fr[i+1];
+ bones.forEach((o,j)=>{const n=j*7;va.fromArray(a,n).lerp(vb.fromArray(b,n),f);qa.fromArray(a,n+3).slerp(qb.fromArray(b,n+3),f);o.matrix.compose(va,qa,one);o.matrixWorldNeedsUpdate=true});
+ for(const [m,n] of [[skinMat,'hand_'],[woodMat,'body_']]){m.emissiveMap=tex[n+A];m.userData.b.value=tex[n+B];m.userData.k.value=ease(k)}
+ for(const n in badges){const [j,x,y,z]=MV.tips[n],s=badges[n];s.position.set(x,y,z).applyMatrix4(bones[j].matrix);const w=(CH[A].f[n]?1-ease(k*2):0)+(CH[B].f[n]?ease(k*2-1):0);s.visible=nums&&w>.03;s.material.opacity=Math.min(1,w)}}
+async function boot(){try{
+ const J=async f=>{const r=await fetch(f);if(!r.ok)throw f;return r.json()},[h,mv,gj]=await Promise.all([J('hand.json'),J('moves.json'),J('guitar.json')]);MV=mv;const TL=new THREE.TextureLoader();
+ await Promise.all(NAMES.flatMap(c=>['hand_','body_'].map(async n=>{const t=await TL.loadAsync(n+c+'.jpg');t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;if(n==='body_'){t.flipY=false}tex[n+c]=t})));
+ const gl=await new GLTFLoader().parseAsync(bytes(gj.glb),'');woodMat=blend(tex.body_Am,false);gl.scene.traverse(o=>{if(o.isMesh&&o.material.name==='body')o.material=woodMat});scene.add(gl.scene);
+ const g=new THREE.BufferGeometry(),p=new Uint16Array(bytes(h.p)),P=new Float32Array(h.n*3);for(let i=0;i<P.length;i++)P[i]=h.lo[i%3]+(h.hi[i%3]-h.lo[i%3])*p[i]/65535;
+ g.setAttribute('position',new THREE.BufferAttribute(P,3));g.setAttribute('normal',new THREE.BufferAttribute(Float32Array.from(new Int8Array(bytes(h.nr)),v=>v/127),3));g.setAttribute('uv',new THREE.BufferAttribute(new Uint16Array(bytes(h.uv)),2,true));g.setAttribute('skinIndex',new THREE.BufferAttribute(new Uint8Array(bytes(h.si)),4));g.setAttribute('skinWeight',new THREE.BufferAttribute(new Uint8Array(bytes(h.sw)),4,true));g.setIndex(new THREE.BufferAttribute(new Uint32Array(bytes(h.i)),1));
+ for(let i=0;i<MV.bones;i++){const b=new THREE.Bone();b.matrixAutoUpdate=false;scene.add(b);bones.push(b)}
+ skinMat=blend(tex.hand_Am,true);hand=new THREE.SkinnedMesh(g,skinMat);hand.frustumCulled=false;hand.bind(new THREE.Skeleton(bones,bones.map(()=>new THREE.Matrix4())),new THREE.Matrix4());scene.add(hand);
+ makeStrings();const no={index:1,middle:2,ring:3};for(const n in no)badges[n]=badge(no[n]);ready=true;$('msg').textContent='';$('play').disabled=false}catch(e){console.error(e);$('msg').textContent='The 3D hand could not load. Check your connection and reload the page.'}}
+/* ---------- each frame ---------- */
+function frame(n){if(fly)fly(n);else ctl.update();const b=beat();drawLane(b);words(b);
+ if(ready){const [i,m]=segAt(Math.max(0,b)),s=S.seg[i],x=S.seg[(i+1)%S.seg.length],rate=S.own?S.bpm/60*speed:bps(),d=Math.min(s.n*.5,Math.max(.75,.5*rate)),k=b<0?0:Math.max(0,1-(s.b+s.n-m)/d),t=AC?AC.currentTime:0;
+  while(strums.length&&strums[0][0]<=t-lag()){const [w,st,v]=strums.shift(),o=strings.find(q=>q.s===st);if(guitarOn){o.amp=v*.9;o.t0=t}}strums.sort((p,q)=>p[0]-q[0]);
+  if(S.own&&playing){const bi=Math.floor(b);if(bi!==S.last&&b>0){S.last=bi;for(const o of strings)if(CH[s.c].notes[o.s]){o.amp=.6;o.t0=t}}}
+  pose(s.c,x.c,k);moveStrings(s.c,x.c,x.c===s.c?0:k,t)}
+ R.render(scene,cam)}
+/* ---------- buttons ---------- */
+const btn=(b,v,t,f,on)=>{const e=document.createElement('button');e.textContent=t;if(v)e.dataset.v=v;e.setAttribute('aria-pressed',!!on);e.onclick=()=>f(e);$(b).append(e);return e};
+function choose(k){stop();song=k;S=SONGS[k];press('songs',k);reset()}
+for(const k in SONGS)btn('songs',k,SONGS[k].name,()=>choose(k));btn('songs','own','Your song',()=>{if(SONGS.own)choose('own');else $('file').scrollIntoView({behavior:still?'auto':'smooth',block:'center'})});
+for(const v in VIEW)btn('angles',v,v,()=>place(v));
+btn('angles','','Finger numbers',e=>{nums=!nums;e.setAttribute('aria-pressed',nums)},true);
+btn('angles','','Guitar sound',e=>{guitarOn=!guitarOn;e.setAttribute('aria-pressed',guitarOn);if(gtr)gtr.gain.value=guitarOn?1:0},true);
+$('play').onclick=()=>playing?stop():start();$('again').onclick=()=>{const p=playing;reset();if(p)start()};
+$('speed').oninput=()=>{const v=+$('speed').value/100;$('sp').textContent=Math.round(v*100)+'%';if(playing&&!S.own){const b=anchorB+(AC.currentTime-anchorT)*bps();anchorB=b;anchorT=AC.currentTime}speed=v;el.playbackRate=v};
+el.onended=()=>{stop();el.currentTime=0};
+const F=['chords','each','bpm','off'],save=()=>{try{localStorage.setItem('chordhand',JSON.stringify(F.map(i=>$(i).value)))}catch{}};try{const v=JSON.parse(localStorage.getItem('chordhand'));if(v)F.forEach((i,n)=>$(i).value=v[n])}catch{}
+function own(){const c=$('chords').value.trim().split(/[\s,|\-]+/).filter(Boolean).map(x=>x[0].toUpperCase()+x.slice(1).toLowerCase()),bad=[...new Set(c.filter(x=>!CH[x]))],bpm=+$('bpm').value,off=+$('off').value||0,each=+$('each').value;
+ if(!url)return 'Choose a song file first.';if(!c.length)return 'Type at least one chord.';if(bad.length)return 'The hand does not know '+bad.join(', ')+' yet. It knows Em, Am, C, G and D.';if(!(bpm>=40&&bpm<=220))return 'Beats per minute should be from 40 to 220.';
+ const o={own:1,name:'Your song',bpm,off,each,bar:each,chords:c.map(x=>[x,each])};prep(o);SONGS.own=o;return ''}
+$('file').onchange=()=>{const f=$('file').files[0];if(!f)return;stop();if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(f);el.src=url;$('err').textContent='Song loaded. Press Use this song.'};
+$('use').onclick=()=>{const m=own();save();$('err').textContent=m;if(!m){choose('own');scrollTo({top:0,behavior:still?'auto':'smooth'})}};
+for(const i of F)$(i).onchange=()=>{save();if(S.own){const m=own();$('err').textContent=m||'Updated.';if(!m){S=SONGS.own;lane()}}};
+let taps=[];$('tap').onclick=()=>{const t=performance.now();if(taps.length&&t-taps.at(-1)>2000)taps=[];taps.push(t);if(taps.length>9)taps.shift();if(taps.length>3){const r=url&&!el.paused?speed:1;$('bpm').value=(60000*(taps.length-1)/(t-taps[0])/r).toFixed(1);$('bpm').onchange();$('err').textContent='Speed set to '+$('bpm').value+' beats per minute.'}else $('err').textContent='Keep tapping in time with the song.'};
+$('first').onclick=async()=>{if(!url){$('err').textContent='Choose a song file first.';return}if(el.paused){if(playing)stop();if(!S.own){const m=own();if(m){$('err').textContent=m;return}choose('own')}await start();$('err').textContent='Playing. Press again right on the first beat.';return}$('off').value=el.currentTime.toFixed(2);$('off').onchange();$('err').textContent='First beat set at '+$('off').value+' seconds.'};
+const size=()=>{const w=box.clientWidth,h=box.clientHeight;R.setSize(w,h);cam.aspect=w/h;cam.updateProjectionMatrix()};size();place('Front',true);let lw=box.clientWidth;const ro=new ResizeObserver(()=>{size();if(!fly&&lw!==box.clientWidth){lw=box.clientWidth;place(angle,true)}});ro.observe(box);
+press('songs','groove');reset();R.setAnimationLoop(frame);boot();
+</script></body></html>
